@@ -1,0 +1,347 @@
+extends Node3D
+
+const FIELD_X := 108.0
+const FIELD_Z := 70.0
+const RUN_SPEED := 8.8
+const SPRINT_SPEED := 12.5
+
+var home: Array[CharacterBody3D] = []
+var away: Array[CharacterBody3D] = []
+var controlled: CharacterBody3D
+var ball: RigidBody3D
+var camera: Camera3D
+var score := Vector2i.ZERO
+var remaining := 300.0
+var paused := false
+var score_label: Label
+var clock_label: Label
+var message: Label
+var touch_axis := Vector2.ZERO
+
+func _ready() -> void:
+	_build_world()
+	_build_pitch()
+	_build_stadium()
+	_build_goals()
+	_build_players()
+	_build_ball()
+	_build_camera()
+	_build_hud()
+	_select(home[9])
+
+func material(c: Color, roughness := 0.8, metallic := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = roughness
+	m.metallic = metallic
+	return m
+
+func box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	n.mesh = mesh
+	n.position = pos
+	n.material_override = mat
+	parent.add_child(n)
+	return n
+
+func _build_world() -> void:
+	var world := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.008,0.016,0.045)
+	sky_mat.sky_horizon_color = Color(0.11,0.16,0.25)
+	sky_mat.ground_bottom_color = Color(0.008,0.012,0.018)
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.12
+	env.glow_enabled = true
+	env.glow_intensity = 0.3
+	world.environment = env
+	add_child(world)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-54,-28,0)
+	sun.light_color = Color(0.72,0.82,1.0)
+	sun.light_energy = 0.7
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 145.0
+	add_child(sun)
+	for p in [Vector3(-48,27,-38),Vector3(48,27,-38),Vector3(-48,27,38),Vector3(48,27,38)]:
+		var flood := SpotLight3D.new()
+		flood.position = p
+		flood.look_at(Vector3.ZERO,Vector3.UP)
+		flood.light_color = Color(0.78,0.86,1.0)
+		flood.light_energy = 10000.0
+		flood.spot_range = 100.0
+		flood.spot_angle = 58.0
+		add_child(flood)
+
+func _build_pitch() -> void:
+	box(self,Vector3(FIELD_X,0.5,FIELD_Z),Vector3(0,-0.3,0),material(Color(0.025,0.04,0.035)))
+	for i in range(18):
+		var c := Color(0.075,0.39,0.16) if i%2==0 else Color(0.055,0.32,0.125)
+		box(self,Vector3(FIELD_X/18.0+0.03,0.12,FIELD_Z),Vector3(-FIELD_X/2+FIELD_X/36+i*FIELD_X/18,0,0),material(c,0.96))
+	var white := material(Color(0.92,0.96,0.91))
+	var y := 0.09
+	box(self,Vector3(0.16,y,FIELD_Z),Vector3(0,y/2,0),white)
+	box(self,Vector3(FIELD_X,y,0.16),Vector3(0,y/2,-FIELD_Z/2),white)
+	box(self,Vector3(FIELD_X,y,0.16),Vector3(0,y/2,FIELD_Z/2),white)
+	for x in [-FIELD_X/2,FIELD_X/2]:
+		box(self,Vector3(0.16,y,FIELD_Z),Vector3(x,y/2,0),white)
+		var dir := -1.0 if x<0 else 1.0
+		box(self,Vector3(16,y,38),Vector3(x-dir*8,y/2,0),white)
+		box(self,Vector3(6,y,20),Vector3(x-dir*3,y/2,0),white)
+	var circle := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 9.05
+	ring.outer_radius = 9.16
+	circle.mesh = ring
+	circle.position.y = 0.1
+	circle.rotation_degrees.x = 90
+	circle.material_override = white
+	add_child(circle)
+
+func _build_stadium() -> void:
+	var stand := material(Color(0.035,0.055,0.09))
+	var palette := [Color(0.12,0.19,0.31),Color(0.55,0.12,0.12),Color(0.78,0.68,0.42),Color(0.8,0.82,0.84)]
+	for side in [-1,1]:
+		for tier in range(12):
+			var z := side*(FIELD_Z/2+5+tier*1.3)
+			var y := 1.8+tier*0.8
+			box(self,Vector3(FIELD_X+18,1.0,1.6),Vector3(0,y,z),stand)
+			for col in range(90):
+				var seat := MeshInstance3D.new()
+				var sm := BoxMesh.new()
+				sm.size = Vector3(0.52,0.42,0.42)
+				seat.mesh = sm
+				seat.position = Vector3(-55+col*1.24,y+0.55,z+side*0.35)
+				seat.material_override = material(palette[(col*7+tier*3)%palette.size()],0.7)
+				add_child(seat)
+	for side in [-1,1]:
+		for tier in range(11):
+			box(self,Vector3(1.5,0.9,FIELD_Z+16),Vector3(side*58,1.8+tier*0.8,0),stand)
+		box(self,Vector3(FIELD_X+25,1.0,3.0),Vector3(0,14,side*49),stand)
+		box(self,Vector3(FIELD_X+20,0.2,0.2),Vector3(0,12.7,side*46),material(Color(0.68,0.84,1.0),0.25,0.2))
+
+func _build_goals() -> void:
+	var white := material(Color(0.94,0.96,0.94),0.35,0.1)
+	for x in [-FIELD_X/2-2,FIELD_X/2+2]:
+		for z in [-3.66,3.66]:
+			box(self,Vector3(0.22,2.44,0.22),Vector3(x,1.22,z),white)
+		box(self,Vector3(0.22,0.22,7.5),Vector3(x,2.44,0),white)
+
+func _make_player(team: int, number: int, pos: Vector3) -> CharacterBody3D:
+	var p := CharacterBody3D.new()
+	p.position = pos
+	p.set_meta("team",team)
+	p.set_meta("home",pos)
+	var kit := material(Color(0.025,0.16,0.78) if team==0 else Color(0.82,0.045,0.035),0.4)
+	var torso := MeshInstance3D.new()
+	var capsule := CapsuleMesh.new()
+	capsule.radius = 0.42
+	capsule.height = 1.75
+	torso.mesh = capsule
+	torso.position.y = 0.94
+	torso.material_override = kit
+	p.add_child(torso)
+	var head := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.24
+	sphere.height = 0.48
+	head.mesh = sphere
+	head.position.y = 1.94
+	head.material_override = material(Color(0.72,0.49,0.34))
+	p.add_child(head)
+	var shorts := MeshInstance3D.new()
+	var short_mesh := BoxMesh.new()
+	short_mesh.size = Vector3(0.72,0.32,0.48)
+	shorts.mesh = short_mesh
+	shorts.position.y = 0.36
+	shorts.material_override = material(Color(0.03,0.04,0.06) if team==0 else Color(0.92,0.92,0.9))
+	p.add_child(shorts)
+	var col := CollisionShape3D.new()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.4
+	shape.height = 1.8
+	col.shape = shape
+	col.position.y = 0.9
+	p.add_child(col)
+	add_child(p)
+	return p
+
+func _build_players() -> void:
+	var f := [Vector2(-49,0),Vector2(-37,-23),Vector2(-39,-8),Vector2(-39,8),Vector2(-37,23),Vector2(-20,-20),Vector2(-21,-7),Vector2(-21,7),Vector2(-20,20),Vector2(-7,-9),Vector2(-7,9)]
+	for i in range(11):
+		home.append(_make_player(0,i,Vector3(f[i].x,0,f[i].y)))
+		away.append(_make_player(1,i,Vector3(-f[i].x,0,-f[i].y)))
+
+func _build_ball() -> void:
+	ball = RigidBody3D.new()
+	ball.position = Vector3(-3,0.55,0)
+	ball.mass = 0.43
+	ball.linear_damp = 0.2
+	ball.angular_damp = 0.15
+	ball.continuous_cd = true
+	var mesh := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.34
+	sphere.height = 0.68
+	mesh.mesh = sphere
+	mesh.material_override = material(Color(0.96,0.96,0.9),0.25)
+	ball.add_child(mesh)
+	var col := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 0.34
+	col.shape = shape
+	ball.add_child(col)
+	add_child(ball)
+
+func _build_camera() -> void:
+	camera = Camera3D.new()
+	camera.current = true
+	camera.fov = 48
+	camera.near = 0.08
+	camera.far = 260
+	add_child(camera)
+	camera.position = Vector3(0,34,42)
+	camera.look_at(Vector3.ZERO,Vector3.UP)
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var top := ColorRect.new()
+	top.color = Color(0.01,0.02,0.04,0.82)
+	top.size = Vector2(1920,82)
+	layer.add_child(top)
+	score_label = Label.new()
+	score_label.text = "DERBI     0  —  0"
+	score_label.position = Vector2(70,18)
+	score_label.add_theme_font_size_override("font_size",36)
+	top.add_child(score_label)
+	clock_label = Label.new()
+	clock_label.position = Vector2(1740,20)
+	clock_label.add_theme_font_size_override("font_size",34)
+	top.add_child(clock_label)
+	message = Label.new()
+	message.position = Vector2(760,180)
+	message.add_theme_font_size_override("font_size",56)
+	layer.add_child(message)
+
+func _select(p: CharacterBody3D) -> void:
+	controlled = p
+	for pl in home:
+		pl.get_child(0).scale = Vector3.ONE*(1.07 if pl==p else 1.0)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and not event.pressed:
+		touch_axis = Vector2.ZERO
+	if event is InputEventScreenDrag and event.position.x<440:
+		touch_axis = ((event.position-Vector2(170,850))/120.0).limit_length(1.0)
+
+func _physics_process(delta: float) -> void:
+	if paused:
+		if Input.is_action_just_pressed("pause"):
+			paused = false
+			message.text = ""
+		return
+	remaining = maxf(0.0,remaining-delta)
+	clock_label.text = "%02d:%02d" % [int(remaining)/60,int(remaining)%60]
+	var axis := Input.get_vector("move_left","move_right","move_up","move_down")
+	if touch_axis.length()>0.08:
+		axis = touch_axis
+	var dir := Vector3(axis.x,0,axis.y)
+	if controlled:
+		var pace := SPRINT_SPEED if Input.is_action_pressed("sprint") else RUN_SPEED
+		controlled.velocity.x = dir.x*pace
+		controlled.velocity.z = dir.z*pace
+		controlled.move_and_slide()
+		if dir.length()>0.1:
+			controlled.rotation.y = atan2(dir.x,dir.z)
+			controlled.get_child(0).position.y = 0.94+abs(sin(Time.get_ticks_msec()*0.018))*0.035
+		_update_ai()
+		_follow_camera(delta)
+		if Input.is_action_just_pressed("pass_ball"):
+			_kick(12.5)
+		if Input.is_action_just_pressed("shoot"):
+			_kick(24.0)
+		if Input.is_action_just_pressed("through_ball"):
+			_kick(17.0)
+		if Input.is_action_just_pressed("tackle"):
+			_tackle()
+		if Input.is_action_just_pressed("switch_player"):
+			_switch_player()
+		if Input.is_action_just_pressed("pause"):
+			paused = true
+			message.text = "DURAKLATILDI  •  START İLE DEVAM"
+	_update_score()
+	if remaining<=0:
+		paused = true
+		message.text = "MAÇ SONA ERDİ"
+
+func _update_ai() -> void:
+	for p in home+away:
+		if p==controlled:
+			continue
+		var home_pos: Vector3 = p.get_meta("home")
+		var target := home_pos
+		if int(p.get_meta("team"))==1 or p.global_position.distance_to(ball.global_position)<14:
+			target = Vector3(lerpf(home_pos.x,ball.global_position.x,0.55),0,lerpf(home_pos.z,ball.global_position.z,0.55))
+		var d := target-p.global_position
+		if d.length()>0.7:
+			p.velocity.x = d.normalized().x*4.8
+			p.velocity.z = d.normalized().z*4.8
+			p.move_and_slide()
+			p.rotation.y = atan2(d.x,d.z)
+
+func _kick(power: float) -> void:
+	if controlled and ball.global_position.distance_to(controlled.global_position)<3.8:
+		ball.sleeping = false
+		var dir := -controlled.global_transform.basis.z
+		ball.linear_velocity = dir*power+Vector3.UP*power*0.16
+
+func _tackle() -> void:
+	for p in away:
+		if p.global_position.distance_to(controlled.global_position)<2.4:
+			ball.global_position = p.global_position+Vector3(0,0.5,0)
+			ball.linear_velocity = Vector3.ZERO
+			ball.apply_central_impulse((controlled.global_position-p.global_position).normalized()*4)
+			return
+
+func _switch_player() -> void:
+	var nearest := controlled
+	var best := INF
+	for p in home:
+		var d := p.global_position.distance_to(ball.global_position)
+		if p!=controlled and d<best:
+			best=d
+			nearest=p
+	_select(nearest)
+
+func _update_score() -> void:
+	if ball.global_position.y < -2:
+		ball.global_position = Vector3.ZERO
+		ball.linear_velocity = Vector3.ZERO
+	if ball.global_position.x < -FIELD_X/2-2 and absf(ball.global_position.z)<3.8:
+		score.y += 1
+		_reset_goal()
+	elif ball.global_position.x > FIELD_X/2+2 and absf(ball.global_position.z)<3.8:
+		score.x += 1
+		_reset_goal()
+	score_label.text = "DERBI     %d  —  %d" % [score.x,score.y]
+
+func _reset_goal() -> void:
+	ball.global_position = Vector3(0,0.55,0)
+	ball.linear_velocity = Vector3.ZERO
+	message.text = "GOOOL!"
+	await get_tree().create_timer(1.5).timeout
+	message.text = ""
+
+func _follow_camera(delta: float) -> void:
+	var focus := controlled.global_position.lerp(ball.global_position,0.34)
+	var target := focus+Vector3(0,34,42)
+	camera.global_position = camera.global_position.lerp(target,1.0-exp(-2.8*delta))
+	camera.look_at(focus,Vector3.UP)
