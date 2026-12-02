@@ -26,3 +26,9 @@ The native Android activity forwards standard controller key events into the sha
 
 ## Build requirements
 JDK 17 and Android SDK are required. Keep release signing keys and passwords in local, untracked `android/local.properties`; never commit `.jks` files.
+
+
+## New native direction (December 2026)
+The product target has been narrowed to **Android phones only**. Android TV / Google TV, browser and PWA targets are no longer in scope. The new native Godot 4 project is in [`native/`](native/README.md). It is intended to replace the WebView runtime; the legacy browser/WebView build is not the target for future development.
+
+The native project currently contains an early 3D gameplay foundation. It is not yet a finished commercial football game and does not yet include a verified Android APK. See [the production roadmap](native/README.md) for the current scope and build requirements.
