@@ -17,6 +17,7 @@ var score_label: Label
 var clock_label: Label
 var message: Label
 var touch_axis := Vector2.ZERO
+var touch_origin := Vector2(170,850)
 var goal_locked := false
 
 func _ready() -> void:
@@ -123,14 +124,19 @@ func _build_stadium() -> void:
 			var z := side*(FIELD_Z/2+5+tier*1.3)
 			var y := 1.8+tier*0.8
 			box(self,Vector3(FIELD_X+18,1.0,1.6),Vector3(0,y,z),stand)
+			# Render an entire seating row with one MultiMesh instead of 90 nodes.
+			var seats := MultiMesh.new()
+			var seat_mesh := BoxMesh.new()
+			seat_mesh.size = Vector3(0.52,0.42,0.42)
+			seats.transform_format = MultiMesh.TRANSFORM_3D
+			seats.mesh = seat_mesh
+			seats.instance_count = 90
 			for col in range(90):
-				var seat := MeshInstance3D.new()
-				var sm := BoxMesh.new()
-				sm.size = Vector3(0.52,0.42,0.42)
-				seat.mesh = sm
-				seat.position = Vector3(-55+col*1.24,y+0.55,z+side*0.35)
-				seat.material_override = material(palette[(col*7+tier*3)%palette.size()],0.7)
-				add_child(seat)
+				seats.set_instance_transform(col, Transform3D(Basis.IDENTITY, Vector3(-55+col*1.24,y+0.55,z+side*0.35)))
+			var seat_row := MultiMeshInstance3D.new()
+			seat_row.multimesh = seats
+			seat_row.material_override = material(palette[tier%palette.size()],0.7)
+			add_child(seat_row)
 	for side in [-1,1]:
 		for tier in range(11):
 			box(self,Vector3(1.5,0.9,FIELD_Z+16),Vector3(side*58,1.8+tier*0.8,0),stand)
@@ -240,6 +246,15 @@ func _build_hud() -> void:
 	message.position = Vector2(760,180)
 	message.add_theme_font_size_override("font_size",56)
 	layer.add_child(message)
+	var touch_ui := Control.new()
+	touch_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(touch_ui)
+	_add_touch_button(touch_ui,"PAS",Vector2(1450,850),"pass_ball")
+	_add_touch_button(touch_ui,"ŞUT",Vector2(1640,850),"shoot")
+	_add_touch_button(touch_ui,"ARA PAS",Vector2(1640,720),"through_ball")
+	_add_touch_button(touch_ui,"MÜDAHALE",Vector2(1450,720),"tackle")
+	_add_touch_button(touch_ui,"OYUNCU",Vector2(1780,720),"switch_player",Vector2(120,92))
+	_add_touch_button(touch_ui,"SPRINT",Vector2(1450,970),"sprint")
 
 func _select(p: CharacterBody3D) -> void:
 	controlled = p
@@ -247,10 +262,31 @@ func _select(p: CharacterBody3D) -> void:
 		pl.get_child(0).scale = Vector3.ONE*(1.07 if pl==p else 1.0)
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and not event.pressed:
-		touch_axis = Vector2.ZERO
-	if event is InputEventScreenDrag and event.position.x<440:
-		touch_axis = ((event.position-Vector2(170,850))/120.0).limit_length(1.0)
+	if event is InputEventScreenTouch:
+		if event.pressed and event.position.x < 520:
+			touch_origin = event.position
+		elif not event.pressed and event.position.x < 620:
+			touch_axis = Vector2.ZERO
+	if event is InputEventScreenDrag and event.position.x<620:
+		touch_axis = ((event.position-touch_origin)/105.0).limit_length(1.0)
+
+func _press_action(action: String) -> void:
+	Input.action_press(action)
+
+func _release_action(action: String) -> void:
+	Input.action_release(action)
+
+func _add_touch_button(parent: Control, label_text: String, pos: Vector2, action: String, button_size := Vector2(142,92)) -> void:
+	var button := Button.new()
+	button.text = label_text
+	button.position = pos
+	button.size = button_size
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 25)
+	button.modulate = Color(1,1,1,0.88)
+	button.button_down.connect(_press_action.bind(action))
+	button.button_up.connect(_release_action.bind(action))
+	parent.add_child(button)
 
 func _physics_process(delta: float) -> void:
 	if paused:
