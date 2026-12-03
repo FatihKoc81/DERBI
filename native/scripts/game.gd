@@ -153,6 +153,38 @@ func _build_goals() -> void:
 			box(self,Vector3(0.22,2.44,0.22),Vector3(x,1.22,z),white)
 		box(self,Vector3(0.22,0.22,7.5),Vector3(x,2.44,0),white)
 
+func _add_limb(parent: Node3D, x: float, y: float, length: float, radius: float, limb_material: Material) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.position = Vector3(x,y,0)
+	parent.add_child(pivot)
+	var limb := MeshInstance3D.new()
+	var capsule := CapsuleMesh.new()
+	capsule.radius = radius
+	capsule.height = length
+	limb.mesh = capsule
+	limb.position.y = -length*0.38
+	limb.material_override = limb_material
+	pivot.add_child(limb)
+	var boot := MeshInstance3D.new()
+	var boot_mesh := BoxMesh.new()
+	boot_mesh.size = Vector3(radius*2.2,radius*0.9,radius*3.2)
+	boot.mesh = boot_mesh
+	boot.position = Vector3(0,-length*0.82,-0.08)
+	boot.material_override = material(Color(0.025,0.03,0.04),0.55)
+	pivot.add_child(boot)
+	return pivot
+
+func _animate_player(p: CharacterBody3D, moving: bool) -> void:
+	var swing := sin(Time.get_ticks_msec()*0.012)*0.62 if moving else 0.0
+	var left_arm: Node3D = p.get_meta("left_arm")
+	var right_arm: Node3D = p.get_meta("right_arm")
+	var left_leg: Node3D = p.get_meta("left_leg")
+	var right_leg: Node3D = p.get_meta("right_leg")
+	left_arm.rotation.x = swing
+	right_arm.rotation.x = -swing
+	left_leg.rotation.x = -swing*0.85
+	right_leg.rotation.x = swing*0.85
+
 func _make_player(team: int, number: int, pos: Vector3) -> CharacterBody3D:
 	var p := CharacterBody3D.new()
 	p.position = pos
@@ -182,6 +214,15 @@ func _make_player(team: int, number: int, pos: Vector3) -> CharacterBody3D:
 	shorts.position.y = 0.36
 	shorts.material_override = material(Color(0.03,0.04,0.06) if team==0 else Color(0.92,0.92,0.9))
 	p.add_child(shorts)
+	var sock_mat := material(Color(0.9,0.92,0.94),0.55)
+	var left_arm := _add_limb(p,-0.47,1.43,0.76,0.13,kit)
+	var right_arm := _add_limb(p,0.47,1.43,0.76,0.13,kit)
+	var left_leg := _add_limb(p,-0.2,0.55,0.78,0.15,sock_mat)
+	var right_leg := _add_limb(p,0.2,0.55,0.78,0.15,sock_mat)
+	p.set_meta("left_arm",left_arm)
+	p.set_meta("right_arm",right_arm)
+	p.set_meta("left_leg",left_leg)
+	p.set_meta("right_leg",right_leg)
 	var col := CollisionShape3D.new()
 	var shape := CapsuleShape3D.new()
 	shape.radius = 0.4
@@ -311,6 +352,7 @@ func _physics_process(delta: float) -> void:
 		if dir.length()>0.1:
 			controlled.rotation.y = atan2(-dir.x,-dir.z)
 			controlled.get_child(0).position.y = 0.94+abs(sin(Time.get_ticks_msec()*0.018))*0.035
+		_animate_player(controlled,dir.length()>0.1)
 		_update_ai(delta)
 		_update_ball_control()
 		_follow_camera(delta)
@@ -355,8 +397,10 @@ func _update_ai(delta: float) -> void:
 			p.velocity.x = d.normalized().x*4.8
 			p.velocity.z = d.normalized().z*4.8
 			p.move_and_slide()
-			p.rotation.y = atan2(d.x,d.z)
+			p.rotation.y = atan2(-d.x,-d.z)
+			_animate_player(p,true)
 		else:
+			_animate_player(p,false)
 			p.velocity.x = move_toward(p.velocity.x,0.0,12.0*delta)
 			p.velocity.z = move_toward(p.velocity.z,0.0,12.0*delta)
 		p.global_position.x = clampf(p.global_position.x,-FIELD_X/2+1.0,FIELD_X/2-1.0)
