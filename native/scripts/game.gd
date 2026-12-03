@@ -17,6 +17,7 @@ var score_label: Label
 var clock_label: Label
 var message: Label
 var touch_axis := Vector2.ZERO
+var goal_locked := false
 
 func _ready() -> void:
 	_build_world()
@@ -82,6 +83,15 @@ func _build_world() -> void:
 
 func _build_pitch() -> void:
 	box(self,Vector3(FIELD_X,0.5,FIELD_Z),Vector3(0,-0.3,0),material(Color(0.025,0.04,0.035)))
+	# Physical ground: the visible turf alone has no collision in Godot.
+	var ground := StaticBody3D.new()
+	ground.position = Vector3(0,-0.25,0)
+	var ground_collision := CollisionShape3D.new()
+	var ground_shape := BoxShape3D.new()
+	ground_shape.size = Vector3(FIELD_X,0.5,FIELD_Z)
+	ground_collision.shape = ground_shape
+	ground.add_child(ground_collision)
+	add_child(ground)
 	for i in range(18):
 		var c := Color(0.075,0.39,0.16) if i%2==0 else Color(0.055,0.32,0.125)
 		box(self,Vector3(FIELD_X/18.0+0.03,0.12,FIELD_Z),Vector3(-FIELD_X/2+FIELD_X/36+i*FIELD_X/18,0,0),material(c,0.96))
@@ -322,13 +332,17 @@ func _switch_player() -> void:
 	_select(nearest)
 
 func _update_score() -> void:
+	if goal_locked:
+		return
 	if ball.global_position.y < -2:
 		ball.global_position = Vector3.ZERO
 		ball.linear_velocity = Vector3.ZERO
 	if ball.global_position.x < -FIELD_X/2-2 and absf(ball.global_position.z)<3.8:
+		goal_locked = true
 		score.y += 1
 		_reset_goal()
 	elif ball.global_position.x > FIELD_X/2+2 and absf(ball.global_position.z)<3.8:
+		goal_locked = true
 		score.x += 1
 		_reset_goal()
 	score_label.text = "DERBI     %d  —  %d" % [score.x,score.y]
@@ -339,6 +353,7 @@ func _reset_goal() -> void:
 	message.text = "GOOOL!"
 	await get_tree().create_timer(1.5).timeout
 	message.text = ""
+	goal_locked = false
 
 func _follow_camera(delta: float) -> void:
 	var focus := controlled.global_position.lerp(ball.global_position,0.34)
