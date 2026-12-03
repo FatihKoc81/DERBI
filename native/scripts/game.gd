@@ -502,6 +502,8 @@ func _switch_player() -> void:
 	if ball_owner==controlled:
 		ball_owner=null
 	_select(nearest)
+	if ball_owner!=null and int(ball_owner.get_meta("team"))==0:
+		ball_owner=nearest
 
 func _update_score() -> void:
 	if goal_locked:
