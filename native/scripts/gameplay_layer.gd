@@ -371,11 +371,20 @@ func _update_ai(delta: float) -> void:
 		p.global_position.x = clampf(p.global_position.x,-FIELD_X*0.5+1.0,FIELD_X*0.5-1.0)
 		p.global_position.z = clampf(p.global_position.z,-FIELD_Z*0.5+1.0,FIELD_Z*0.5-1.0)
 
-	# The away side advances with the ball and takes a shot only when close enough.
-	if ball_owner != null and int(ball_owner.get_meta("team")) == 1 and ai_kick_cooldown <= 0.0:
+	# Give the CPU carrier an actual dribble run instead of leaving it planted.
+	if ball_owner != null and int(ball_owner.get_meta("team")) == 1:
+		var cpu_goal := Vector3(-FIELD_X*0.5+2.0,0.0,clampf(ball_owner.global_position.z*0.72,-8.0,8.0))
+		var run_direction := cpu_goal-ball_owner.global_position
+		if run_direction.length() > 0.1:
+			var run := run_direction.normalized()
+			ball_owner.velocity.x = move_toward(ball_owner.velocity.x,run.x*6.2,20.0*delta)
+			ball_owner.velocity.z = move_toward(ball_owner.velocity.z,run.z*6.2,20.0*delta)
+			ball_owner.move_and_slide()
+			ball_owner.rotation.y = atan2(-run.x,-run.z)
+			_animate_actor(ball_owner,1.0)
 		var goal := Vector3(-FIELD_X*0.5-1.0,0.9,clampf(-ball.global_position.z*0.16,-2.8,2.8))
 		var distance_to_goal := ball_owner.global_position.distance_to(goal)
-		if distance_to_goal < 34.0:
+		if distance_to_goal < 30.0 and ai_kick_cooldown <= 0.0:
 			_kick((goal-ball.global_position).normalized(),randf_range(17.0,23.0),0.13)
 			ai_kick_cooldown = 1.8
 
