@@ -19,6 +19,8 @@ var message: Label
 var touch_axis := Vector2.ZERO
 var touch_origin := Vector2(170,850)
 var goal_locked := false
+var ball_owner: CharacterBody3D
+var ai_shot_cooldown := 0.0
 
 func _ready() -> void:
 	_build_world()
@@ -30,6 +32,7 @@ func _ready() -> void:
 	_build_camera()
 	_build_hud()
 	_select(home[9])
+	ball.global_position = controlled.global_position + Vector3(0.0,0.45,-1.15)
 
 func material(c: Color, roughness := 0.8, metallic := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -308,14 +311,15 @@ func _physics_process(delta: float) -> void:
 		if dir.length()>0.1:
 			controlled.rotation.y = atan2(dir.x,dir.z)
 			controlled.get_child(0).position.y = 0.94+abs(sin(Time.get_ticks_msec()*0.018))*0.035
-		_update_ai()
+		_update_ai(delta)
+		_update_ball_control()
 		_follow_camera(delta)
 		if Input.is_action_just_pressed("pass_ball"):
-			_kick(12.5)
+			_pass_ball(false)
 		if Input.is_action_just_pressed("shoot"):
-			_kick(24.0)
+			_shoot_ball()
 		if Input.is_action_just_pressed("through_ball"):
-			_kick(17.0)
+			_pass_ball(true)
 		if Input.is_action_just_pressed("tackle"):
 			_tackle()
 		if Input.is_action_just_pressed("switch_player"):
@@ -328,33 +332,119 @@ func _physics_process(delta: float) -> void:
 		paused = true
 		message.text = "MAÇ SONA ERDİ"
 
-func _update_ai() -> void:
+func _update_ai(delta: float) -> void:
+	ai_shot_cooldown = maxf(0.0, ai_shot_cooldown-delta)
 	for p in home+away:
-		if p==controlled:
+		if p==controlled or p==ball_owner:
 			continue
 		var home_pos: Vector3 = p.get_meta("home")
+		var team := int(p.get_meta("team"))
 		var target := home_pos
-		if int(p.get_meta("team"))==1 or p.global_position.distance_to(ball.global_position)<14:
-			target = Vector3(lerpf(home_pos.x,ball.global_position.x,0.55),0,lerpf(home_pos.z,ball.global_position.z,0.55))
+		if team==1 and ball_owner==null and p.global_position.distance_to(ball.global_position)<18.0:
+			target = Vector3(lerpf(home_pos.x,ball.global_position.x,0.72),0,lerpf(home_pos.z,ball.global_position.z,0.72))
+		elif team==0 and ball_owner!=null and int(ball_owner.get_meta("team"))==1 and p.global_position.distance_to(ball.global_position)<15.0:
+			target = Vector3(lerpf(home_pos.x,ball.global_position.x,0.48),0,lerpf(home_pos.z,ball.global_position.z,0.48))
+		elif team==1 and ball_owner!=null and int(ball_owner.get_meta("team"))==0 and p.global_position.distance_to(ball.global_position)<12.0:
+			target = Vector3(lerpf(home_pos.x,ball.global_position.x,0.42),0,lerpf(home_pos.z,ball.global_position.z,0.42))
+		if team==0 and home_pos.x < -45.0:
+			target = Vector3(-50.0,0.0,clampf(ball.global_position.z*0.35,-3.0,3.0))
+		elif team==1 and home_pos.x > 45.0:
+			target = Vector3(50.0,0.0,clampf(ball.global_position.z*0.35,-3.0,3.0))
 		var d := target-p.global_position
 		if d.length()>0.7:
 			p.velocity.x = d.normalized().x*4.8
 			p.velocity.z = d.normalized().z*4.8
 			p.move_and_slide()
 			p.rotation.y = atan2(d.x,d.z)
+		else:
+			p.velocity.x = move_toward(p.velocity.x,0.0,12.0*delta)
+			p.velocity.z = move_toward(p.velocity.z,0.0,12.0*delta)
+		p.global_position.x = clampf(p.global_position.x,-FIELD_X/2+1.0,FIELD_X/2-1.0)
+		p.global_position.z = clampf(p.global_position.z,-FIELD_Z/2+1.0,FIELD_Z/2-1.0)
+	if ball_owner==null:
+		var closest: CharacterBody3D
+		var closest_distance := 2.0
+		for p in away:
+			var d := p.global_position.distance_to(ball.global_position)
+			if d<closest_distance:
+				closest_distance=d
+				closest=p
+		if closest!=null:
+			ball_owner=closest
+	elif int(ball_owner.get_meta("team"))==1:
+		var attack_distance := absf(ball_owner.global_position.x+FIELD_X/2)
+		if attack_distance<28.0 and ai_shot_cooldown<=0.0:
+			ball_owner=null
+			ball.linear_velocity=Vector3(-17.0,3.2,clampf(-ball.global_position.z*0.12,-1.5,1.5))
+			ai_shot_cooldown=2.0
 
-func _kick(power: float) -> void:
-	if controlled and ball.global_position.distance_to(controlled.global_position)<3.8:
-		ball.sleeping = false
-		var dir := -controlled.global_transform.basis.z
-		ball.linear_velocity = dir*power+Vector3.UP*power*0.16
+func _update_ball_control() -> void:
+	if ball_owner!=null and is_instance_valid(ball_owner):
+		var owner_forward := -ball_owner.global_transform.basis.z
+		ball.global_position = ball_owner.global_position+owner_forward*1.15+Vector3.UP*0.42
+		ball.linear_velocity = ball_owner.velocity*0.82
+		ball.angular_velocity = Vector3.ZERO
+		return
+	if ball.global_position.y<0.7:
+		var closest: CharacterBody3D
+		var best := 1.75
+		for p in home:
+			var d := p.global_position.distance_to(ball.global_position)
+			if d<best:
+				best=d
+				closest=p
+		if closest!=null:
+			ball_owner=closest
+
+func _pass_ball(through: bool) -> void:
+	if controlled==null or ball_owner!=controlled:
+		return
+	var forward := -controlled.global_transform.basis.z
+	var target: CharacterBody3D
+	var best_score := -INF
+	for teammate in home:
+		if teammate==controlled:
+			continue
+		var offset := teammate.global_position-controlled.global_position
+		var distance := offset.length()
+		if distance<2.0 or distance>34.0:
+			continue
+		var forward_score := offset.normalized().dot(forward)
+		var candidate_score := forward_score*2.0-distance/40.0
+		if candidate_score>best_score:
+			best_score=candidate_score
+			target=teammate
+	if target==null:
+		_release_ball(forward*13.0+Vector3.UP*1.4)
+		return
+	var target_pos := target.global_position
+	if through:
+		target_pos += (-target.global_transform.basis.z)*5.0
+	var direction := (target_pos-ball.global_position).normalized()
+	var power := 13.5 if not through else 17.0
+	_release_ball(direction*power+Vector3.UP*(1.0 if not through else 1.8))
+
+func _shoot_ball() -> void:
+	if controlled==null or ball_owner!=controlled:
+		return
+	var target := Vector3(FIELD_X/2+2.0,1.1,clampf(-controlled.global_position.z*0.18,-2.8,2.8))
+	var direction := (target-ball.global_position).normalized()
+	var distance := controlled.global_position.distance_to(target)
+	var power := clampf(19.0+distance*0.055,19.0,25.0)
+	_release_ball(direction*power+Vector3.UP*clampf(2.0+distance*0.018,2.0,3.4))
+
+func _release_ball(velocity: Vector3) -> void:
+	ball_owner=null
+	ball.sleeping=false
+	ball.global_position.y=maxf(ball.global_position.y,0.48)
+	ball.linear_velocity=velocity
 
 func _tackle() -> void:
 	for p in away:
 		if p.global_position.distance_to(controlled.global_position)<2.4:
-			ball.global_position = p.global_position+Vector3(0,0.5,0)
-			ball.linear_velocity = Vector3.ZERO
-			ball.apply_central_impulse((controlled.global_position-p.global_position).normalized()*4)
+			ball_owner=controlled
+			ball.global_position=controlled.global_position+(-controlled.global_transform.basis.z)*1.0+Vector3.UP*0.4
+			ball.linear_velocity=Vector3.ZERO
 			return
 
 func _switch_player() -> void:
