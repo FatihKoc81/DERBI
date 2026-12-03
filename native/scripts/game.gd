@@ -309,7 +309,7 @@ func _physics_process(delta: float) -> void:
 		controlled.velocity.z = dir.z*pace
 		controlled.move_and_slide()
 		if dir.length()>0.1:
-			controlled.rotation.y = atan2(dir.x,dir.z)
+			controlled.rotation.y = atan2(-dir.x,-dir.z)
 			controlled.get_child(0).position.y = 0.94+abs(sin(Time.get_ticks_msec()*0.018))*0.035
 		_update_ai(delta)
 		_update_ball_control()
@@ -455,12 +455,15 @@ func _switch_player() -> void:
 		if p!=controlled and d<best:
 			best=d
 			nearest=p
+	if ball_owner==controlled:
+		ball_owner=null
 	_select(nearest)
 
 func _update_score() -> void:
 	if goal_locked:
 		return
 	if ball.global_position.y < -2:
+		ball_owner=null
 		ball.global_position = Vector3.ZERO
 		ball.linear_velocity = Vector3.ZERO
 	if ball.global_position.x < -FIELD_X/2-2 and absf(ball.global_position.z)<3.8:
@@ -474,6 +477,7 @@ func _update_score() -> void:
 	score_label.text = "DERBI     %d  —  %d" % [score.x,score.y]
 
 func _reset_goal() -> void:
+	ball_owner=null
 	ball.global_position = Vector3(0,0.55,0)
 	ball.linear_velocity = Vector3.ZERO
 	message.text = "GOOOL!"
