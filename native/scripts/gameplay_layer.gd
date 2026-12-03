@@ -1,24 +1,24 @@
 extends "res://scripts/game.gd"
 
-# DERBI native gameplay layer. Keeps the original scene bootstrap but replaces
-# the prototype crowd, player actors, touch controls and match loop.
-var ball_owner: CharacterBody3D
+# Native Android gameplay layer. The parent script owns world construction and
+# the shared player/ball arrays; this layer supplies the mobile match loop.
+
 var shot_charge := 0.0
 var shot_held := false
 var ai_kick_cooldown := 0.0
 var mobile_stick := Vector2.ZERO
 var stick_pointer := -1
+var camera_target := Vector3.ZERO
+
+func _mat(color: Color, roughness := 0.8, metallic := 0.0) -> StandardMaterial3D:
+	return material(color, roughness, metallic)
+
+func _box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	return box(parent, size, pos, mat)
 
 func _build_pitch() -> void:
+	# The base pitch already creates a collidable ground plane.
 	super._build_pitch()
-	var floor_body := StaticBody3D.new()
-	floor_body.position = Vector3(0,-0.32,0)
-	var floor_collision := CollisionShape3D.new()
-	var floor_shape := BoxShape3D.new()
-	floor_shape.size = Vector3(FIELD_X,0.5,FIELD_Z)
-	floor_collision.shape = floor_shape
-	floor_body.add_child(floor_collision)
-	add_child(floor_body)
 
 func _build_stadium() -> void:
 	var stand_mat := _mat(Color(0.025,0.045,0.075),0.78)
@@ -121,7 +121,6 @@ func _make_player(team: int, index: int, pos: Vector3) -> CharacterBody3D:
 	return p
 
 func _build_hud() -> void:
-	super._build_hud()
 	var layer := CanvasLayer.new()
 	layer.layer = 12
 	add_child(layer)
@@ -129,6 +128,42 @@ func _build_hud() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(root)
+
+	var score_panel := ColorRect.new()
+	score_panel.color = Color(0.015,0.025,0.045,0.82)
+	score_panel.anchor_left = 0.36
+	score_panel.anchor_right = 0.64
+	score_panel.anchor_top = 0.025
+	score_panel.anchor_bottom = 0.105
+	root.add_child(score_panel)
+
+	score_label = Label.new()
+	score_label.text = "DERBI   0  —  0"
+	score_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	score_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	score_label.add_theme_font_size_override("font_size",30)
+	score_panel.add_child(score_label)
+
+	clock_label = Label.new()
+	clock_label.text = "05:00"
+	clock_label.anchor_left = 0.84
+	clock_label.anchor_right = 0.97
+	clock_label.anchor_top = 0.035
+	clock_label.anchor_bottom = 0.10
+	clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock_label.add_theme_font_size_override("font_size",28)
+	root.add_child(clock_label)
+
+	message = Label.new()
+	message.anchor_left = 0.25
+	message.anchor_right = 0.75
+	message.anchor_top = 0.18
+	message.anchor_bottom = 0.30
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.add_theme_font_size_override("font_size",38)
+	root.add_child(message)
+
 	var stick := Control.new()
 	stick.name = "VirtualStick"
 	stick.anchor_top = 1.0
@@ -152,6 +187,7 @@ func _build_hud() -> void:
 	knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stick.add_child(knob)
 	stick.gui_input.connect(_on_stick_input.bind(stick))
+
 	_add_touch_button(root,"ŞUT","shoot",Vector2(-120,-150),Color(0.72,0.10,0.08,0.82))
 	_add_touch_button(root,"PAS","pass_ball",Vector2(-238,-80),Color(0.08,0.30,0.72,0.82))
 	_add_touch_button(root,"ARA","through_ball",Vector2(-18,-48),Color(0.06,0.44,0.30,0.82))
@@ -191,6 +227,7 @@ func _on_stick_input(event: InputEvent, stick: Control) -> void:
 		elif event.index == stick_pointer:
 			stick_pointer = -1
 			mobile_stick = Vector2.ZERO
+			_reset_stick_visual(stick)
 	elif event is InputEventScreenDrag and event.index == stick_pointer:
 		_set_stick(event.position,stick)
 
@@ -198,6 +235,10 @@ func _set_stick(pos: Vector2, stick: Control) -> void:
 	mobile_stick = ((pos-stick.size*0.5)/82.0).limit_length(1.0)
 	var knob := stick.get_node("Knob") as ColorRect
 	knob.position = Vector2(70,70)+mobile_stick*52.0
+
+func _reset_stick_visual(stick: Control) -> void:
+	var knob := stick.get_node("Knob") as ColorRect
+	knob.position = Vector2(70,70)
 
 func _touch_down(action: String) -> void:
 	Input.action_press(action)
@@ -209,29 +250,38 @@ func _physics_process(delta: float) -> void:
 	if paused:
 		if Input.is_action_just_pressed("pause"):
 			paused = false
-			toast.text = ""
+			message.text = ""
 		return
-	match_time = maxf(0.0,match_time-delta)
-	hud_clock.text = "%02d:%02d" % [int(match_time)/60,int(match_time)%60]
+
+	remaining = maxf(0.0,remaining-delta)
+	clock_label.text = "%02d:%02d" % [int(remaining)/60,int(remaining)%60]
+
 	var stick_move := Input.get_vector("move_left","move_right","move_up","move_down")
 	if mobile_stick.length() > 0.08:
 		stick_move = mobile_stick
 	var direction := Vector3(stick_move.x,0,stick_move.y)
 	var stamina: float = controlled.get_meta("stamina")
-	var sprinting := Input.is_action_pressed("sprint") and stamina > 0.02
-	stamina = clampf(stamina-(0.2 if sprinting and direction.length()>0.1 else -0.12)*delta,0.0,1.0)
+	var sprinting := Input.is_action_pressed("sprint") and stamina > 0.02 and direction.length()>0.1
+	stamina = clampf(stamina-(0.24 if sprinting else -0.10)*delta,0.0,1.0)
 	controlled.set_meta("stamina",stamina)
-	var pace := 12.0 if sprinting else 8.6
-	controlled.velocity.x = direction.x*pace
-	controlled.velocity.z = direction.z*pace
+
+	var pace := 11.8 if sprinting else 8.4
+	var desired_velocity := direction*pace
+	var acceleration := 26.0 if direction.length()>0.1 else 19.0
+	controlled.velocity.x = move_toward(controlled.velocity.x,desired_velocity.x,acceleration*delta)
+	controlled.velocity.z = move_toward(controlled.velocity.z,desired_velocity.z,acceleration*delta)
 	controlled.move_and_slide()
+	controlled.global_position.x = clampf(controlled.global_position.x,-FIELD_X*0.5+1.0,FIELD_X*0.5-1.0)
+	controlled.global_position.z = clampf(controlled.global_position.z,-FIELD_Z*0.5+1.0,FIELD_Z*0.5-1.0)
 	if direction.length()>0.1:
-		controlled.rotation.y = atan2(direction.x,direction.z)
+		controlled.rotation.y = atan2(-direction.x,-direction.z)
 	_animate_actor(controlled,direction.length())
+
 	_update_ai(delta)
 	_update_possession(delta)
 	_update_ball()
 	_follow_camera(delta)
+
 	if Input.is_action_just_pressed("pass_ball"):
 		_pass_to_teammate(false)
 	if Input.is_action_just_pressed("through_ball"):
@@ -250,10 +300,19 @@ func _physics_process(delta: float) -> void:
 		_switch_player()
 	if Input.is_action_just_pressed("pause"):
 		paused = true
-		toast.text = "DURAKLATILDI  •  START İLE DEVAM"
-	if match_time <= 0.0:
+		message.text = "DURAKLATILDI  •  START İLE DEVAM"
+	if remaining <= 0.0:
 		paused = true
-		toast.text = "MAÇ SONA ERDİ"
+		message.text = "MAÇ SONA ERDİ"
+
+func _follow_camera(delta: float) -> void:
+	var focus := controlled.global_position
+	if ball and is_instance_valid(ball):
+		focus = focus.lerp(ball.global_position,0.32)
+	camera_target = camera_target.lerp(focus,clampf(delta*3.0,0.0,1.0))
+	var desired := camera_target+Vector3(0.0,30.0,35.0)
+	camera.global_position = camera.global_position.lerp(desired,clampf(delta*4.0,0.0,1.0))
+	camera.look_at(camera_target+Vector3(0.0,0.5,0.0),Vector3.UP)
 
 func _animate_actor(p: CharacterBody3D, amount: float) -> void:
 	var gait: float = p.get_meta("gait")
@@ -271,124 +330,166 @@ func _animate_actor(p: CharacterBody3D, amount: float) -> void:
 
 func _update_ai(delta: float) -> void:
 	ai_kick_cooldown = maxf(0.0,ai_kick_cooldown-delta)
-	var closest: CharacterBody3D
-	var nearest := INF
-	for p in away_players:
-		var d := p.global_position.distance_to(ball.global_position)
-		if d < nearest:
-			nearest = d
-			closest = p
-	for p in players:
-		if p == controlled: continue
+	var closest_away: CharacterBody3D
+	var nearest_away := INF
+	for opponent in away:
+		var distance := opponent.global_position.distance_to(ball.global_position)
+		if distance < nearest_away:
+			nearest_away = distance
+			closest_away = opponent
+
+	for p in home + away:
+		if p == controlled or p == ball_owner:
+			continue
 		var team := int(p.get_meta("team"))
-		var home: Vector3 = p.get_meta("home")
-		var target := home
+		var home_position: Vector3 = p.get_meta("home")
+		var target := home_position
+		var ball_flat := Vector3(ball.global_position.x,0.0,ball.global_position.z)
+
 		if team == 1:
-			target = ball.global_position if p == closest or p.global_position.distance_to(ball.global_position)<8.0 else home.lerp(Vector3(ball.global_position.x,0,ball.global_position.z),0.18)
-		elif p.global_position.distance_to(ball.global_position)<12.0:
-			target = home.lerp(Vector3(ball.global_position.x,0,ball.global_position.z),0.35)
+			if p == closest_away or p.global_position.distance_to(ball_flat)<8.0:
+				target = ball_flat
+			else:
+				target = home_position.lerp(ball_flat,0.18)
+		elif ball_owner != null and int(ball_owner.get_meta("team")) == 1 and p.global_position.distance_to(ball_flat)<13.0:
+			target = home_position.lerp(ball_flat,0.42)
+		elif ball_owner != null and int(ball_owner.get_meta("team")) == 0:
+			target = home_position.lerp(ball_flat,0.12)
+
+		# Keep both defensive lines compact while allowing nearby players to press.
 		var diff := target-p.global_position
-		if diff.length()>0.7:
-			p.velocity.x = diff.normalized().x*(5.2 if team==1 else 4.6)
-			p.velocity.z = diff.normalized().z*(5.2 if team==1 else 4.6)
+		if diff.length()>0.65:
+			var speed := 5.4 if team == 1 else 4.8
+			p.velocity.x = move_toward(p.velocity.x,diff.normalized().x*speed,18.0*delta)
+			p.velocity.z = move_toward(p.velocity.z,diff.normalized().z*speed,18.0*delta)
 			p.move_and_slide()
-			p.rotation.y = atan2(diff.x,diff.z)
-		_animate_actor(p,1.0 if diff.length()>0.7 else 0.0)
-		if int(p.get_meta("number")) == 1:
-			var gx := -FIELD_X*0.5+2.0 if team==0 else FIELD_X*0.5-2.0
-			p.global_position = p.global_position.lerp(Vector3(gx,0,clampf(ball.global_position.z,-3.0,3.0)),0.03)
-	if ball_owner and int(ball_owner.get_meta("team"))==1 and ai_kick_cooldown<=0.0:
-		var target_goal := Vector3(-FIELD_X*0.5-1.0,0.9,randf_range(-2.6,2.6))
-		_kick((target_goal-ball.global_position).normalized(),randf_range(15.0,23.0),0.14)
-		ai_kick_cooldown = 1.4
+			p.rotation.y = atan2(-diff.x,-diff.z)
+		else:
+			p.velocity.x = move_toward(p.velocity.x,0.0,16.0*delta)
+			p.velocity.z = move_toward(p.velocity.z,0.0,16.0*delta)
+		_animate_actor(p,1.0 if diff.length()>0.65 else 0.0)
+		p.global_position.x = clampf(p.global_position.x,-FIELD_X*0.5+1.0,FIELD_X*0.5-1.0)
+		p.global_position.z = clampf(p.global_position.z,-FIELD_Z*0.5+1.0,FIELD_Z*0.5-1.0)
+
+	# The away side advances with the ball and takes a shot only when close enough.
+	if ball_owner != null and int(ball_owner.get_meta("team")) == 1 and ai_kick_cooldown <= 0.0:
+		var goal := Vector3(-FIELD_X*0.5-1.0,0.9,clampf(-ball.global_position.z*0.16,-2.8,2.8))
+		var distance_to_goal := ball_owner.global_position.distance_to(goal)
+		if distance_to_goal < 34.0:
+			_kick((goal-ball.global_position).normalized(),randf_range(17.0,23.0),0.13)
+			ai_kick_cooldown = 1.8
 
 func _update_possession(_delta: float) -> void:
-	if ball_owner and is_instance_valid(ball_owner):
-		var target := ball_owner.global_position-ball_owner.global_transform.basis.z*0.86+Vector3(0,0.34,0)
-		ball.global_position = ball.global_position.lerp(target,0.42)
+	if ball_owner != null and is_instance_valid(ball_owner):
+		var forward := -ball_owner.global_transform.basis.z
+		var target := ball_owner.global_position+forward*0.88+Vector3(0,0.34,0)
+		ball.global_position = ball.global_position.lerp(target,0.48)
 		ball.linear_velocity = Vector3.ZERO
 		return
+
+	if ball.linear_velocity.length() > 5.5:
+		return
 	var candidate: CharacterBody3D
-	var nearest := 1.65
-	for p in players:
-		var d := p.global_position.distance_to(ball.global_position)
-		if d<nearest and ball.linear_velocity.length()<5.0:
+	var nearest := 1.55
+	for p in home + away:
+		var distance := p.global_position.distance_to(ball.global_position)
+		if distance < nearest:
 			candidate = p
-			nearest = d
-	if candidate:
+			nearest = distance
+	if candidate != null:
 		ball_owner = candidate
-		if int(candidate.get_meta("team"))==0:
-			_select_player(candidate)
+		if int(candidate.get_meta("team")) == 0:
+			_select(candidate)
 
 func _update_ball() -> void:
 	if ball.global_position.x < -FIELD_X*0.5-2.0 and absf(ball.global_position.z)<3.8:
-		score_away += 1
+		score.y += 1
 		_goal_reset()
 	elif ball.global_position.x > FIELD_X*0.5+2.0 and absf(ball.global_position.z)<3.8:
-		score_home += 1
+		score.x += 1
 		_goal_reset()
 	elif ball.global_position.y < -2.0 or absf(ball.global_position.z)>FIELD_Z*0.5+7.0:
-		ball_owner = home_players[9]
-		ball.global_position = home_players[9].global_position+Vector3(0,0.4,0)
+		ball_owner = home[9]
+		ball.global_position = home[9].global_position+Vector3(0,0.4,0)
 		ball.linear_velocity = Vector3.ZERO
-	hud_score.text = "DERBI   %d  —  %d" % [score_home,score_away]
+	score_label.text = "DERBI   %d  —  %d" % [score.x,score.y]
 
 func _goal_reset() -> void:
-	ball_owner = home_players[9]
-	ball.global_position = home_players[9].global_position+Vector3(0,0.45,0)
+	ball_owner = home[9]
+	ball.global_position = home[9].global_position+Vector3(0,0.45,0)
 	ball.linear_velocity = Vector3.ZERO
-	_select_player(home_players[9])
-	toast.text = "GOOOL!"
-	get_tree().create_timer(1.5).timeout.connect(func(): toast.text = "")
+	ball.angular_velocity = Vector3.ZERO
+	_select(home[9])
+	message.text = "GOOOL!"
+	get_tree().create_timer(1.5).timeout.connect(func():
+		if is_instance_valid(message):
+			message.text = ""
+	)
 
 func _pass_to_teammate(through: bool) -> void:
-	if ball_owner != controlled: return
+	if ball_owner != controlled:
+		return
 	var best: CharacterBody3D
 	var best_value := -INF
-	for mate in home_players:
-		if mate == controlled: continue
+	for mate in home:
+		if mate == controlled:
+			continue
 		var delta_pos := mate.global_position-controlled.global_position
-		if delta_pos.length()<3.0: continue
-		var value := delta_pos.normalized().x*2.2-delta_pos.length()*0.012
-		for defender in away_players:
+		var distance := delta_pos.length()
+		if distance < 3.0 or distance > (38.0 if through else 30.0):
+			continue
+		var value := delta_pos.normalized().dot(-controlled.global_transform.basis.z)*2.2-distance*0.012
+		for defender in away:
 			if defender.global_position.distance_to(controlled.global_position.lerp(mate.global_position,0.5))<2.4:
 				value -= 0.35
 		if through:
 			value += maxf(0.0,delta_pos.x)*0.025
-		if value>best_value:
-			best_value=value
-			best=mate
-	if best:
-		var lead := best.global_position+best.velocity*0.3
-		_kick((lead-ball.global_position).normalized(),17.0 if through else 13.5,0.12)
+		if value > best_value:
+			best_value = value
+			best = mate
+	if best != null:
+		var lead := best.global_position+best.velocity*0.32
+		var direction := (lead-ball.global_position).normalized()
+		_kick(direction,17.0 if through else 13.5,0.10 if not through else 0.15)
 
 func _shoot(charge: float) -> void:
-	if ball_owner != controlled: return
-	var target := Vector3(FIELD_X*0.5+1.0,1.0,randf_range(-2.7,2.7))
+	if ball_owner != controlled:
+		return
+	var target := Vector3(FIELD_X*0.5+1.0,1.0,clampf(-controlled.global_position.z*0.12,-2.8,2.8))
+	var distance := controlled.global_position.distance_to(target)
 	var power := lerpf(19.0,31.0,clampf(charge/1.4,0.0,1.0))
-	_kick((target-ball.global_position).normalized(),power,0.17)
+	var accuracy := clampf(1.0-distance/180.0,0.58,0.94)
+	target.z += randf_range(-1.0,1.0)*(1.0-accuracy)*5.0
+	_kick((target-ball.global_position).normalized(),power,lerpf(0.11,0.19,clampf(charge/1.4,0.0,1.0)))
 
-func _kick(dir: Vector3, power: float, lift: float) -> void:
+func _kick(direction: Vector3, power: float, lift: float) -> void:
 	ball_owner = null
 	ball.sleeping = false
 	ball.global_position.y = maxf(ball.global_position.y,0.48)
-	ball.linear_velocity = dir.normalized()*power+Vector3.UP*power*lift
+	ball.linear_velocity = direction.normalized()*power+Vector3.UP*power*lift
 	ball.apply_torque_impulse(Vector3(randf_range(-1,1),randf_range(-2,2),randf_range(-1,1))*1.8)
 
 func _tackle() -> void:
-	for p in away_players:
-		if p.global_position.distance_to(controlled.global_position)<2.6 and (ball_owner==p or ball.global_position.distance_to(p.global_position)<2.0):
-			ball_owner=controlled
-			ball.global_position=controlled.global_position-controlled.global_transform.basis.z*0.8+Vector3(0,0.4,0)
-			ball.linear_velocity=Vector3.ZERO
-			return
+	var nearest_opponent: CharacterBody3D
+	var best_distance := 2.7
+	for opponent in away:
+		var distance := opponent.global_position.distance_to(controlled.global_position)
+		if distance < best_distance:
+			best_distance = distance
+			nearest_opponent = opponent
+	if nearest_opponent != null and (ball_owner == nearest_opponent or ball.global_position.distance_to(nearest_opponent.global_position)<2.0):
+		ball_owner = controlled
+		ball.global_position = controlled.global_position-controlled.global_transform.basis.z*0.82+Vector3(0,0.38,0)
+		ball.linear_velocity = Vector3.ZERO
 
 func _switch_player() -> void:
 	var nearest_player := controlled
 	var best := INF
-	for p in home_players:
-		var d := p.global_position.distance_to(ball.global_position)
-		if p!=controlled and d<best:
-			best=d
-			nearest_player=p
-	_select_player(nearest_player)
+	for p in home:
+		if p == controlled:
+			continue
+		var distance := p.global_position.distance_to(ball.global_position)
+		if distance < best:
+			best = distance
+			nearest_player = p
+	_select(nearest_player)
