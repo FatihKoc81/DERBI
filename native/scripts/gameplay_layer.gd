@@ -475,7 +475,11 @@ func _update_ai(delta: float) -> void:
 			elif ball_owner != null and int(ball_owner.get_meta("team")) == 1 and p.global_position.distance_to(ball_flat)<13.0:
 				target = home_position.lerp(ball_flat,0.42)
 			elif ball_owner != null and int(ball_owner.get_meta("team")) == 0:
-				target = home_position.lerp(ball_flat,0.12)
+				# Teammates make staggered forward support runs instead of
+				# standing on their original formation spots.
+				var forward_run := 8.0 if home_position.x > -15.0 else 4.5
+				var lane_shift := clampf(ball_flat.z-home_position.z,-8.0,8.0)*0.22
+				target = home_position+Vector3(forward_run,0.0,lane_shift)
 
 		var diff := target-p.global_position
 		if diff.length()>0.65:
