@@ -1,21 +1,46 @@
-# DERBI — Native Android 3D
+# DERBİ — Yerel 3D Futbol (Godot 4.3, Android telefon)
 
-This is the native Godot 4 project direction. Browser, PWA and WebView are not the target. Android phones only; Android TV support is intentionally out of scope.
+Konsol tarzı (PES / FIFA / eFootball benzeri türde, tamamen özgün) gece maçı futbol oyunu. Gerçek kulüp, oyuncu ya da marka yok.
 
-## Included foundation
-- Native Godot 4 3D scene
-- Full-size 108m × 70m pitch, night stadium bowl, floodlights and goals
-- 22 procedural player figures and a rigid-body 3D ball
-- Player movement, basic opponent positioning, pass/shot/tackle/player switching
-- Follow camera, match clock and score HUD
-- Controller-first mapping for Bluetooth gamepads
-- Mobile renderer, MSAA and high-resolution shadow baseline
+## Oyun
+- Ana menü: stadyum arka planı, HIZLI MAÇ (ev sahibi / deplasman takım seçimi), VİTRİN MAÇI (CPU-CPU), AYARLAR (zorluk, süre, kamera, grafik), rekorlar.
+- 8 kurgusal kulüp, her birinde 11 isimli oyuncu, istatistikler (hız, pas, şut, savunma, kalecilik) ve diziliş (4-3-3, 4-4-2, 4-2-3-1).
+- Maç: iki devre (4/6/8/10 gerçek dakika → 90 oyun dakikası), devre arasında taraf değişimi, sonuç ekranı (topla oynama, şut, isabet, pas, korner, faul, gol atanlar).
+- Kurallar: taç, korner, kale vuruşu, serbest vuruş, penaltı (ceza sahasında faul), ofsayt, faul / sarı kart bildirimi.
+- Takım yapay zekâsı: topa göre kayan blok, baskı + kapatma, adam adama, forvetlerin ofsayt çizgisinde koşuları, top sürme (rakipten kaçınma), pas yolu güvenliği, ara pas, orta, uzaktan şut, kafa vuruşu.
+- Kaleci: açı kapatma, şut yörüngesi tahmini (falso dahil), sağa/sola uçma, yakalama ya da çelme, ceza sahasında topu alma ve oyuna sokma.
+- Top fiziği: yerçekimi, hava direnci, Magnus (falso), sekme, yuvarlanma, direk/üst direk sekmesi, file.
+- Gol sonrası ağır çekim, sevinç koşusu, kale arkası kamerasıyla TEKRAR (A ile geç).
+- Yayın tarzı skor tabelası, dakika, radar, kondisyon ve şut gücü çubuğu, yorum bandı.
+- Prosedürel sesler: tribün uğultusu (heyecana göre), vuruş, düdük, direk, file. Tribünde zıplayan seyirci (shader).
+- Kamera: YAYIN / YAKIN / GENİŞ (SELECT/BACK veya C ile değişir).
 
-## Controls
-Left stick: move · A/Cross: pass · B/Circle: shoot · X/Square: tackle · Y/Triangle: through ball · L1: switch player · L2: sprint · Start: pause.
+## Kontroller
+| Kol | Hücum | Savunma |
+|---|---|---|
+| Sol çubuk / D-pad | Hareket | Hareket |
+| A | Pas (basılı = güç) | Basılı: baskı / müdahale |
+| B | Şut (basılı = güç) | Kayarak müdahale |
+| X | Havadan pas / orta | Kafa vuruşu |
+| Y | Ara pas | İkinci oyuncuyla baskı |
+| RB / RT | Koşu | Koşu |
+| LB | Oyuncu değiştir (çubuk yönüne) | Oyuncu değiştir |
+| LT + B | Plase (falsolu) şut | – |
+| START | Duraklat | |
+| SELECT / BACK | Kamera | |
 
-## Build
-Open this folder in Godot 4.4+ and install Android export templates. Set Android SDK/JDK in Editor Settings, then export the arm64 APK. This package does not claim to include a built APK.
+Klavye: WASD/oklar, J pas, K şut, U orta, I ara pas, Shift koşu, Q değiştir, E plase, Esc duraklat, C kamera.
+Kol bağlı değilse dokunmatik çubuk ve düğmeler çıkar (düğme adları hücum/savunmaya göre değişir).
 
-## Production status
-This is the native 3D foundation, not a finished PES/FIFA-level release. Current player models, crowd, animation and match AI are procedural placeholders. Photoreal licensed player assets, motion capture, advanced ball control, tactical AI, audio and full mobile UI are the next production milestones.
+## Doğrulama ve derleme
+```bash
+godot --headless --editor --path native --quit
+godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd   # menü, tam CPU maçı, kol testleri
+GODOT_BIN=godot ANDROID_HOME=... native/build_android.sh                          # APK (imza anahtarı gerekir)
+```
+CI: `.github/workflows/godot-android.yml` — doğrulama, APK dışa aktarımı, `derbi-android-latest` sürümü.
+
+## Bilinen sınırlar
+- Oyuncu modelleri prosedürel (eklemli basit şekiller), hareket yakalama animasyonu yok.
+- Sezon/turnuva modu, oyuncu değişikliği, taktik ekranı ve çevrim içi oyun henüz yok.
+- Gerçek cihazda FPS ölçülmedi.

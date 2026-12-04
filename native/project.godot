@@ -1,38 +1,31 @@
 config_version=5
 
 [application]
-config/name="DERBI"
-run/main_scene="res://scenes/Main.tscn"
-config/features=PackedStringArray("4.4", "GL Compatibility")
+config/name="DERBİ"
+run/main_scene="res://scenes/MainMenu.tscn"
+config/features=PackedStringArray("4.3", "Mobile")
 config/description="Native 3D football game for Android phones"
+config/icon="res://assets/icon.png"
+
+[autoload]
+GameState="*res://scripts/game_state.gd"
 
 [display]
 window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=0
+window/handheld/orientation=4
+
+[input_devices]
+pointing/emulate_touch_from_mouse=false
 
 [rendering]
 renderer/rendering_method="mobile"
 renderer/rendering_method.mobile="mobile"
+gl_compatibility/fallback_to_gles=true
+textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
-anti_aliasing/quality/screen_space_aa=1
 lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/size.mobile=2048
 environment/defaults/default_clear_color=Color(0.015, 0.025, 0.045, 1)
-
-[input]
-move_up={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":87),Object(InputEventJoypadMotion,"axis":1,"axis_value":-1.0)]}
-move_down={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":83),Object(InputEventJoypadMotion,"axis":1,"axis_value":1.0)]}
-move_left={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":65),Object(InputEventJoypadMotion,"axis":0,"axis_value":-1.0)]}
-move_right={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":68),Object(InputEventJoypadMotion,"axis":0,"axis_value":1.0)]}
-sprint={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":Shift),Object(InputEventJoypadButton,"button_index":6)]}
-pass_ball={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":70),Object(InputEventJoypadButton,"button_index":0)]}
-shoot={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":32),Object(InputEventJoypadButton,"button_index":1)]}
-through_ball={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":71),Object(InputEventJoypadButton,"button_index":3)]}
-tackle={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":69),Object(InputEventJoypadButton,"button_index":2)]}
-switch_player={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":81),Object(InputEventJoypadButton,"button_index":4)]}
-pause={"deadzone":0.2,"events":[Object(InputEventKey,"physical_keycode":Escape),Object(InputEventJoypadButton,"button_index":7)]}
-
-[physics]
-3d/default_gravity=24.0

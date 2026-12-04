@@ -11,3 +11,5 @@ local.properties
 *.keystore
 android/keystore/
 .DS_Store
+native/.godot/
+*.apk

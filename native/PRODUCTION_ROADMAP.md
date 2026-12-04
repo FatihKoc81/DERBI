@@ -1,31 +1,15 @@
-# DERBI Production Roadmap
+# DERBİ Yol Haritası
 
-## Locked target
-- Android phone APK only; no TV, browser, PWA or WebView runtime.
-- Native Godot 4 3D engine.
-- Landscape full-screen presentation.
-- Bluetooth gamepad primary input with touch fallback.
-- High-end mobile rendering with quality/performance tiers.
+## Tamamlanan (v0.2.0, 2026-12-04)
+- Menü, takım seçimi, ayarlar, rekorlar; 8 kurgusal kulüp ve kadro.
+- Tam maç akışı: santra, iki devre, taraf değişimi, sonuç ekranı.
+- Taç, korner, kale vuruşu, serbest vuruş, penaltı, ofsayt, faul.
+- Takım taktiği, baskı/kapatma, destek koşuları, pas/ara pas/orta/şut/kafa, kaleci kurtarışları.
+- Özel top fiziği (falso, sekme, direk, file), gol tekrarı, yayın HUD'u, radar, prosedürel ses.
+- Kol (tüm cihazlar), klavye ve dokunmatik giriş; CI doğrulaması ve APK.
 
-## Milestone 1 — native playable prototype
-- Native 3D scene, pitch, stadium, lighting, goals, player actors and ball physics.
-- Match clock, score, movement, pass, shot, tackle and player switching.
-- Controller mapping and touch-input foundation.
-
-## Milestone 2 — football feel
-- Possession, close control, first touch, shielding, collisions and fouls.
-- Contextual passing, through balls, lob passes, shot charge/accuracy and keeper reactions.
-- Team shape, pressing, offside, set pieces and substitutions.
-
-## Milestone 3 — visual production
-- Rigged realistic player models and team kits.
-- Motion-captured locomotion, turns, tackles, passes, shots, celebrations and keeper animations.
-- PBR pitch, realistic nets, crowd animation, signage, broadcast camera cuts and replays.
-- High/ultra profiles with dynamic resolution and thermal-aware scaling.
-
-## Milestone 4 — release quality
-- Full match rules, formations, tactics, difficulty tuning and tournament flow.
-- Audio mix, stadium ambience, commentary, accessibility and save data.
-- Device QA, frame-time profiling, battery/thermal tests and signed release APK.
-
-The current source is milestone 1 foundation only. It is not yet at commercial PES/FIFA fidelity.
+## Sıradaki
+- Turnuva / lig modu, oyuncu değişikliği, taktik ve diziliş ekranı.
+- Daha ayrıntılı oyuncu modelleri ve iskelet animasyonları.
+- Duran top seçenekleri (barajlı serbest vuruş, kısa korner), ikinci sarı = kırmızı kart.
+- Cihazda performans ölçümü ve dinamik çözünürlük.

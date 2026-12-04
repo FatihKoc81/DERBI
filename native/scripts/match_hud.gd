@@ -1,0 +1,401 @@
+class_name MatchHud
+extends CanvasLayer
+## Yayın tarzı skor tabelası, radar, güç çubuğu, oyuncu adı, yorum bandı, dokunmatik kontroller, duraklatma.
+
+var match_node: Node
+var root: Control
+var score_lbl: Label
+var clock_lbl: Label
+var home_lbl: Label
+var away_lbl: Label
+var banner_lbl: Label
+var banner_t := 0.0
+var say_lbl: Label
+var say_t := 0.0
+var player_lbl: Label
+var stamina_bar: ProgressBar
+var power_bar: ProgressBar
+var radar: Control
+var replay_lbl: Label
+var pause_panel: PanelContainer
+var result_panel: PanelContainer
+var touch_root: Control
+var touch_stick := Vector2.ZERO
+var _stick_idx := -1
+var _stick_center := Vector2.ZERO
+var _knob: Panel
+var _stick_base: Panel
+var _btns := {}
+var _home: Dictionary
+var _away: Dictionary
+var font_big := 46
+
+func _sb(c: Color, r := 10, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.set_corner_radius_all(r)
+	if bw > 0:
+		s.border_color = border
+		s.set_border_width_all(bw)
+	return s
+
+func _label(parent: Control, text: String, size: int, col := Color.WHITE) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("outline_size", 6)
+	parent.add_child(l)
+	return l
+
+func setup(home: Dictionary, away: Dictionary) -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_home = home
+	_away = away
+	root = Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+	# Skor tabelası (sol üst)
+	var bug := HBoxContainer.new()
+	bug.position = Vector2(40, 30)
+	bug.add_theme_constant_override("separation", 0)
+	root.add_child(bug)
+	bug.add_child(_strip(home.shirt))
+	home_lbl = _cell(bug, home.short, Color(0.05, 0.07, 0.12, 0.92), 140)
+	score_lbl = _cell(bug, "0 - 0", Color(0.95, 0.95, 0.97, 0.95), 130, Color(0.05, 0.05, 0.08))
+	away_lbl = _cell(bug, away.short, Color(0.05, 0.07, 0.12, 0.92), 140)
+	bug.add_child(_strip(away.shirt))
+	clock_lbl = _cell(bug, "0'", Color(0.1, 0.45, 0.95, 0.95), 110)
+	# Banner
+	banner_lbl = _label(root, "", 64, Color(1, 0.95, 0.75))
+	banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	banner_lbl.position = Vector2(0, 200)
+	banner_lbl.size = Vector2(1920, 90)
+	banner_lbl.anchor_left = 0
+	banner_lbl.anchor_right = 1
+	banner_lbl.offset_left = 0
+	banner_lbl.offset_right = 0
+	banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Yorum bandı
+	say_lbl = _label(root, "", 30, Color(0.92, 0.95, 1.0))
+	say_lbl.anchor_left = 0.25
+	say_lbl.anchor_right = 0.75
+	say_lbl.anchor_top = 0.11
+	say_lbl.anchor_bottom = 0.16
+	say_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Oyuncu adı + kondisyon (sol alt)
+	var pbox := PanelContainer.new()
+	pbox.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.09, 0.78), 12))
+	pbox.anchor_top = 1.0
+	pbox.anchor_bottom = 1.0
+	pbox.offset_left = 40
+	pbox.offset_top = -120
+	pbox.offset_right = 470
+	pbox.offset_bottom = -36
+	root.add_child(pbox)
+	var vb := VBoxContainer.new()
+	pbox.add_child(vb)
+	player_lbl = _label(vb, "", 28)
+	stamina_bar = _bar(vb, Color(0.2, 0.85, 0.45))
+	# Güç çubuğu (alt orta)
+	power_bar = _bar(root, Color(1.0, 0.55, 0.1))
+	power_bar.anchor_left = 0.4
+	power_bar.anchor_right = 0.6
+	power_bar.anchor_top = 0.78
+	power_bar.anchor_bottom = 0.8
+	power_bar.visible = false
+	# Radar (alt orta)
+	radar = Control.new()
+	radar.anchor_left = 0.5
+	radar.anchor_right = 0.5
+	radar.anchor_top = 1.0
+	radar.anchor_bottom = 1.0
+	radar.offset_left = -135
+	radar.offset_right = 135
+	radar.offset_top = -190
+	radar.offset_bottom = -16
+	radar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	radar.draw.connect(_draw_radar)
+	root.add_child(radar)
+	replay_lbl = _label(root, "● TEKRAR", 40, Color(1, 0.3, 0.3))
+	replay_lbl.position = Vector2(1640, 40)
+	replay_lbl.visible = false
+	_build_touch()
+	_build_pause()
+	_build_results()
+
+func _strip(c: Color) -> ColorRect:
+	var r := ColorRect.new()
+	r.color = c
+	r.custom_minimum_size = Vector2(12, 62)
+	return r
+
+func _cell(parent: Control, text: String, bg: Color, w: int, fg := Color.WHITE) -> Label:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sb(bg, 0))
+	p.custom_minimum_size = Vector2(w, 62)
+	parent.add_child(p)
+	var l := _label(p, text, 36, fg)
+	if fg.v < 0.5:
+		l.add_theme_constant_override("outline_size", 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return l
+
+func _bar(parent: Control, c: Color) -> ProgressBar:
+	var b := ProgressBar.new()
+	b.min_value = 0
+	b.max_value = 100
+	b.show_percentage = false
+	b.custom_minimum_size = Vector2(380, 16)
+	b.add_theme_stylebox_override("background", _sb(Color(0, 0, 0, 0.6), 8))
+	b.add_theme_stylebox_override("fill", _sb(c, 8))
+	parent.add_child(b)
+	return b
+
+func update_score() -> void:
+	score_lbl.text = "%d - %d" % [match_node.score[0], match_node.score[1]]
+
+func banner(text: String, t: float) -> void:
+	banner_lbl.text = text
+	banner_t = t
+	banner_lbl.scale = Vector2.ONE
+
+func goal_banner(team_short: String, scorer: String, minute: int) -> void:
+	banner("GOOOL!  %s\n%s  %d'" % [team_short, scorer, minute], 3.0)
+
+func say(text: String) -> void:
+	say_lbl.text = text
+	say_t = 3.0
+
+func replay(on: bool) -> void:
+	replay_lbl.visible = on
+	if on:
+		banner("", 0)
+
+func refresh(delta: float) -> void:
+	var m = match_node
+	var minute := int(m.game_time / 60.0)
+	clock_lbl.text = "%d'" % mini(minute, 90 if m.half == 2 else 45) + ("+" if (m.half == 1 and minute >= 45) or minute >= 90 else "")
+	var c: Footballer = m.controlled
+	if c:
+		player_lbl.text = "%d  %s" % [c.number, c.pname.to_upper()]
+		stamina_bar.value = c.stamina * 100.0
+	else:
+		player_lbl.text = "BİLGİSAYAR - BİLGİSAYAR"
+	power_bar.visible = m.charging != ""
+	power_bar.value = clampf(m.charge / 1.0, 0.0, 1.2) / 1.2 * 100.0
+	radar.queue_redraw()
+	_update_touch_labels(m)
+
+func _process(delta: float) -> void:
+	if banner_t > 0.0:
+		banner_t -= delta
+		banner_lbl.modulate.a = clampf(banner_t * 3.0, 0.0, 1.0)
+		if banner_t <= 0.0:
+			banner_lbl.text = ""
+	if say_t > 0.0:
+		say_t -= delta
+		say_lbl.modulate.a = clampf(say_t * 2.0, 0.0, 1.0)
+	if Input.is_action_just_pressed("pause") and match_node and match_node.state != "fulltime" and match_node.state != "replay":
+		toggle_pause()
+
+func _draw_radar() -> void:
+	var m = match_node
+	var w := radar.size.x
+	var h := radar.size.y
+	radar.draw_rect(Rect2(Vector2.ZERO, radar.size), Color(0.02, 0.1, 0.04, 0.4))
+	radar.draw_rect(Rect2(Vector2.ZERO, radar.size), Color(1, 1, 1, 0.5), false, 2.0)
+	radar.draw_line(Vector2(w * 0.5, 0), Vector2(w * 0.5, h), Color(1, 1, 1, 0.4), 1.5)
+	radar.draw_arc(Vector2(w, h) * 0.5, 9.15 / 108.0 * w, 0, TAU, 24, Color(1, 1, 1, 0.4), 1.5)
+	for sx in [0.0, 1.0]:
+		var bw := 16.5 / 108.0 * w
+		var bh := 40.3 / 70.0 * h
+		radar.draw_rect(Rect2(Vector2(sx * (w - bw), (h - bh) * 0.5), Vector2(bw, bh)), Color(1, 1, 1, 0.4), false, 1.5)
+	for p in m.players:
+		var pos := Vector2((p.position.x / 108.0 + 0.5) * w, (p.position.z / 70.0 + 0.5) * h)
+		var col: Color = _home.shirt if p.team == 0 else _away.shirt
+		if col.get_luminance() < 0.15:
+			col = col.lightened(0.35)
+		radar.draw_circle(pos, 5.5 if p != m.controlled else 8.0, Color(0, 0, 0, 0.7))
+		radar.draw_circle(pos, 4.5 if p != m.controlled else 6.5, col if p != m.controlled else Color(1.0, 0.85, 0.1))
+	var b: Vector3 = m.ball.position
+	radar.draw_circle(Vector2((b.x / 108.0 + 0.5) * w, (b.z / 70.0 + 0.5) * h), 4.0, Color.WHITE)
+
+# ---------------------------------------------------------------- dokunmatik
+func _build_touch() -> void:
+	touch_root = Control.new()
+	touch_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	touch_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(touch_root)
+	_stick_base = Panel.new()
+	_stick_base.add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.12), 110, Color(1, 1, 1, 0.35), 3))
+	_stick_base.size = Vector2(220, 220)
+	_stick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	touch_root.add_child(_stick_base)
+	_knob = Panel.new()
+	_knob.add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.45), 45))
+	_knob.size = Vector2(90, 90)
+	_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	touch_root.add_child(_knob)
+	_place_stick(Vector2(260, 820))
+	var defs := [["shoot", "ŞUT", Vector2(-190, -230), Color(0.85, 0.15, 0.12)], ["pass_ball", "PAS", Vector2(-340, -150), Color(0.1, 0.45, 0.95)],
+		["through_ball", "ARA", Vector2(-190, -390), Color(0.95, 0.75, 0.1)], ["lob", "ORTA", Vector2(-340, -310), Color(0.2, 0.7, 0.35)],
+		["sprint", "KOŞ", Vector2(-500, -150), Color(0.4, 0.4, 0.45)], ["switch_player", "DEĞİŞ", Vector2(-500, -310), Color(0.55, 0.3, 0.75)]]
+	for d in defs:
+		var b := Button.new()
+		b.text = d[1]
+		b.focus_mode = Control.FOCUS_NONE
+		b.anchor_left = 1.0
+		b.anchor_right = 1.0
+		b.anchor_top = 1.0
+		b.anchor_bottom = 1.0
+		b.offset_left = d[2].x
+		b.offset_top = d[2].y
+		b.offset_right = d[2].x + 140
+		b.offset_bottom = d[2].y + 140
+		var col: Color = d[3]
+		b.add_theme_stylebox_override("normal", _sb(Color(col.r, col.g, col.b, 0.55), 70, Color(1, 1, 1, 0.5), 3))
+		b.add_theme_stylebox_override("pressed", _sb(Color(col.r, col.g, col.b, 0.9), 70, Color(1, 1, 1, 0.9), 3))
+		b.add_theme_stylebox_override("hover", _sb(Color(col.r, col.g, col.b, 0.55), 70, Color(1, 1, 1, 0.5), 3))
+		b.add_theme_font_size_override("font_size", 28)
+		var act: String = d[0]
+		b.button_down.connect(func(): Input.action_press(act))
+		b.button_up.connect(func(): Input.action_release(act))
+		touch_root.add_child(b)
+		_btns[act] = b
+	var pause_b := Button.new()
+	pause_b.text = "II"
+	pause_b.focus_mode = Control.FOCUS_NONE
+	pause_b.position = Vector2(1800, 30)
+	pause_b.size = Vector2(90, 70)
+	pause_b.add_theme_font_size_override("font_size", 30)
+	pause_b.pressed.connect(toggle_pause)
+	touch_root.add_child(pause_b)
+	_update_touch_visibility()
+	Input.joy_connection_changed.connect(func(_d, _c): _update_touch_visibility())
+
+func _update_touch_visibility() -> void:
+	touch_root.visible = Input.get_connected_joypads().is_empty() and (DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"))
+
+func _place_stick(c: Vector2) -> void:
+	_stick_center = c
+	_stick_base.position = c - _stick_base.size * 0.5
+	_knob.position = c - _knob.size * 0.5
+
+func _input(event: InputEvent) -> void:
+	if not touch_root.visible:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var scale := 1920.0 / maxf(vp.x, 1.0)
+	if event is InputEventScreenTouch:
+		var pos: Vector2 = event.position * scale
+		if event.pressed and pos.x < 760 and pos.y > 380 and _stick_idx < 0:
+			_stick_idx = event.index
+			_place_stick(pos)
+		elif not event.pressed and event.index == _stick_idx:
+			_stick_idx = -1
+			touch_stick = Vector2.ZERO
+			_place_stick(Vector2(260, 820))
+	elif event is InputEventScreenDrag and event.index == _stick_idx:
+		var pos2: Vector2 = event.position * scale
+		var v := (pos2 - _stick_center) / 95.0
+		touch_stick = v.limit_length(1.0)
+		_knob.position = _stick_center + touch_stick * 95.0 - _knob.size * 0.5
+
+func _update_touch_labels(m) -> void:
+	if not touch_root.visible:
+		return
+	var attacking: bool = m.holder != null and m.holder == m.controlled
+	_btns["pass_ball"].text = "PAS" if attacking else "BASKI"
+	_btns["shoot"].text = "ŞUT" if attacking else "KAYARAK"
+	_btns["through_ball"].text = "ARA" if attacking else "YARDIM"
+	_btns["lob"].text = "ORTA" if attacking else "KAFA"
+
+# ---------------------------------------------------------------- duraklatma / sonuç
+func _menu_button(parent: Control, text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(520, 84)
+	b.add_theme_font_size_override("font_size", 34)
+	b.add_theme_stylebox_override("normal", _sb(Color(0.08, 0.12, 0.2, 0.95), 14))
+	b.add_theme_stylebox_override("hover", _sb(Color(0.12, 0.3, 0.6, 0.95), 14))
+	b.add_theme_stylebox_override("focus", _sb(Color(0.1, 0.4, 0.85, 0.98), 14, Color(1, 0.85, 0.2), 4))
+	b.add_theme_stylebox_override("pressed", _sb(Color(0.1, 0.5, 0.95, 1.0), 14))
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+func _build_pause() -> void:
+	pause_panel = PanelContainer.new()
+	pause_panel.add_theme_stylebox_override("panel", _sb(Color(0.02, 0.03, 0.06, 0.88), 24, Color(0.3, 0.5, 1.0, 0.6), 3))
+	pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	pause_panel.offset_left = -330
+	pause_panel.offset_right = 330
+	pause_panel.offset_top = -260
+	pause_panel.offset_bottom = 260
+	pause_panel.visible = false
+	root.add_child(pause_panel)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 18)
+	pause_panel.add_child(vb)
+	var t := _label(vb, "DURAKLATILDI", 48, Color(1, 0.9, 0.5))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_menu_button(vb, "DEVAM", toggle_pause)
+	_menu_button(vb, "KAMERA DEĞİŞTİR", func(): match_node.cycle_camera())
+	_menu_button(vb, "MAÇI YENİDEN BAŞLAT", func(): match_node.restart_match())
+	_menu_button(vb, "ANA MENÜ", func(): match_node.quit_to_menu())
+
+func toggle_pause() -> void:
+	var tree := get_tree()
+	tree.paused = not tree.paused
+	pause_panel.visible = tree.paused
+	if tree.paused:
+		(pause_panel.get_child(0).get_child(1) as Button).grab_focus()
+
+func _build_results() -> void:
+	result_panel = PanelContainer.new()
+	result_panel.add_theme_stylebox_override("panel", _sb(Color(0.02, 0.03, 0.06, 0.92), 24, Color(0.3, 0.5, 1.0, 0.6), 3))
+	result_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	result_panel.offset_left = -480
+	result_panel.offset_right = 480
+	result_panel.offset_top = -420
+	result_panel.offset_bottom = 420
+	result_panel.visible = false
+	root.add_child(result_panel)
+
+func show_results(r: Dictionary) -> void:
+	for c in result_panel.get_children():
+		c.queue_free()
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	result_panel.add_child(vb)
+	var t := _label(vb, "MAÇ SONUCU", 40, Color(1, 0.9, 0.5))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var s := _label(vb, "%s  %d - %d  %s" % [r.home, r.score[0], r.score[1], r.away], 46)
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var goals := ""
+	for g in r.scorers:
+		goals += "%s %s %d'\n" % ["◀" if g.team == 0 else "▶", g.name, g.minute]
+	if goals != "":
+		var gl := _label(vb, goals.strip_edges(), 24, Color(0.85, 0.9, 1.0))
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for row in [["Topla oynama", "%%%d" % r.poss[0], "%%%d" % r.poss[1]], ["Şut", str(r.shots[0]), str(r.shots[1])], ["İsabetli şut", str(r.on_target[0]), str(r.on_target[1])],
+			["Pas", str(r.passes[0]), str(r.passes[1])], ["Korner", str(r.corners[0]), str(r.corners[1])], ["Faul", str(r.fouls[0]), str(r.fouls[1])]]:
+		var l := _label(vb, "%s     %s     %s" % [row[1], row[0], row[2]], 28)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 20)
+	vb.add_child(hb)
+	var b1 := _menu_button(hb, "RÖVANŞ", func(): match_node.restart_match())
+	b1.custom_minimum_size = Vector2(380, 84)
+	var b2 := _menu_button(hb, "ANA MENÜ", func(): match_node.quit_to_menu())
+	b2.custom_minimum_size = Vector2(380, 84)
+	result_panel.visible = true
+	b1.grab_focus()
+	touch_root.visible = false

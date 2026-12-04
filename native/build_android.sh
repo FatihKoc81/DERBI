@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# DERBİ Godot 4.3 Android APK dışa aktarımı (F-SPEED ile aynı akış).
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+PROJECT="$ROOT_DIR/native"
+OUTPUT_APK="$ROOT_DIR/DERBI-Android.apk"
+GODOT_BIN="${GODOT_BIN:-godot}"
+ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+KEYSTORE="${DERBI_KEYSTORE:-$HOME/.android/derbi-debug.keystore}"
+RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
+
+command -v "$GODOT_BIN" >/dev/null || { echo "Godot 4 yok" >&2; exit 2; }
+command -v java >/dev/null || { echo "Java yok" >&2; exit 2; }
+[[ -n "$ANDROID_HOME" && -d "$ANDROID_HOME" ]] || { echo "ANDROID_HOME geçersiz: $ANDROID_HOME" >&2; exit 2; }
+[[ -s "$KEYSTORE" ]] || { echo "İmza anahtarı yok: $KEYSTORE" >&2; exit 2; }
+
+PRESET_CODE="$(grep '^version/code=' "$PROJECT/export_presets.cfg" | head -1 | cut -d= -f2)"
+GAME_CODE="$(grep '^const VERSION_CODE := ' "$PROJECT/scripts/game_state.gd" | awk '{print $4}')"
+[[ "$PRESET_CODE" == "$GAME_CODE" ]] || { echo "Sürüm uyuşmuyor: export $PRESET_CODE, oyun $GAME_CODE" >&2; exit 2; }
+
+VERSION_DIR="$("$GODOT_BIN" --version | sed 's/\.official.*//')"
+TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/$VERSION_DIR"
+mkdir -p "$TEMPLATE_DIR"
+if [[ ! -s "$TEMPLATE_DIR/android_debug.apk" ]]; then
+  TPZ="$RUNNER_TEMP/godot-templates.tpz"
+  curl -fsSL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" -o "$TPZ"
+  unzip -oq "$TPZ" "templates/android_*" -d "$RUNNER_TEMP/godot-templates"
+  cp "$RUNNER_TEMP/godot-templates/templates/"android_* "$TEMPLATE_DIR/"
+  echo "$VERSION_DIR" > "$TEMPLATE_DIR/version.txt"
+fi
+
+CONFIG_DIR="$HOME/.config/godot"
+mkdir -p "$CONFIG_DIR"
+JAVA_HOME_PATH="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+cat > "$CONFIG_DIR/editor_settings-4.tres" <<EOS
+[gd_resource type="EditorSettings" format=3]
+
+[resource]
+export/android/android_sdk_path = "$ANDROID_HOME"
+export/android/java_sdk_path = "$JAVA_HOME_PATH"
+export/android/debug_keystore = "$KEYSTORE"
+export/android/debug_keystore_user = "derbidebug"
+export/android/debug_keystore_pass = "derbi-ci-debug"
+EOS
+
+export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME" JAVA_HOME="$JAVA_HOME_PATH"
+export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$KEYSTORE"
+export GODOT_ANDROID_KEYSTORE_DEBUG_USER="derbidebug"
+export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="derbi-ci-debug"
+
+"$GODOT_BIN" --headless --editor --path "$PROJECT" --import
+"$GODOT_BIN" --headless --path "$PROJECT" --export-debug "Android" "$OUTPUT_APK"
+test -s "$OUTPUT_APK"
+APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+[[ -n "$APKSIGNER" ]] && "$APKSIGNER" verify --print-certs "$OUTPUT_APK"
+ls -l "$OUTPUT_APK"
+echo "APK_PATH=$OUTPUT_APK"
