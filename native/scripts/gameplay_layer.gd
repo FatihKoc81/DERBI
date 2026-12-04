@@ -9,6 +9,7 @@ var ai_kick_cooldown := 0.0
 var mobile_stick := Vector2.ZERO
 var stick_pointer := -1
 var camera_target := Vector3.ZERO
+var keeper_save_cooldown := [0.0, 0.0]
 
 func _mat(color: Color, roughness := 0.8, metallic := 0.0) -> StandardMaterial3D:
 	return material(color, roughness, metallic)
@@ -117,8 +118,26 @@ func _make_player(team: int, index: int, pos: Vector3) -> CharacterBody3D:
 	collider.shape = capsule
 	collider.position.y = 0.9
 	p.add_child(collider)
+	var selection_ring := MeshInstance3D.new()
+	selection_ring.name = "SelectionRing"
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 0.48
+	ring_mesh.outer_radius = 0.56
+	selection_ring.mesh = ring_mesh
+	selection_ring.rotation_degrees.x = 90.0
+	selection_ring.position.y = 0.08
+	selection_ring.material_override = _mat(Color(0.12,0.82,1.0),0.28,0.25)
+	selection_ring.visible = false
+	p.add_child(selection_ring)
 	add_child(p)
 	return p
+
+func _select(p: CharacterBody3D) -> void:
+	super._select(p)
+	for player in home:
+		var ring := player.get_node_or_null("SelectionRing") as MeshInstance3D
+		if ring:
+			ring.visible = player == p
 
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
@@ -330,6 +349,8 @@ func _animate_actor(p: CharacterBody3D, amount: float) -> void:
 
 func _update_ai(delta: float) -> void:
 	ai_kick_cooldown = maxf(0.0,ai_kick_cooldown-delta)
+	for team_index in range(2):
+		keeper_save_cooldown[team_index] = maxf(0.0,float(keeper_save_cooldown[team_index])-delta)
 	var closest_away: CharacterBody3D
 	var nearest_away := INF
 	for opponent in away:
@@ -342,24 +363,32 @@ func _update_ai(delta: float) -> void:
 		if p == controlled or p == ball_owner:
 			continue
 		var team := int(p.get_meta("team"))
+		var shirt_number := int(p.get_meta("number"))
 		var home_position: Vector3 = p.get_meta("home")
 		var target := home_position
 		var ball_flat := Vector3(ball.global_position.x,0.0,ball.global_position.z)
 
-		if team == 1:
-			if p == closest_away or p.global_position.distance_to(ball_flat)<8.0:
-				target = ball_flat
-			else:
-				target = home_position.lerp(ball_flat,0.18)
-		elif ball_owner != null and int(ball_owner.get_meta("team")) == 1 and p.global_position.distance_to(ball_flat)<13.0:
-			target = home_position.lerp(ball_flat,0.42)
-		elif ball_owner != null and int(ball_owner.get_meta("team")) == 0:
-			target = home_position.lerp(ball_flat,0.12)
+		# Goalkeepers guard the goal line and shift laterally with the ball.
+		if shirt_number == 1:
+			var goal_x := -FIELD_X*0.5+4.0 if team == 0 else FIELD_X*0.5-4.0
+			var keeper_z := clampf(ball.global_position.z*0.82,-3.1,3.1)
+			target = Vector3(goal_x,0.0,keeper_z)
+			if absf(ball.global_position.x-goal_x)<15.0 and ball.global_position.y<3.0:
+				target.z = clampf(ball.global_position.z*0.96,-3.35,3.35)
+		else:
+			if team == 1:
+				if p == closest_away or p.global_position.distance_to(ball_flat)<8.0:
+					target = ball_flat
+				else:
+					target = home_position.lerp(ball_flat,0.18)
+			elif ball_owner != null and int(ball_owner.get_meta("team")) == 1 and p.global_position.distance_to(ball_flat)<13.0:
+				target = home_position.lerp(ball_flat,0.42)
+			elif ball_owner != null and int(ball_owner.get_meta("team")) == 0:
+				target = home_position.lerp(ball_flat,0.12)
 
-		# Keep both defensive lines compact while allowing nearby players to press.
 		var diff := target-p.global_position
 		if diff.length()>0.65:
-			var speed := 5.4 if team == 1 else 4.8
+			var speed := 5.8 if shirt_number == 1 else (5.4 if team == 1 else 4.8)
 			p.velocity.x = move_toward(p.velocity.x,diff.normalized().x*speed,18.0*delta)
 			p.velocity.z = move_toward(p.velocity.z,diff.normalized().z*speed,18.0*delta)
 			p.move_and_slide()
@@ -371,8 +400,24 @@ func _update_ai(delta: float) -> void:
 		p.global_position.x = clampf(p.global_position.x,-FIELD_X*0.5+1.0,FIELD_X*0.5-1.0)
 		p.global_position.z = clampf(p.global_position.z,-FIELD_Z*0.5+1.0,FIELD_Z*0.5-1.0)
 
+	# A keeper can parry an incoming shot before it reaches the goal plane.
+	for keeper in [home[0],away[0]]:
+		var team := int(keeper.get_meta("team"))
+		if keeper == controlled or keeper_save_cooldown[team] > 0.0 or ball_owner == keeper:
+			continue
+		var goal_side := -1.0 if team == 0 else 1.0
+		var approaching_goal := ball.linear_velocity.x*goal_side > 1.0
+		var near_keeper := absf(ball.global_position.x-keeper.global_position.x)<1.7 and absf(ball.global_position.z-keeper.global_position.z)<1.9
+		if approaching_goal and near_keeper and ball.global_position.y<2.8:
+			ball_owner = null
+			ball.global_position = keeper.global_position+Vector3(-goal_side*1.0,0.75,0.0)
+			ball.linear_velocity = Vector3(-goal_side*randf_range(8.0,12.0),randf_range(1.5,3.0),randf_range(-3.0,3.0))
+			keeper_save_cooldown[team] = 1.0
+			if is_instance_valid(message):
+				message.text = "KALECİ KURTARDI!"
+
 	# Give the CPU carrier an actual dribble run instead of leaving it planted.
-	if ball_owner != null and int(ball_owner.get_meta("team")) == 1:
+	if ball_owner != null and is_instance_valid(ball_owner) and int(ball_owner.get_meta("team")) == 1:
 		var cpu_goal := Vector3(-FIELD_X*0.5+2.0,0.0,clampf(ball_owner.global_position.z*0.72,-8.0,8.0))
 		var run_direction := cpu_goal-ball_owner.global_position
 		if run_direction.length() > 0.1:
