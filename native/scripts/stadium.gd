@@ -25,6 +25,7 @@ static func _box(root: Node3D, size: Vector3, pos: Vector3, mat: Material) -> Me
 	return mi
 
 static var fan_colors: Array = []
+static var night := false
 
 static func build(root: Node3D, quality: int) -> Dictionary:
 	var out := {}
@@ -43,23 +44,30 @@ static func _environment(root: Node3D, quality: int) -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sm := ProceduralSkyMaterial.new()
-	sm.sky_top_color = Color(0.01, 0.02, 0.06)
-	sm.sky_horizon_color = Color(0.09, 0.12, 0.2)
-	sm.ground_horizon_color = Color(0.05, 0.06, 0.08)
-	sm.ground_bottom_color = Color(0.01, 0.01, 0.02)
+	if night:
+		sm.sky_top_color = Color(0.01, 0.02, 0.06)
+		sm.sky_horizon_color = Color(0.09, 0.12, 0.2)
+		sm.ground_horizon_color = Color(0.05, 0.06, 0.08)
+		sm.ground_bottom_color = Color(0.01, 0.01, 0.02)
+	else:
+		sm.sky_top_color = Color(0.22, 0.42, 0.78)
+		sm.sky_horizon_color = Color(0.68, 0.78, 0.9)
+		sm.ground_horizon_color = Color(0.6, 0.66, 0.72)
+		sm.ground_bottom_color = Color(0.3, 0.32, 0.35)
+		sm.sun_angle_max = 20.0
 	sky.sky_material = sm
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.42, 0.48, 0.58)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_color = Color(0.42, 0.48, 0.58) if night else Color(0.78, 0.84, 0.92)
+	env.ambient_light_energy = 0.55 if night else 0.75
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.05
 	env.glow_enabled = quality >= 1
 	env.glow_intensity = 0.55
 	env.glow_bloom = 0.04
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.12, 0.15, 0.22)
-	env.fog_density = 0.0016
+	env.fog_light_color = Color(0.12, 0.15, 0.22) if night else Color(0.72, 0.8, 0.9)
+	env.fog_density = 0.0016 if night else 0.0009
 	env.adjustment_enabled = true
 	env.adjustment_contrast = 1.08
 	env.adjustment_saturation = 1.0
@@ -67,8 +75,8 @@ static func _environment(root: Node3D, quality: int) -> void:
 	root.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-58, -32, 0)
-	sun.light_color = Color(0.95, 0.97, 1.0)
-	sun.light_energy = 0.95
+	sun.light_color = Color(0.95, 0.97, 1.0) if night else Color(1.0, 0.97, 0.9)
+	sun.light_energy = 0.95 if night else 1.45
 	sun.shadow_enabled = quality >= 1
 	sun.shadow_opacity = 0.75
 	sun.directional_shadow_max_distance = 90.0
@@ -77,7 +85,7 @@ static func _environment(root: Node3D, quality: int) -> void:
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-50, 150, 0)
 	fill.light_color = Color(0.75, 0.82, 1.0)
-	fill.light_energy = 0.45
+	fill.light_energy = 0.45 if night else 0.3
 	root.add_child(fill)
 
 static func _pitch(root: Node3D) -> void:
@@ -87,9 +95,15 @@ static func _pitch(root: Node3D) -> void:
 	mi.mesh = pm
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/pitch.gdshader")
+	if not night:
+		mat.set_shader_parameter("g1", Color(0.105, 0.3, 0.055))
+		mat.set_shader_parameter("g2", Color(0.088, 0.255, 0.048))
+		mat.set_shader_parameter("checker", 0.1)
+	else:
+		mat.set_shader_parameter("checker", 0.06)
 	mi.material_override = mat
 	root.add_child(mi)
-	_box(root, Vector3(HX * 2 + 40, 0.2, HZ * 2 + 40), Vector3(0, -0.12, 0), _m(Color(0.04, 0.05, 0.06)))
+	_box(root, Vector3(HX * 2 + 40, 0.2, HZ * 2 + 40), Vector3(0, -0.12, 0), _m(Color(0.04, 0.05, 0.06) if night else Color(0.12, 0.28, 0.08)))
 
 static func _goal(root: Node3D, side: float) -> void:
 	var white := _m(Color(0.97, 0.97, 0.97), 0.3, 0.1)
@@ -136,8 +150,9 @@ static func _fan(rng: RandomNumberGenerator, palette: Array) -> Color:
 	return (palette[rng.randi() % palette.size()] as Color) * rng.randf_range(0.7, 1.1)
 
 static func _stands(root: Node3D, quality: int) -> ShaderMaterial:
-	var concrete := _m(Color(0.16, 0.17, 0.2), 0.9)
-	var dark := _m(Color(0.05, 0.06, 0.08), 0.9)
+	var concrete := _m(Color(0.16, 0.17, 0.2) if night else Color(0.72, 0.74, 0.77), 0.9)
+	var dark := _m(Color(0.05, 0.06, 0.08) if night else Color(0.2, 0.3, 0.45), 0.9)
+	var roof := _m(Color(0.05, 0.06, 0.08) if night else Color(0.88, 0.9, 0.93), 0.6)
 	var crowd_mat := ShaderMaterial.new()
 	crowd_mat.shader = load("res://shaders/crowd.gdshader")
 	var fan := CapsuleMesh.new()
@@ -176,11 +191,17 @@ static func _stands(root: Node3D, quality: int) -> ShaderMaterial:
 				zi += 0.62
 		# Çatı ve ışık şeridi
 		var top: float = 0.9 + tiers * 0.75 + 4.0
-		_box(root, Vector3(HX * 2 + 30, 0.6, 14), Vector3(0, top, s * (HZ + 8 + tiers * 1.1)), dark)
+		_box(root, Vector3(HX * 2 + 30, 0.6, 14), Vector3(0, top, s * (HZ + 8 + tiers * 1.1)), roof)
+		# Merdiven boşlukları (açık renk basamak şeritleri)
+		var stair := _m(Color(0.85, 0.86, 0.88), 0.9)
+		var xs: float = -HX
+		while xs <= HX:
+			_box(root, Vector3(1.6, tiers * 0.75, tiers * 1.1), Vector3(xs, 0.9 + tiers * 0.375 - 0.4, s * (HZ + 8.0 + tiers * 0.55)), stair)
+			xs += 21.6
 		var strip := _m(Color(1, 1, 1))
 		strip.emission_enabled = true
 		strip.emission = Color(0.85, 0.9, 1.0)
-		strip.emission_energy_multiplier = 3.0
+		strip.emission_energy_multiplier = 3.0 if night else 0.4
 		_box(root, Vector3(HX * 2 + 20, 0.25, 0.6), Vector3(0, top - 0.4, s * (HZ + 6.5 + tiers * 0.6)), strip)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -206,7 +227,7 @@ static func _stands(root: Node3D, quality: int) -> ShaderMaterial:
 			_box(root, Vector3(1.0, 34, 1.0), base + Vector3(0, 17, 0), concrete)
 			var head := _box(root, Vector3(7, 3.2, 0.5), base + Vector3(0, 34, 0), lamp)
 			head.look_at_from_position(head.position, Vector3(0, 0, 0), Vector3.UP)
-			if quality >= 1:
+			if quality >= 1 and night:
 				var sp := SpotLight3D.new()
 				sp.position = base + Vector3(0, 33, 0)
 				sp.light_energy = 6.0

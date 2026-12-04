@@ -28,6 +28,7 @@ var _prev_facing := 0.0
 var _prev_speed := 0.0
 var blob: MeshInstance3D
 var marker: MeshInstance3D
+var name_lbl: Label3D
 var ring: MeshInstance3D
 
 var _body: Node3D
@@ -147,6 +148,7 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	num.position = Vector3(0, 0.3, -0.165)
 	num.rotation.y = PI
 	num.double_sided = false
+	num.visible = role != "REF"
 	_torso.add_child(num)
 	for s in 2:
 		var side := -1.0 if s == 0 else 1.0
@@ -182,10 +184,10 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	ring.mesh = tm
 	ring.position.y = 0.03
 	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(1.0, 0.85, 0.1)
+	rm.albedo_color = Color(0.97, 0.98, 1.0)
 	rm.emission_enabled = true
-	rm.emission = Color(1.0, 0.8, 0.1)
-	rm.emission_energy_multiplier = 1.4
+	rm.emission = Color(0.9, 0.95, 1.0)
+	rm.emission_energy_multiplier = 0.8
 	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring.material_override = rm
 	ring.visible = false
@@ -197,8 +199,24 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	cm.height = 0.36
 	cm.radial_segments = 3
 	marker.mesh = cm
-	marker.position.y = 2.35
-	marker.material_override = rm
+	marker.position.y = 2.3
+	var mk := StandardMaterial3D.new()
+	mk.albedo_color = Color(0.15, 0.95, 0.8)
+	mk.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mk.no_depth_test = true
+	marker.material_override = mk
+	name_lbl = Label3D.new()
+	name_lbl.text = pname
+	name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	name_lbl.fixed_size = true
+	name_lbl.pixel_size = 0.00055
+	name_lbl.font_size = 30
+	name_lbl.outline_size = 8
+	name_lbl.outline_modulate = Color(0, 0, 0, 0.7)
+	name_lbl.no_depth_test = true
+	name_lbl.position.y = 2.72
+	name_lbl.visible = false
+	add_child(name_lbl)
 	marker.visible = false
 	add_child(marker)
 
@@ -275,7 +293,7 @@ func tick(delta: float) -> void:
 	apply_pose(anim, anim_t, phase, spd, anim_side, lean)
 	if marker.visible:
 		marker.rotation.y += delta * 3.0
-		marker.position.y = 2.35 + sin(phase * 0.6) * 0.05
+		marker.position.y = 2.3 + sin(phase * 0.6) * 0.05
 
 func pose_state() -> Array:
 	return [anim, anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean]

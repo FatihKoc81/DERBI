@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 3
-const VERSION_NAME := "0.3.0"
+const VERSION_CODE := 4
+const VERSION_NAME := "0.4.0"
 const CFG_PATH := "user://derbi.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
 const DURATIONS := [4, 6, 8, 10]          # gerçek dakika (iki yarı toplamı)
@@ -13,6 +13,7 @@ var difficulty := 1
 var duration_idx := 0
 var camera_mode := 0
 var quality := 2
+var night := false
 var home_team := 0
 var away_team := 1
 var demo := false                 # iki takım da bilgisayar (doğrulama / vitrin)
@@ -60,6 +61,7 @@ func _load() -> void:
 	duration_idx = int(cfg.get_value("ayar", "sure", duration_idx))
 	camera_mode = int(cfg.get_value("ayar", "kamera", camera_mode))
 	quality = int(cfg.get_value("ayar", "kalite", quality))
+	night = bool(cfg.get_value("ayar", "gece", night))
 	home_team = int(cfg.get_value("ayar", "ev", home_team))
 	away_team = int(cfg.get_value("ayar", "dep", away_team))
 	wins = int(cfg.get_value("rekor", "g", 0))
@@ -82,6 +84,7 @@ func save() -> void:
 	cfg.set_value("ayar", "sure", duration_idx)
 	cfg.set_value("ayar", "kamera", camera_mode)
 	cfg.set_value("ayar", "kalite", quality)
+	cfg.set_value("ayar", "gece", night)
 	cfg.set_value("ayar", "ev", home_team)
 	cfg.set_value("ayar", "dep", away_team)
 	cfg.set_value("rekor", "g", wins)

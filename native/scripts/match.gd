@@ -30,6 +30,7 @@ var stats := {"shots": [0, 0], "on_target": [0, 0], "passes": [0, 0], "poss": [0
 var scorers: Array = []
 
 var holder: Footballer = null
+var referee: Footballer
 var last_touch: Footballer = null
 var last_kicker: Footballer = null
 var kick_lock := 0.0
@@ -84,6 +85,7 @@ func _ready() -> void:
 	var th: Dictionary = Teams.get_team(GS.home_team)
 	var ta: Dictionary = Teams.get_team(GS.away_team)
 	Stadium.fan_colors = [th.shirt, th.trim, ta.shirt]
+	Stadium.night = GS.night
 	var built := Stadium.build(self, GS.quality)
 	Stadium.fan_colors = []
 	crowd_mat = built.crowd
@@ -132,6 +134,13 @@ func _spawn_teams() -> void:
 			p.name = "T%d_%d" % [t, i]
 			players.append(p)
 			teams[t].append(p)
+	# Hakem (oyuna karışmaz, topu çapraz izler)
+	referee = Footballer.new()
+	add_child(referee)
+	referee.setup(2, 0, {"role": "REF", "name": "Hakem", "number": 0, "stats": {}, "slot": Vector2.ZERO, "skin": 1, "hair": 4},
+		{"shirt": Color(0.78, 0.98, 0.12), "trim": Color(0.05, 0.05, 0.05), "shorts": Color(0.05, 0.05, 0.06), "socks": Color(0.05, 0.05, 0.06)}, {})
+	referee.name = "Hakem"
+	referee.position = Vector3(-6, 0, 10)
 
 # ---------------------------------------------------------------- yardımcılar
 func dir_of(team: int) -> float:
@@ -1411,6 +1420,10 @@ func _physics_process(delta: float) -> void:
 		return
 	state_t += delta
 	commentary_cd -= delta
+	if state != "replay":
+		_referee_update(delta)
+	for p in players:
+		p.name_lbl.visible = p.marker.visible or (p == holder and state == "play")
 	match state:
 		"intro":
 			_idle_players(delta)
@@ -1660,9 +1673,9 @@ func _camera(delta: float) -> void:
 	cam_vel += acc * delta
 	cam_focus += cam_vel * delta
 	var near_goal := clampf((absf(cam_focus.x) - 30.0) / 20.0, 0.0, 1.0)
-	var height: float = [15.5, 10.0, 26.0][cam_mode]
-	var back: float = [27.0, 17.0, 44.0][cam_mode]
-	var fov: float = [38.0, 42.0, 36.0][cam_mode]
+	var height: float = [17.5, 10.0, 28.0][cam_mode]
+	var back: float = [19.5, 17.0, 40.0][cam_mode]
+	var fov: float = [44.0, 42.0, 38.0][cam_mode]
 	if state == "goal":
 		height = 7.0
 		back = 14.0
@@ -1675,6 +1688,18 @@ func _camera(delta: float) -> void:
 	cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.72), 1.0 - exp(-6.0 * delta))
 	camera.look_at(cam_look, Vector3.UP)
 	camera.fov = lerpf(camera.fov, fov, 1.0 - exp(-3.0 * delta))
+
+func _referee_update(delta: float) -> void:
+	var b := ball.position
+	var target := Vector3(clampf(b.x * 0.85 - signf(b.z + 0.01) * 7.0, -HX + 4, HX - 4), 0, clampf(b.z * 0.55 - signf(b.z + 0.01) * 9.0, -HZ + 3, HZ - 3))
+	var d := flat(target - referee.position)
+	var want := Vector3.ZERO
+	if d.length() > 1.5:
+		want = d.normalized() * minf(d.length() * 0.9, 7.0)
+	referee.vel = referee.vel.lerp(want, 1.0 - exp(-3.0 * delta))
+	referee.position += referee.vel * delta
+	referee.turn_toward(flat(b - referee.position), 6.0, delta)
+	referee.tick(delta)
 
 func commentary(text: String) -> void:
 	if commentary_cd > 0.0 or hud == null:

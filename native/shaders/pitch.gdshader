@@ -4,6 +4,9 @@ render_mode diffuse_lambert, specular_schlick_ggx;
 uniform float half_x = 54.0;
 uniform float half_z = 35.0;
 uniform float line_w = 0.12;
+uniform vec3 g1 = vec3(0.085, 0.27, 0.085);
+uniform vec3 g2 = vec3(0.065, 0.22, 0.07);
+uniform float checker = 0.0;
 varying vec3 wp;
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -25,9 +28,11 @@ void fragment(){
 	float stripe = step(0.5, fract((p.x + half_x) / 12.0 * 2.0 * 0.5));
 	float ring = step(0.5, fract(length(p) / 9.0)) * 0.0;
 	float n = noise(p * 1.7) * 0.5 + noise(p * 7.0) * 0.3 + noise(p * 0.15) * 0.4;
-	vec3 g1 = vec3(0.085, 0.27, 0.085);
-	vec3 g2 = vec3(0.065, 0.22, 0.07);
-	vec3 col = mix(g1, g2, stripe + ring) * (0.82 + n * 0.32);
+	float across = step(0.5, fract((p.y + half_z) / 10.0 * 0.5));
+	float k = stripe + ring;
+	vec3 col = mix(g1, g2, k);
+	col *= 1.0 + (across - 0.5) * checker * (k > 0.5 ? -1.0 : 1.0);
+	col *= (0.86 + n * 0.24);
 	bool inside = abs(p.x) <= half_x + 0.1 && abs(p.y) <= half_z + 0.1;
 	if (!inside) col *= 0.78;
 	float L = 0.0;

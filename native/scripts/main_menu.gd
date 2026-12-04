@@ -46,6 +46,7 @@ func _ready() -> void:
 	GS = get_node("/root/GameState")
 	get_tree().paused = false
 	Engine.time_scale = 1.0
+	Stadium.night = GS.night
 	Stadium.build(self, mini(GS.quality, 1))
 	cam = Camera3D.new()
 	cam.fov = 50
@@ -184,11 +185,12 @@ func _setting_text(k: String) -> String:
 		"sure": return "MAÇ SÜRESİ: %d DK" % GS.DURATIONS[GS.duration_idx]
 		"kamera": return "KAMERA: " + GS.CAMERA_NAMES[GS.camera_mode]
 		"kalite": return "GRAFİK: " + GS.QUALITY_NAMES[GS.quality]
+		"zaman": return "SAAT: " + ("GECE" if GS.night else "GÜNDÜZ")
 	return k
 
 func _build_settings() -> void:
 	var vb := _page("settings")
-	for k in ["zorluk", "sure", "kamera", "kalite"]:
+	for k in ["zorluk", "sure", "kamera", "kalite", "zaman"]:
 		var key: String = k
 		var b := _button(vb, _setting_text(key), func(): _cycle_setting(key), 640)
 		settings_btns[key] = b
@@ -202,6 +204,7 @@ func _cycle_setting(k: String) -> void:
 		"sure": GS.duration_idx = (GS.duration_idx + 1) % GS.DURATIONS.size()
 		"kamera": GS.camera_mode = (GS.camera_mode + 1) % GS.CAMERA_NAMES.size()
 		"kalite": GS.quality = (GS.quality + 1) % GS.QUALITY_NAMES.size()
+		"zaman": GS.night = not GS.night
 	settings_btns[k].text = _setting_text(k)
 	GS.save()
 

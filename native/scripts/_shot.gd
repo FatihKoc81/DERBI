@@ -19,6 +19,8 @@ func _run() -> void:
 	var m: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(m)
 	var shots := [120, 400, 1500]
+	await process_frame
+	m.hud.touch_root.visible = true
 	for i in 1600:
 		await physics_frame
 		if i in shots:

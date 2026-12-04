@@ -8,6 +8,7 @@ var score_lbl: Label
 var clock_lbl: Label
 var home_lbl: Label
 var away_lbl: Label
+var away_score_lbl: Label
 var banner_lbl: Label
 var banner_t := 0.0
 var say_lbl: Label
@@ -26,6 +27,8 @@ var _stick_center := Vector2.ZERO
 var _knob: Panel
 var _stick_base: Panel
 var _btns := {}
+var _attacking := true
+const STICK_HOME := Vector2(270, 810)
 var _home: Dictionary
 var _away: Dictionary
 var font_big := 46
@@ -58,17 +61,27 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
-	# Skor tabelası (sol üst)
+	# Skor tabelası (sol üst): renk bayrağı, kısa ad, beyaz skor kutuları, eğik kırmızı saat
 	var bug := HBoxContainer.new()
-	bug.position = Vector2(40, 30)
+	bug.position = Vector2(36, 26)
 	bug.add_theme_constant_override("separation", 0)
 	root.add_child(bug)
-	bug.add_child(_strip(home.shirt))
-	home_lbl = _cell(bug, home.short, Color(0.05, 0.07, 0.12, 0.92), 140)
-	score_lbl = _cell(bug, "0 - 0", Color(0.95, 0.95, 0.97, 0.95), 130, Color(0.05, 0.05, 0.08))
-	away_lbl = _cell(bug, away.short, Color(0.05, 0.07, 0.12, 0.92), 140)
-	bug.add_child(_strip(away.shirt))
-	clock_lbl = _cell(bug, "0'", Color(0.1, 0.45, 0.95, 0.95), 110)
+	bug.add_child(_flag(home))
+	home_lbl = _cell(bug, home.short, Color(0.08, 0.1, 0.14, 0.72), 128)
+	score_lbl = _cell(bug, "0", Color(0.96, 0.96, 0.97, 0.95), 62, Color(0.08, 0.08, 0.1))
+	away_score_lbl = _cell(bug, "0", Color(0.86, 0.87, 0.9, 0.95), 62, Color(0.08, 0.08, 0.1))
+	away_lbl = _cell(bug, away.short, Color(0.08, 0.1, 0.14, 0.72), 128)
+	bug.add_child(_flag(away))
+	var cp := PanelContainer.new()
+	var csb := _sb(Color(0.93, 0.18, 0.3, 0.92), 0)
+	csb.skew = Vector2(-0.25, 0)
+	csb.expand_margin_right = 14
+	cp.add_theme_stylebox_override("panel", csb)
+	cp.custom_minimum_size = Vector2(150, 62)
+	bug.add_child(cp)
+	clock_lbl = _label(cp, "00:00", 36)
+	clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# Banner
 	banner_lbl = _label(root, "", 64, Color(1, 0.95, 0.75))
 	banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -127,6 +140,27 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	_build_pause()
 	_build_results()
 
+func _flag(t: Dictionary) -> Control:
+	# Kulüp renklerinden küçük bayrak (üst forma rengi, alt şerit, ortada yıldız)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sb(Color(0.08, 0.1, 0.14, 0.72), 0))
+	p.custom_minimum_size = Vector2(70, 62)
+	var f := VBoxContainer.new()
+	f.add_theme_constant_override("separation", 0)
+	f.alignment = BoxContainer.ALIGNMENT_CENTER
+	p.add_child(f)
+	var top := ColorRect.new()
+	top.color = t.shirt
+	top.custom_minimum_size = Vector2(54, 24)
+	f.add_child(top)
+	var bot := ColorRect.new()
+	bot.color = t.trim
+	bot.custom_minimum_size = Vector2(54, 12)
+	f.add_child(bot)
+	var st := _label(top, "★", 18, t.trim)
+	st.position = Vector2(19, -2)
+	return p
+
 func _strip(c: Color) -> ColorRect:
 	var r := ColorRect.new()
 	r.color = c
@@ -157,7 +191,12 @@ func _bar(parent: Control, c: Color) -> ProgressBar:
 	return b
 
 func update_score() -> void:
-	score_lbl.text = "%d - %d" % [match_node.score[0], match_node.score[1]]
+	score_lbl.text = str(match_node.score[0])
+	away_score_lbl.text = str(match_node.score[1])
+	for l in [score_lbl, away_score_lbl]:
+		l.pivot_offset = l.size * 0.5
+		l.scale = Vector2(1.5, 1.5)
+		create_tween().tween_property(l, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 var intro_panel: PanelContainer
 
@@ -218,7 +257,8 @@ func replay(on: bool) -> void:
 func refresh(delta: float) -> void:
 	var m = match_node
 	var minute := int(m.game_time / 60.0)
-	clock_lbl.text = "%d'" % mini(minute, 90 if m.half == 2 else 45) + ("+" if (m.half == 1 and minute >= 45) or minute >= 90 else "")
+	var sec := int(m.game_time) % 60
+	clock_lbl.text = "%02d:%02d" % [minute, sec]
 	var c: Footballer = m.controlled
 	if c:
 		player_lbl.text = "%d  %s" % [c.number, c.pname.to_upper()]
@@ -265,53 +305,85 @@ func _draw_radar() -> void:
 	radar.draw_circle(Vector2((b.x / 108.0 + 0.5) * w, (b.z / 70.0 + 0.5) * h), 4.0, Color.WHITE)
 
 # ---------------------------------------------------------------- dokunmatik
+# Yay şeklinde yuvarlak düğmeler: [saldırı eylemi, savunma eylemi, saldırı yazısı, savunma yazısı, merkez(sağ-alt köşeden), yarıçap, halka rengi]
+const TOUCH_DEFS := [
+	["shoot", "shoot", "ŞUT", "KAYARAK\nMÜDAHALE", Vector2(-430, -400), 92, Color(0.95, 0.3, 0.25)],
+	["pass_ball", "switch_player", "PAS", "DEĞİŞ", Vector2(-505, -170), 92, Color(0.35, 0.9, 0.45)],
+	["through_ball", "pass_ball", "ARA", "BASIN", Vector2(-205, -510), 92, Color(0.95, 0.75, 0.2)],
+	["sprint", "sprint", "KOŞU &\nTEKNİK", "KOŞU", Vector2(-215, -190), 118, Color(0.3, 0.75, 0.95)],
+	["lob", "lob", "ORTA", "KAFA", Vector2(-640, -360), 60, Color(0.8, 0.8, 0.85)],
+]
+var _btn_act := {}
+
+func _round_sb(r: int, ring: Color, fill_a: float) -> StyleBoxFlat:
+	var sb := _sb(Color(0.03, 0.07, 0.06, fill_a), r - 4, Color(ring.r, ring.g, ring.b, 0.8), 4)
+	sb.corner_detail = 16
+	sb.shadow_color = Color(0, 0, 0, 0.25)
+	sb.shadow_size = 6
+	return sb
+
 func _build_touch() -> void:
 	touch_root = Control.new()
 	touch_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	touch_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(touch_root)
 	_stick_base = Panel.new()
-	_stick_base.add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.12), 110, Color(1, 1, 1, 0.35), 3))
-	_stick_base.size = Vector2(220, 220)
+	_stick_base.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.08, 0.04, 0.25), 116, Color(0.03, 0.09, 0.04, 0.45), 12))
+	(_stick_base.get_theme_stylebox("panel") as StyleBoxFlat).corner_detail = 16
+	_stick_base.size = Vector2(240, 240)
 	_stick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(_stick_base)
 	_knob = Panel.new()
-	_knob.add_theme_stylebox_override("panel", _sb(Color(1, 1, 1, 0.45), 45))
-	_knob.size = Vector2(90, 90)
+	var ks := _sb(Color(0.94, 0.95, 0.96, 0.95), 77)
+	ks.corner_detail = 16
+	ks.shadow_color = Color(0, 0, 0, 0.3)
+	ks.shadow_size = 8
+	_knob.add_theme_stylebox_override("panel", ks)
+	_knob.size = Vector2(160, 160)
 	_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(_knob)
-	_place_stick(Vector2(260, 820))
-	var defs := [["shoot", "ŞUT", Vector2(-190, -230), Color(0.85, 0.15, 0.12)], ["pass_ball", "PAS", Vector2(-340, -150), Color(0.1, 0.45, 0.95)],
-		["through_ball", "ARA", Vector2(-190, -390), Color(0.95, 0.75, 0.1)], ["lob", "ORTA", Vector2(-340, -310), Color(0.2, 0.7, 0.35)],
-		["sprint", "KOŞ", Vector2(-500, -150), Color(0.4, 0.4, 0.45)], ["switch_player", "DEĞİŞ", Vector2(-500, -310), Color(0.55, 0.3, 0.75)]]
-	for d in defs:
+	_place_stick(STICK_HOME)
+	for i in TOUCH_DEFS.size():
+		var d: Array = TOUCH_DEFS[i]
+		var r: int = d[5]
+		var c: Vector2 = d[4]
 		var b := Button.new()
-		b.text = d[1]
+		b.text = d[2]
 		b.focus_mode = Control.FOCUS_NONE
 		b.anchor_left = 1.0
 		b.anchor_right = 1.0
 		b.anchor_top = 1.0
 		b.anchor_bottom = 1.0
-		b.offset_left = d[2].x
-		b.offset_top = d[2].y
-		b.offset_right = d[2].x + 140
-		b.offset_bottom = d[2].y + 140
-		var col: Color = d[3]
-		b.add_theme_stylebox_override("normal", _sb(Color(col.r, col.g, col.b, 0.55), 70, Color(1, 1, 1, 0.5), 3))
-		b.add_theme_stylebox_override("pressed", _sb(Color(col.r, col.g, col.b, 0.9), 70, Color(1, 1, 1, 0.9), 3))
-		b.add_theme_stylebox_override("hover", _sb(Color(col.r, col.g, col.b, 0.55), 70, Color(1, 1, 1, 0.5), 3))
-		b.add_theme_font_size_override("font_size", 28)
-		var act: String = d[0]
-		b.button_down.connect(func(): Input.action_press(act))
-		b.button_up.connect(func(): Input.action_release(act))
+		b.offset_left = c.x - r
+		b.offset_top = c.y - r
+		b.offset_right = c.x + r
+		b.offset_bottom = c.y + r
+		var col: Color = d[6]
+		b.add_theme_stylebox_override("normal", _round_sb(r, col, 0.3))
+		b.add_theme_stylebox_override("hover", _round_sb(r, col, 0.3))
+		b.add_theme_stylebox_override("pressed", _round_sb(r, Color.WHITE, 0.7))
+		b.add_theme_font_size_override("font_size", 34 if r >= 90 else 24)
+		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+		b.add_theme_constant_override("outline_size", 4)
+		var idx := i
+		b.button_down.connect(func():
+			var act: String = TOUCH_DEFS[idx][0] if _attacking else TOUCH_DEFS[idx][1]
+			_btn_act[idx] = act
+			Input.action_press(act))
+		b.button_up.connect(func():
+			if _btn_act.has(idx):
+				Input.action_release(_btn_act[idx])
+				_btn_act.erase(idx))
 		touch_root.add_child(b)
-		_btns[act] = b
+		_btns[idx] = b
 	var pause_b := Button.new()
 	pause_b.text = "II"
 	pause_b.focus_mode = Control.FOCUS_NONE
-	pause_b.position = Vector2(1800, 30)
-	pause_b.size = Vector2(90, 70)
-	pause_b.add_theme_font_size_override("font_size", 30)
+	pause_b.position = Vector2(1790, 28)
+	pause_b.size = Vector2(90, 80)
+	pause_b.add_theme_font_size_override("font_size", 40)
+	pause_b.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0.3), 10))
+	pause_b.add_theme_stylebox_override("hover", _sb(Color(0, 0, 0, 0.3), 10))
 	pause_b.pressed.connect(toggle_pause)
 	touch_root.add_child(pause_b)
 	_update_touch_visibility()
@@ -338,21 +410,22 @@ func _input(event: InputEvent) -> void:
 		elif not event.pressed and event.index == _stick_idx:
 			_stick_idx = -1
 			touch_stick = Vector2.ZERO
-			_place_stick(Vector2(260, 820))
+			_place_stick(STICK_HOME)
 	elif event is InputEventScreenDrag and event.index == _stick_idx:
 		var pos2: Vector2 = event.position * scale
-		var v := (pos2 - _stick_center) / 95.0
+		var v := (pos2 - _stick_center) / 110.0
 		touch_stick = v.limit_length(1.0)
-		_knob.position = _stick_center + touch_stick * 95.0 - _knob.size * 0.5
+		_knob.position = _stick_center + touch_stick * 110.0 - _knob.size * 0.5
 
 func _update_touch_labels(m) -> void:
 	if not touch_root.visible:
 		return
-	var attacking: bool = m.holder != null and m.holder == m.controlled
-	_btns["pass_ball"].text = "PAS" if attacking else "BASKI"
-	_btns["shoot"].text = "ŞUT" if attacking else "KAYARAK"
-	_btns["through_ball"].text = "ARA" if attacking else "YARDIM"
-	_btns["lob"].text = "ORTA" if attacking else "KAFA"
+	var attacking: bool = m.holder != null and m.holder.team == 0
+	if attacking == _attacking:
+		return
+	_attacking = attacking
+	for i in TOUCH_DEFS.size():
+		_btns[i].text = TOUCH_DEFS[i][2] if attacking else TOUCH_DEFS[i][3]
 
 # ---------------------------------------------------------------- duraklatma / sonuç
 func _menu_button(parent: Control, text: String, cb: Callable) -> Button:
