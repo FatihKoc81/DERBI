@@ -60,6 +60,31 @@ func _build_stadium() -> void:
 		_box(self,Vector3(FIELD_X+25,1.0,3.0),Vector3(0,14,side*48),stand_mat)
 		_box(self,Vector3(FIELD_X+20,0.22,0.22),Vector3(0,12.6,side*45),_mat(Color(0.65,0.82,1.0),0.25,0.15))
 
+func _build_goals() -> void:
+	super._build_goals()
+	# Recessed, visible goal nets: light grid lines behind the posts and along
+	# both side panels make the goal mouth readable from the broadcast camera.
+	var net_mat := _mat(Color(0.72,0.82,0.88,0.62),0.92)
+	for side in [-1.0,1.0]:
+		var back_x := side*(FIELD_X*0.5+6.0)
+		# Rear net: vertical cords across the mouth.
+		for i in range(13):
+			var z := -3.6+i*0.6
+			_box(self,Vector3(0.055,2.35,0.045),Vector3(back_x,1.18,z),net_mat)
+		# Rear net: horizontal cords.
+		for i in range(1,6):
+			var y := i*0.39
+			_box(self,Vector3(0.055,0.045,7.25),Vector3(back_x,y,-0.0),net_mat)
+		# Side panels connect the goal line to the rear net.
+		for z_side in [-1.0,1.0]:
+			var z := z_side*3.62
+			for i in range(1,7):
+				var x := side*(FIELD_X*0.5+i*0.95)
+				_box(self,Vector3(0.045,2.35,0.045),Vector3(x,1.18,z),net_mat)
+			for i in range(1,6):
+				var y := i*0.39
+				_box(self,Vector3(5.8,0.045,0.045),Vector3(side*(FIELD_X*0.5+3.0),y,z),net_mat)
+
 func _make_player(team: int, index: int, pos: Vector3) -> CharacterBody3D:
 	var p := CharacterBody3D.new()
 	p.position = pos
