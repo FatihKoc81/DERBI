@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 4
-const VERSION_NAME := "0.4.0"
+const VERSION_CODE := 5
+const VERSION_NAME := "0.4.1"
 const CFG_PATH := "user://derbi.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
 const DURATIONS := [4, 6, 8, 10]          # gerçek dakika (iki yarı toplamı)

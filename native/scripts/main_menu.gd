@@ -212,6 +212,23 @@ func _start(demo: bool) -> void:
 	GS.demo = demo
 	if not demo:
 		GS.save()
+	# Geçişte yarım çizilmiş kare görünmesin: önce tam siyah yükleme ekranı
+	var cl := CanvasLayer.new()
+	cl.layer = 100
+	add_child(cl)
+	var bg := ColorRect.new()
+	bg.color = Color.BLACK
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cl.add_child(bg)
+	var l := Label.new()
+	l.text = "YÜKLENİYOR…"
+	l.add_theme_font_size_override("font_size", 44)
+	l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	l.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	l.grow_vertical = Control.GROW_DIRECTION_BOTH
+	bg.add_child(l)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	get_tree().change_scene_to_file("res://scenes/Match.tscn")
 
 func _process(delta: float) -> void:

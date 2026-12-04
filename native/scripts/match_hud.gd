@@ -139,6 +139,16 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	_build_touch()
 	_build_pause()
 	_build_results()
+	# Açılış örtüsü: ilk kareler (gölge/şader derlemesi) siyahın arkasında kalır, sonra yumuşakça açılır
+	var cover := ColorRect.new()
+	cover.color = Color.BLACK
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(cover)
+	var tw := create_tween()
+	tw.tween_interval(0.6)
+	tw.tween_property(cover, "modulate:a", 0.0, 0.45)
+	tw.tween_callback(cover.queue_free)
 
 func _flag(t: Dictionary) -> Control:
 	# Kulüp renklerinden küçük bayrak (üst forma rengi, alt şerit, ortada yıldız)
@@ -365,22 +375,20 @@ func _build_touch() -> void:
 		b.add_theme_font_size_override("font_size", 34 if r >= 90 else 24)
 		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
 		b.add_theme_constant_override("outline_size", 4)
-		var idx := i
-		b.button_down.connect(func():
-			var act: String = TOUCH_DEFS[idx][0] if _attacking else TOUCH_DEFS[idx][1]
-			_btn_act[idx] = act
-			Input.action_press(act))
-		b.button_up.connect(func():
-			if _btn_act.has(idx):
-				Input.action_release(_btn_act[idx])
-				_btn_act.erase(idx))
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.set_meta("ring", col)
 		touch_root.add_child(b)
-		_btns[idx] = b
+		b.pivot_offset = Vector2(r, r)
+		_btns[i] = b
 	var pause_b := Button.new()
 	pause_b.text = "II"
 	pause_b.focus_mode = Control.FOCUS_NONE
-	pause_b.position = Vector2(1790, 28)
-	pause_b.size = Vector2(90, 80)
+	pause_b.anchor_left = 1.0
+	pause_b.anchor_right = 1.0
+	pause_b.offset_left = -130
+	pause_b.offset_right = -40
+	pause_b.offset_top = 28
+	pause_b.offset_bottom = 108
 	pause_b.add_theme_font_size_override("font_size", 40)
 	pause_b.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0.3), 10))
 	pause_b.add_theme_stylebox_override("hover", _sb(Color(0, 0, 0, 0.3), 10))
@@ -400,11 +408,23 @@ func _place_stick(c: Vector2) -> void:
 func _input(event: InputEvent) -> void:
 	if not touch_root.visible:
 		return
+	# Çoklu dokunuş: analog ve düğmeler aynı anda (Godot'nun fare taklidi yalnız ilk parmağı görür).
 	var vp := get_viewport().get_visible_rect().size
-	var scale := 1920.0 / maxf(vp.x, 1.0)
 	if event is InputEventScreenTouch:
-		var pos: Vector2 = event.position * scale
-		if event.pressed and pos.x < 760 and pos.y > 380 and _stick_idx < 0:
+		var pos: Vector2 = event.position
+		if event.pressed:
+			for i in _btns:
+				var bt: Button = _btns[i]
+				var r := bt.get_global_rect()
+				if pos.distance_to(r.get_center()) <= r.size.x * 0.56:
+					_touch_down(event.index, i)
+					get_viewport().set_input_as_handled()
+					return
+		elif _touch_btn.has(event.index):
+			_touch_up(event.index)
+			get_viewport().set_input_as_handled()
+			return
+		if event.pressed and pos.x < vp.x * 0.42 and pos.y > vp.y * 0.35 and _stick_idx < 0:
 			_stick_idx = event.index
 			_place_stick(pos)
 		elif not event.pressed and event.index == _stick_idx:
@@ -412,15 +432,39 @@ func _input(event: InputEvent) -> void:
 			touch_stick = Vector2.ZERO
 			_place_stick(STICK_HOME)
 	elif event is InputEventScreenDrag and event.index == _stick_idx:
-		var pos2: Vector2 = event.position * scale
+		var pos2: Vector2 = event.position
 		var v := (pos2 - _stick_center) / 110.0
 		touch_stick = v.limit_length(1.0)
 		_knob.position = _stick_center + touch_stick * 110.0 - _knob.size * 0.5
 
+var _touch_btn := {}   # parmak -> düğme
+
+func _touch_down(finger: int, i: int) -> void:
+	var act: String = TOUCH_DEFS[i][0] if _attacking else TOUCH_DEFS[i][1]
+	_touch_btn[finger] = [i, act]
+	Input.action_press(act)
+	var bt: Button = _btns[i]
+	var r: int = TOUCH_DEFS[i][5]
+	bt.add_theme_stylebox_override("normal", _round_sb(r, Color.WHITE, 0.65))
+	bt.scale = Vector2(0.93, 0.93)
+
+func _touch_up(finger: int) -> void:
+	var d: Array = _touch_btn[finger]
+	_touch_btn.erase(finger)
+	Input.action_release(d[1])
+	var i: int = d[0]
+	var bt: Button = _btns[i]
+	bt.add_theme_stylebox_override("normal", _round_sb(TOUCH_DEFS[i][5], TOUCH_DEFS[i][6], 0.3))
+	bt.scale = Vector2.ONE
+
 func _update_touch_labels(m) -> void:
 	if not touch_root.visible:
 		return
-	var attacking: bool = m.holder != null and m.holder.team == 0
+	var attacking := _attacking
+	if m.holder != null:
+		attacking = m.holder.team == 0
+	elif m.state == "restart" or m.state == "intro":
+		attacking = m.restart_team == 0
 	if attacking == _attacking:
 		return
 	_attacking = attacking

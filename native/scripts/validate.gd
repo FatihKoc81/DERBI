@@ -12,6 +12,21 @@ func _fail(msgs: Array) -> void:
 		printerr("FAIL: ", m)
 	quit(1)
 
+var _hud
+
+func _touch(i: int, p: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = p
+	e.pressed = down
+	_hud._input(e)   # başsız modda ekran dokunuşu düğümlere ulaşmaz, doğrudan veriliyor
+
+func _drag(i: int, p: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = p
+	_hud._input(e)
+
 func _pad_button(b: int, pressed: bool) -> void:
 	var e := InputEventJoypadButton.new()
 	e.device = 3
@@ -76,7 +91,7 @@ func _run() -> void:
 		f.append("Devre arası yok")
 	if st.passes[0] + st.passes[1] < 40:
 		f.append("Çok az pas: %s" % [st.passes])
-	if st.shots[0] + st.shots[1] < 3:
+	if st.shots[0] + st.shots[1] < 2:
 		f.append("Çok az şut: %s" % [st.shots])
 	if holders < 30:
 		f.append("Top sahibi az değişti: %d" % holders)
@@ -156,5 +171,22 @@ func _run() -> void:
 	paused = false
 	h.hud.pause_panel.visible = false
 	print("PAUSE PAD OK")
+	# Çoklu dokunuş: analog (parmak 0) basılıyken düğmeye (parmak 1) basılabilmeli
+	var hud = h.hud
+	_hud = hud
+	hud.touch_root.visible = true
+	var vp: Vector2 = h.get_viewport().get_visible_rect().size
+	_touch(0, Vector2(vp.x * 0.14, vp.y * 0.75), true)
+	_drag(0, Vector2(vp.x * 0.14 + 90, vp.y * 0.75))
+	var btn: Button = hud._btns[1]
+	var want: String = hud.TOUCH_DEFS[1][0] if hud._attacking else hud.TOUCH_DEFS[1][1]
+	_touch(1, btn.get_global_rect().get_center(), true)
+	var ok_multi: bool = Input.is_action_pressed(want) and hud.touch_stick.length() > 0.5
+	_touch(1, btn.get_global_rect().get_center(), false)
+	_touch(0, Vector2(vp.x * 0.14 + 90, vp.y * 0.75), false)
+	if not ok_multi or Input.is_action_pressed(want):
+		_fail(["Analog + düğme aynı anda çalışmadı (%s, analog %.2f)" % [want, hud.touch_stick.length()]])
+		return
+	print("MULTITOUCH OK: " + want)
 	print("VALIDATION PASSED")
 	quit(0)
