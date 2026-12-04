@@ -105,6 +105,15 @@ func _make_player(team: int, index: int, pos: Vector3) -> CharacterBody3D:
 	torso.position.y = 1.25
 	torso.material_override = kit
 	p.add_child(torso)
+	var shirt_number := Label3D.new()
+	shirt_number.text = str(index+1)
+	shirt_number.font_size = 64
+	shirt_number.pixel_size = 0.008
+	shirt_number.outline_size = 7
+	shirt_number.modulate = Color(0.98,0.98,0.94)
+	shirt_number.position = Vector3(0,1.28,-0.385)
+	shirt_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(shirt_number)
 	var head := MeshInstance3D.new()
 	var head_mesh := SphereMesh.new()
 	head_mesh.radius = 0.24
