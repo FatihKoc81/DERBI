@@ -24,6 +24,8 @@ static func _box(root: Node3D, size: Vector3, pos: Vector3, mat: Material) -> Me
 	root.add_child(mi)
 	return mi
 
+static var fan_colors: Array = []
+
 static func build(root: Node3D, quality: int) -> Dictionary:
 	var out := {}
 	_environment(root, quality)
@@ -125,6 +127,14 @@ static func _goal(root: Node3D, side: float) -> void:
 	for p in planes:
 		_box(root, p[0], p[1], net)
 
+static func _fan(rng: RandomNumberGenerator, palette: Array) -> Color:
+	if fan_colors.size() > 0 and rng.randf() < 0.6:
+		var w: int = 0 if rng.randf() < 0.62 or fan_colors.size() < 3 else 2
+		if w == 0 and rng.randf() < 0.25 and fan_colors.size() > 1:
+			w = 1
+		return (fan_colors[w] as Color) * rng.randf_range(0.75, 1.1)
+	return (palette[rng.randi() % palette.size()] as Color) * rng.randf_range(0.7, 1.1)
+
 static func _stands(root: Node3D, quality: int) -> ShaderMaterial:
 	var concrete := _m(Color(0.16, 0.17, 0.2), 0.9)
 	var dark := _m(Color(0.05, 0.06, 0.08), 0.9)
@@ -152,7 +162,7 @@ static func _stands(root: Node3D, quality: int) -> ShaderMaterial:
 			while xi < HX + 10.0:
 				if rng.randf() < density * 0.92:
 					transforms.append(Transform3D(Basis().rotated(Vector3.UP, PI if s < 0 else 0.0), Vector3(xi + rng.randf_range(-0.15, 0.15), y + 0.42, s * dz)))
-					colors.append(palette[rng.randi() % palette.size()] * rng.randf_range(0.7, 1.1))
+					colors.append(_fan(rng, palette))
 				xi += 0.62
 		for t in tiers:
 			var dx: float = HX + 9.0 + t * 1.1
@@ -162,7 +172,7 @@ static func _stands(root: Node3D, quality: int) -> ShaderMaterial:
 			while zi < HZ + 4.0:
 				if rng.randf() < density * 0.85:
 					transforms.append(Transform3D(Basis().rotated(Vector3.UP, -s * PI * 0.5), Vector3(s * dx, y + 0.42, zi + rng.randf_range(-0.15, 0.15))))
-					colors.append(palette[rng.randi() % palette.size()] * rng.randf_range(0.7, 1.1))
+					colors.append(_fan(rng, palette))
 				zi += 0.62
 		# Çatı ve ışık şeridi
 		var top: float = 0.9 + tiers * 0.75 + 4.0

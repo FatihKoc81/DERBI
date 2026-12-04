@@ -23,6 +23,10 @@ var stun := 0.0
 var touch_cd := 0.0
 var tackle_cd := 0.0
 var think_t := 0.0
+var lean := Vector2.ZERO          # x: yana yatma (dönüş), y: öne eğilme (ivme)
+var _prev_facing := 0.0
+var _prev_speed := 0.0
+var blob: MeshInstance3D
 var marker: MeshInstance3D
 var ring: MeshInstance3D
 
@@ -116,11 +120,23 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	_part(_hips, _capsule(0.17, 0.42), Vector3(0, -0.02, 0), shorts, Vector3(1.25, 0.62, 0.95))
 	_torso = _pivot(_hips, Vector3(0, 0.05, 0))
 	_part(_torso, _capsule(0.19, 0.62), Vector3(0, 0.27, 0), shirt, Vector3(1.32, 1.0, 0.82))
+	_part(_torso, _capsule(0.17, 0.36), Vector3(0, 0.08, 0), shirt, Vector3(1.18, 1.0, 0.8))   # bel
+	for sd in [-1.0, 1.0]:
+		_part(_torso, _sphere(0.1), Vector3(sd * 0.2, 0.47, 0), shirt, Vector3(1.0, 0.8, 0.95))   # omuz
+		_part(_torso, _boxm(Vector3(0.03, 0.5, 0.05)), Vector3(sd * 0.245, 0.25, 0.02), trim)    # yan şerit
 	_part(_torso, _boxm(Vector3(0.32, 0.03, 0.05)), Vector3(0, 0.52, 0.12), trim)  # yaka
 	_part(_torso, _capsule(0.055, 0.14), Vector3(0, 0.6, 0), skin)  # boyun
 	_head = _pivot(_torso, Vector3(0, 0.74, 0))
 	_part(_head, _sphere(0.115), Vector3.ZERO, skin, Vector3(0.92, 1.05, 1.0))
-	_part(_head, _sphere(0.118), Vector3(0, 0.035, -0.015), hair, Vector3(0.95, 0.82, 1.0))
+	var style := int(data.hair) % 3 if i % 4 != 3 else 3
+	match style:
+		0: _part(_head, _sphere(0.118), Vector3(0, 0.035, -0.015), hair, Vector3(0.95, 0.82, 1.0))
+		1: _part(_head, _sphere(0.12), Vector3(0, 0.05, -0.02), hair, Vector3(0.98, 0.9, 1.05))
+		2:
+			_part(_head, _sphere(0.12), Vector3(0, 0.04, -0.02), hair, Vector3(0.97, 0.85, 1.02))
+			_part(_head, _sphere(0.09), Vector3(0, -0.02, -0.08), hair, Vector3(1.1, 1.0, 0.7))
+		_: pass  # kazıtılmış
+	_part(_head, _boxm(Vector3(0.12, 0.018, 0.02)), Vector3(0, 0.025, 0.105), hair)  # kaşlar
 	var num := Label3D.new()
 	num.text = str(number)
 	num.font_size = 72
@@ -139,16 +155,26 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 		_part(th, _capsule(0.075, 0.42), Vector3(0, -0.24, 0), skin)
 		var sh := _pivot(th, Vector3(0, -0.44, 0))
 		_part(sh, _capsule(0.068, 0.44), Vector3(0, -0.22, 0), socks)
+		_part(sh, _capsule(0.072, 0.08), Vector3(0, -0.04, 0), trim)  # tozluk bandı
 		_part(sh, _boxm(Vector3(0.1, 0.07, 0.25)), Vector3(0, -0.45, 0.05), boot)
 		_thigh[s] = th
 		_shin[s] = sh
 		var ar := _pivot(_torso, Vector3(side * 0.25, 0.47, 0))
 		_part(ar, _capsule(0.058, 0.3), Vector3(0, -0.12, 0), shirt)
+		_part(ar, _capsule(0.062, 0.07), Vector3(0, -0.24, 0), trim)  # manşet
 		var fo := _pivot(ar, Vector3(0, -0.27, 0))
 		_part(fo, _capsule(0.047, 0.27), Vector3(0, -0.12, 0), skin if role != "GK" else shirt)
 		_part(fo, _sphere(0.05), Vector3(0, -0.27, 0), glove if role == "GK" else skin)
 		_arm[s] = ar
 		_fore[s] = fo
+	blob = MeshInstance3D.new()
+	var bp := PlaneMesh.new()
+	bp.size = Vector2(1.1, 1.1)
+	blob.mesh = bp
+	blob.position.y = 0.015
+	blob.material_override = _blob_mat()
+	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(blob)
 	ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.5
@@ -175,6 +201,23 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	marker.material_override = rm
 	marker.visible = false
 	add_child(marker)
+
+static var _blob: ShaderMaterial
+static func _blob_mat() -> ShaderMaterial:
+	if _blob == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_disabled;
+void fragment(){
+	float d = length(UV - 0.5) * 2.0;
+	ALBEDO = vec3(0.0);
+	ALPHA = (1.0 - smoothstep(0.25, 1.0, d)) * 0.42;
+}
+"""
+		_blob = ShaderMaterial.new()
+		_blob.shader = sh
+	return _blob
 
 func set_controlled(on: bool) -> void:
 	ring.visible = on
@@ -219,26 +262,35 @@ func tick(delta: float) -> void:
 	tackle_cd = maxf(0.0, tackle_cd - delta)
 	var spd := Vector2(vel.x, vel.z).length()
 	phase += delta * (2.0 + spd * 1.35)
+	if delta > 0.0:
+		var turn := wrapf(facing - _prev_facing, -PI, PI) / delta
+		var accel := (spd - _prev_speed) / delta
+		lean.x = lerpf(lean.x, clampf(-turn * spd * 0.012, -0.32, 0.32), 1.0 - exp(-10.0 * delta))
+		lean.y = lerpf(lean.y, clampf(accel * 0.02, -0.18, 0.2), 1.0 - exp(-6.0 * delta))
+	_prev_facing = facing
+	_prev_speed = spd
 	if anim != "run" and anim != "celebrate" and anim_t >= anim_length(anim):
 		anim = "run"
 	rotation.y = facing
-	apply_pose(anim, anim_t, phase, spd, anim_side)
+	apply_pose(anim, anim_t, phase, spd, anim_side, lean)
 	if marker.visible:
 		marker.rotation.y += delta * 3.0
 		marker.position.y = 2.35 + sin(phase * 0.6) * 0.05
 
 func pose_state() -> Array:
-	return [anim, anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side]
+	return [anim, anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean]
 
 ## Saf poz: aynı girişle aynı duruş (tekrar oynatımı bunu kullanır).
-func apply_pose(a: String, t: float, ph: float, spd: float, side: float) -> void:
+func apply_pose(a: String, t: float, ph: float, spd: float, side: float, ln := Vector2.ZERO) -> void:
 	var run := clampf(spd / 8.0, 0.0, 1.4)
 	var s := sin(ph)
 	var c := cos(ph)
 	var bob := absf(s) * 0.05 * run
 	_body.position = Vector3(0, bob, 0)
-	_body.rotation = Vector3.ZERO
-	_torso.rotation = Vector3(0.12 * run + 0.03 * sin(ph * 0.5 + 1.0) * (1.0 - run), 0, 0)
+	_body.rotation = Vector3(ln.y * 0.6, 0, ln.x)
+	# Koşuda gövde kıvrımı (omuzlar kalçaya ters döner), durunca nefes alma
+	_hips.rotation = Vector3(0, s * 0.12 * run, 0)
+	_torso.rotation = Vector3(0.12 * run + ln.y + 0.03 * sin(ph * 0.5 + 1.0) * (1.0 - run), -s * 0.2 * run, 0)
 	_head.rotation = Vector3(-0.08 * run, 0, 0)
 	var swing := 0.75 * run
 	var th0 := -s * swing

@@ -18,7 +18,7 @@ func _run() -> void:
 	gs.demo = true
 	var m: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(m)
-	var shots := [400, 1500]
+	var shots := [120, 400, 1500]
 	for i in 1600:
 		await physics_frame
 		if i in shots:

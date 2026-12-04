@@ -57,6 +57,9 @@ var replay_buf: Array = []
 var replay_i := 0.0
 var rec_t := 0.0
 var cam_focus := Vector3.ZERO
+var cam_vel := Vector3.ZERO
+var cam_lead := Vector3.ZERO
+var cam_look := Vector3.ZERO
 var cam_mode := 0
 var celebrate_player: Footballer = null
 var commentary_cd := 0.0
@@ -78,7 +81,11 @@ func _ready() -> void:
 		"keeper": [0.55, 0.72, 0.84, 0.92][d],
 	}
 	time_rate = HALF_GAME / (GS.match_seconds() * 0.5)
+	var th: Dictionary = Teams.get_team(GS.home_team)
+	var ta: Dictionary = Teams.get_team(GS.away_team)
+	Stadium.fan_colors = [th.shirt, th.trim, ta.shirt]
 	var built := Stadium.build(self, GS.quality)
+	Stadium.fan_colors = []
 	crowd_mat = built.crowd
 	team_data[0] = Teams.get_team(GS.home_team)
 	team_data[1] = Teams.get_team(GS.away_team)
@@ -106,6 +113,10 @@ func _ready() -> void:
 	cam_focus = Vector3.ZERO
 	camera.position = Vector3(0, 20, 45)
 	hud.say("%s - %s  •  Maç başlıyor!" % [team_data[0].name, team_data[1].name])
+	state = "intro"
+	state_t = 0.0
+	hud.intro_banner(team_data[0], team_data[1])
+	sfx.set_excitement(0.7)
 
 func _keeper_kit(team: int) -> Dictionary:
 	var c := Color(0.15, 0.75, 0.25) if team == 0 else Color(0.95, 0.85, 0.15)
@@ -330,7 +341,7 @@ func _restart_update(delta: float) -> void:
 	if restart_kind == "throw_in":
 		ball.position = taker.position + taker.forward() * 0.1 + Vector3(0, 2.0, 0)
 	ball.vel = Vector3.ZERO
-	var wait := 0.9 if restart_kind != "penalty" else 1.6
+	var wait := 0.7 if restart_kind != "penalty" else 1.6
 	if state_t < wait:
 		return
 	if taker.team == human_team:
@@ -365,7 +376,7 @@ func _restart_update(delta: float) -> void:
 		else:
 			_human_pass(act)
 	else:
-		if state_t < wait + 0.6:
+		if state_t < wait + 0.45:
 			return
 		_restart_go()
 		var g := opp_goal(taker.team)
@@ -484,6 +495,16 @@ func _human_update(delta: float) -> void:
 				charging = ""
 	else:
 		charging = ""
+		var incoming := holder == null and (pass_target == p or (last_touch != null and last_touch.team == p.team and dist2d(ball.predict(0.6), p.position) < 4.0))
+		if incoming:
+			for a in ["pass_ball", "shoot", "through_ball", "lob"]:
+				if Input.is_action_just_pressed(a):
+					buffered = a
+					buffered_t = 0.7
+			buffered_t -= delta
+			if buffered != "" and buffered_t > 0.0:
+				return
+		buffered = ""
 		if Input.is_action_just_pressed("pass_ball"):
 			_try_tackle(p, false)
 		if Input.is_action_just_pressed("shoot"):
@@ -494,6 +515,8 @@ func _human_update(delta: float) -> void:
 			_header(p)
 
 var second_press: Footballer = null
+var buffered := ""
+var buffered_t := 0.0
 func _call_second_press() -> void:
 	if holder == null:
 		return
@@ -861,6 +884,18 @@ func _gain(p: Footballer) -> void:
 	shot_live = false
 	if p.team == human_team:
 		_set_controlled(p)
+		if buffered != "" and buffered_t > 0.0 and p.role != "GK":
+			var act := buffered
+			buffered = ""
+			charge = 0.45
+			if act == "shoot":
+				_human_shoot(0.7)
+			elif act == "lob" and absf(p.position.z) > 18.0 and rel_x(p.team, p.position.x) > 25.0:
+				_cross(p, _stick())
+			else:
+				_human_pass(act)
+			commentary("Tek dokunuş!")
+			return
 	if p.role == "GK" and _in_own_box(p, ball.position):
 		keeper_hold = 1.6
 
@@ -1215,10 +1250,13 @@ func _ball_update(delta: float) -> void:
 			ball.roll_visual(delta)
 			return
 		var spd := flat(p.vel).length()
-		var off := 0.5 + spd * 0.06
-		var tgt := p.position + p.forward() * off
+		var run := clampf(spd / 8.0, 0.0, 1.3)
+		# Her iki adımda bir dokunuş: top önde salınır, koşu hızlandıkça daha uzağa itilir.
+		var touch := 0.5 + 0.5 * sin(p.phase * 0.5)
+		var off := 0.45 + spd * 0.05 + touch * 0.32 * run
+		var tgt := p.position + p.forward() * off + p.vel * 0.02
 		tgt.y = Ball.R
-		var k := 1.0 - exp(-16.0 * delta)
+		var k := 1.0 - exp(-(12.0 + 6.0 * (1.0 - run)) * delta)
 		ball.position = ball.position.lerp(tgt, k)
 		ball.vel = p.vel
 		ball.roll_visual(delta)
@@ -1374,6 +1412,24 @@ func _physics_process(delta: float) -> void:
 	state_t += delta
 	commentary_cd -= delta
 	match state:
+		"intro":
+			_idle_players(delta)
+			if restart_taker:
+				restart_taker.tick(delta)
+			var k := clampf(state_t / 4.2, 0.0, 1.0)
+			var e := k * k * (3.0 - 2.0 * k)
+			var a := lerpf(-2.3, -0.2, e)
+			var r := lerpf(18.0, 40.0, e)
+			camera.position = Vector3(sin(a) * r, lerpf(3.0, 15.5, e), cos(a) * r * 0.9 + 4.0)
+			cam_look = Vector3(0, lerpf(1.2, 0.0, e), 0)
+			camera.look_at(cam_look, Vector3.UP)
+			camera.fov = 38.0
+			var skip := state_t > 0.5 and (Input.is_action_just_pressed("pass_ball") or Input.is_action_just_pressed("pause"))
+			if state_t > 4.4 or skip:
+				hud.intro_banner({}, {})
+				_begin_restart("kickoff", kickoff_team, Vector3(0, Ball.R, 0), teams[kickoff_team][10])
+				cam_focus = Vector3.ZERO
+			return
 		"replay":
 			_replay_step(delta)
 			return
@@ -1388,7 +1444,7 @@ func _physics_process(delta: float) -> void:
 			_move_all(delta)
 			ball.step(delta)
 			_camera(delta)
-			if state_t > 1.1:
+			if state_t > 0.85:
 				var pend: Array = get_meta("pending")
 				_begin_restart(pend[0], pend[1], pend[2])
 			return
@@ -1564,7 +1620,7 @@ func _replay_step(delta: float) -> void:
 		p.facing = lerp_angle(pa[1], pb[1], f)
 		p.rotation.y = p.facing
 		var ps: Array = pa[2]
-		p.apply_pose(ps[0], ps[1], lerpf(ps[2], pb[2][2], f), ps[3], ps[4])
+		p.apply_pose(ps[0], ps[1], lerpf(ps[2], pb[2][2], f), ps[3], ps[4], ps[5] if ps.size() > 5 else Vector2.ZERO)
 	# Sinematik kamera: kale arkası alçak açı
 	var bp := ball.position
 	var side := signf(bp.x + 0.001)
@@ -1593,12 +1649,17 @@ func cycle_camera() -> void:
 func _camera(delta: float) -> void:
 	if Input.is_action_just_pressed("camera"):
 		cycle_camera()
-	var focus := ball.position + flat(ball.vel) * 0.35
+	cam_lead = cam_lead.lerp(flat(ball.vel) * 0.45, 1.0 - exp(-1.5 * delta))
+	var focus := ball.position + cam_lead
 	if state == "goal" and celebrate_player:
 		focus = celebrate_player.position
 	focus.y = 0
 	focus.x = clampf(focus.x, -HX + 6, HX - 6)
-	cam_focus = cam_focus.lerp(focus, 1.0 - exp(-2.6 * delta))
+	# Kritik sönümlü yay: ani dönüşlerde sarsılmaz, hızlanınca takılmaz.
+	var acc := (focus - cam_focus) * 9.0 - cam_vel * 6.0
+	cam_vel += acc * delta
+	cam_focus += cam_vel * delta
+	var near_goal := clampf((absf(cam_focus.x) - 30.0) / 20.0, 0.0, 1.0)
 	var height: float = [15.5, 10.0, 26.0][cam_mode]
 	var back: float = [27.0, 17.0, 44.0][cam_mode]
 	var fov: float = [38.0, 42.0, 36.0][cam_mode]
@@ -1606,9 +1667,13 @@ func _camera(delta: float) -> void:
 		height = 7.0
 		back = 14.0
 		fov = 38.0
+	if state != "goal":
+		height -= near_goal * 2.0
+		back -= near_goal * 3.0
 	var want := Vector3(cam_focus.x * 0.9, height, cam_focus.z * 0.35 + HZ * 0.18 + back)
-	camera.position = camera.position.lerp(want, 1.0 - exp(-3.2 * delta))
-	camera.look_at(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.72), Vector3.UP)
+	camera.position = camera.position.lerp(want, 1.0 - exp(-3.0 * delta))
+	cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.72), 1.0 - exp(-6.0 * delta))
+	camera.look_at(cam_look, Vector3.UP)
 	camera.fov = lerpf(camera.fov, fov, 1.0 - exp(-3.0 * delta))
 
 func commentary(text: String) -> void:

@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 2
-const VERSION_NAME := "0.2.0"
+const VERSION_CODE := 3
+const VERSION_NAME := "0.3.0"
 const CFG_PATH := "user://derbi.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
 const DURATIONS := [4, 6, 8, 10]          # gerçek dakika (iki yarı toplamı)
@@ -27,6 +27,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load()
 	_setup_input()
+	# Akıcılık: fizik adımı ekran yenileme hızına eşit (90/120 Hz ekranlarda takılma olmaz)
+	var hz := DisplayServer.screen_get_refresh_rate()
+	if hz > 0.0 and not OS.has_feature("editor"):
+		Engine.physics_ticks_per_second = clampi(int(round(hz)), 60, 120)
+		Engine.max_physics_steps_per_frame = 4
 	if RenderingServer.get_rendering_device() == null and not OS.has_feature("editor") and not _loaded_once:
 		quality = 0
 

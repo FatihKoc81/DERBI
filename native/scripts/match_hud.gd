@@ -159,10 +159,49 @@ func _bar(parent: Control, c: Color) -> ProgressBar:
 func update_score() -> void:
 	score_lbl.text = "%d - %d" % [match_node.score[0], match_node.score[1]]
 
+var intro_panel: PanelContainer
+
+func intro_banner(home: Dictionary, away: Dictionary) -> void:
+	if home.is_empty():
+		if intro_panel:
+			var tw := create_tween()
+			tw.tween_property(intro_panel, "modulate:a", 0.0, 0.35)
+			tw.tween_callback(intro_panel.queue_free)
+			intro_panel = null
+		return
+	intro_panel = PanelContainer.new()
+	intro_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.1, 0.88), 18, Color(1, 1, 1, 0.25), 2))
+	intro_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(intro_panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 34)
+	intro_panel.add_child(row)
+	row.add_child(_strip(home.shirt))
+	var h := _label(row, "%s\n★ %d  %s" % [home.name, home.rating, home.formation], 44)
+	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_label(row, "VS", 58, Color(1, 0.85, 0.3))
+	var a := _label(row, "%s\n★ %d  %s" % [away.name, away.rating, away.formation], 44)
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	row.add_child(_strip(away.shirt))
+	intro_panel.reset_size()
+	var sz := intro_panel.get_combined_minimum_size()
+	intro_panel.position = Vector2((1920 - sz.x) * 0.5, 640)
+	intro_panel.modulate.a = 0.0
+	var tw := create_tween().set_parallel()
+	tw.tween_property(intro_panel, "modulate:a", 1.0, 0.5)
+	tw.tween_property(intro_panel, "position:y", 690.0, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
 func banner(text: String, t: float) -> void:
 	banner_lbl.text = text
 	banner_t = t
-	banner_lbl.scale = Vector2.ONE
+	banner_lbl.modulate.a = 1.0
+	if text != "":
+		banner_lbl.pivot_offset = banner_lbl.size * 0.5
+		banner_lbl.scale = Vector2(1.6, 1.6)
+		var tw := create_tween()
+		tw.tween_property(banner_lbl, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	else:
+		banner_lbl.scale = Vector2.ONE
 
 func goal_banner(team_short: String, scorer: String, minute: int) -> void:
 	banner("GOOOL!  %s\n%s  %d'" % [team_short, scorer, minute], 3.0)

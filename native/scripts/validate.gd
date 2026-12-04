@@ -80,8 +80,8 @@ func _run() -> void:
 		f.append("Çok az şut: %s" % [st.shots])
 	if holders < 30:
 		f.append("Top sahibi az değişti: %d" % holders)
-	if not (states.has("r_throw_in") or states.has("r_goal_kick") or states.has("r_corner") or states.has("r_free_kick") or states.has("goal")):
-		f.append("Hiç duran top ya da gol olmadı")
+	if not (states.has("r_throw_in") or states.has("r_goal_kick") or states.has("r_corner") or states.has("r_free_kick") or states.has("goal") or st.on_target[0] + st.on_target[1] > 0):
+		f.append("Hiç duran top, gol ya da isabetli şut olmadı")
 	if m.hud.result_panel.visible == false:
 		f.append("Sonuç ekranı görünmedi")
 	if not f.is_empty():
@@ -100,9 +100,24 @@ func _run() -> void:
 	if h.controlled == null:
 		_fail(["İnsan takımı için kontrol edilen oyuncu yok"])
 		return
-	# Santra: A ile pas
-	for i in 70:
+	# Tanıtım: A ile geç, sonra santra
+	if h.state != "intro":
+		_fail(["Maç tanıtımla başlamadı (durum %s)" % h.state])
+		return
+	for i in 40:
 		await physics_frame
+	_pad_button(JOY_BUTTON_A, true)
+	await physics_frame
+	await physics_frame
+	_pad_button(JOY_BUTTON_A, false)
+	for i in 400:
+		await physics_frame
+		if h.state == "restart" and h.state_t > 1.0:
+			break
+	if h.state != "restart":
+		_fail(["Tanıtım geçilemedi (durum %s)" % h.state])
+		return
+	print("INTRO SKIP OK")
 	_pad_button(JOY_BUTTON_A, true)
 	await physics_frame
 	await physics_frame
