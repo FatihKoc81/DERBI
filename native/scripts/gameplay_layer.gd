@@ -10,6 +10,8 @@ var mobile_stick := Vector2.ZERO
 var stick_pointer := -1
 var camera_target := Vector3.ZERO
 var keeper_save_cooldown := [0.0, 0.0]
+var stamina_bar: ProgressBar
+var shot_bar: ProgressBar
 
 func _mat(color: Color, roughness := 0.8, metallic := 0.0) -> StandardMaterial3D:
 	return material(color, roughness, metallic)
@@ -174,6 +176,55 @@ func _build_hud() -> void:
 	clock_label.add_theme_font_size_override("font_size",28)
 	root.add_child(clock_label)
 
+	stamina_bar = ProgressBar.new()
+	stamina_bar.anchor_left = 0.035
+	stamina_bar.anchor_right = 0.22
+	stamina_bar.anchor_top = 0.12
+	stamina_bar.anchor_bottom = 0.145
+	stamina_bar.min_value = 0.0
+	stamina_bar.max_value = 100.0
+	stamina_bar.show_percentage = false
+	var stamina_bg := StyleBoxFlat.new()
+	stamina_bg.bg_color = Color(0.015,0.025,0.04,0.78)
+	stamina_bg.corner_radius_top_left = 7
+	stamina_bg.corner_radius_top_right = 7
+	stamina_bg.corner_radius_bottom_left = 7
+	stamina_bg.corner_radius_bottom_right = 7
+	var stamina_fill := StyleBoxFlat.new()
+	stamina_fill.bg_color = Color(0.12,0.78,0.48,0.95)
+	stamina_fill.corner_radius_top_left = 7
+	stamina_fill.corner_radius_top_right = 7
+	stamina_fill.corner_radius_bottom_left = 7
+	stamina_fill.corner_radius_bottom_right = 7
+	stamina_bar.add_theme_stylebox_override("background",stamina_bg)
+	stamina_bar.add_theme_stylebox_override("fill",stamina_fill)
+	root.add_child(stamina_bar)
+
+	shot_bar = ProgressBar.new()
+	shot_bar.anchor_left = 0.72
+	shot_bar.anchor_right = 0.965
+	shot_bar.anchor_top = 0.12
+	shot_bar.anchor_bottom = 0.145
+	shot_bar.min_value = 0.0
+	shot_bar.max_value = 100.0
+	shot_bar.show_percentage = false
+	shot_bar.visible = false
+	var shot_bg := StyleBoxFlat.new()
+	shot_bg.bg_color = Color(0.015,0.025,0.04,0.78)
+	shot_bg.corner_radius_top_left = 7
+	shot_bg.corner_radius_top_right = 7
+	shot_bg.corner_radius_bottom_left = 7
+	shot_bg.corner_radius_bottom_right = 7
+	var shot_fill := StyleBoxFlat.new()
+	shot_fill.bg_color = Color(0.95,0.48,0.08,0.96)
+	shot_fill.corner_radius_top_left = 7
+	shot_fill.corner_radius_top_right = 7
+	shot_fill.corner_radius_bottom_left = 7
+	shot_fill.corner_radius_bottom_right = 7
+	shot_bar.add_theme_stylebox_override("background",shot_bg)
+	shot_bar.add_theme_stylebox_override("fill",shot_fill)
+	root.add_child(shot_bar)
+
 	message = Label.new()
 	message.anchor_left = 0.25
 	message.anchor_right = 0.75
@@ -283,6 +334,8 @@ func _physics_process(delta: float) -> void:
 	var sprinting := Input.is_action_pressed("sprint") and stamina > 0.02 and direction.length()>0.1
 	stamina = clampf(stamina-(0.24 if sprinting else -0.10)*delta,0.0,1.0)
 	controlled.set_meta("stamina",stamina)
+	if stamina_bar:
+		stamina_bar.value = stamina*100.0
 
 	var pace := 11.8 if sprinting else 8.4
 	var desired_velocity := direction*pace
@@ -313,6 +366,9 @@ func _physics_process(delta: float) -> void:
 	if shot_held and Input.is_action_just_released("shoot"):
 		_shoot(shot_charge)
 		shot_held = false
+	if shot_bar:
+		shot_bar.value = clampf(shot_charge/1.4,0.0,1.0)*100.0
+		shot_bar.visible = shot_held or shot_charge > 0.0
 	if Input.is_action_just_pressed("tackle"):
 		_tackle()
 	if Input.is_action_just_pressed("switch_player"):
@@ -415,6 +471,10 @@ func _update_ai(delta: float) -> void:
 			keeper_save_cooldown[team] = 1.0
 			if is_instance_valid(message):
 				message.text = "KALECİ KURTARDI!"
+				get_tree().create_timer(1.2).timeout.connect(func():
+					if is_instance_valid(message) and message.text == "KALECİ KURTARDI!":
+						message.text = ""
+				)
 
 	# Give the CPU carrier an actual dribble run instead of leaving it planted.
 	if ball_owner != null and is_instance_valid(ball_owner) and int(ball_owner.get_meta("team")) == 1:
