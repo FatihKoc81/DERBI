@@ -65,6 +65,7 @@ func _build_goals() -> void:
 	# Recessed, visible goal nets: light grid lines behind the posts and along
 	# both side panels make the goal mouth readable from the broadcast camera.
 	var net_mat := _mat(Color(0.72,0.82,0.88,0.62),0.92)
+	net_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	for side in [-1.0,1.0]:
 		var back_x := side*(FIELD_X*0.5+6.0)
 		# Rear net: vertical cords across the mouth.
