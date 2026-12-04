@@ -368,7 +368,7 @@ func _physics_process(delta: float) -> void:
 		shot_held = false
 	if shot_bar:
 		shot_bar.value = clampf(shot_charge/1.4,0.0,1.0)*100.0
-		shot_bar.visible = shot_held or shot_charge > 0.0
+		shot_bar.visible = shot_held
 	if Input.is_action_just_pressed("tackle"):
 		_tackle()
 	if Input.is_action_just_pressed("switch_player"):
