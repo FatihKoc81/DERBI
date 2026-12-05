@@ -32,6 +32,13 @@ const STICK_HOME := Vector2(270, 810)
 var _home: Dictionary
 var _away: Dictionary
 var font_big := 46
+var added_lbl: Label
+var extra_lbl: Label
+var event_box: VBoxContainer
+var so_panel: PanelContainer
+var so_rows: Array = []
+var subs_panel: PanelContainer
+var _sub_pick: Footballer = null
 
 func _sb(c: Color, r := 10, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -82,6 +89,19 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	clock_lbl = _label(cp, "00:00", 36)
 	clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Uzatma: saatin yanında "+3:12" ve dördüncü hakem tabelası "+4"
+	extra_lbl = _label(root, "", 28, Color(1, 1, 1))
+	extra_lbl.position = Vector2(36 + 70 * 2 + 128 * 2 + 62 * 2 + 160, 40)
+	added_lbl = _label(root, "", 30, Color(0.3, 1.0, 0.4))
+	added_lbl.add_theme_stylebox_override("normal", _sb(Color(0.02, 0.02, 0.03, 0.9), 6, Color(0.3, 1.0, 0.4, 0.8), 2))
+	added_lbl.position = Vector2(36 + 70 * 2 + 128 * 2 + 62 * 2 + 30, 96)
+	added_lbl.visible = false
+	# Olay kartları (sarı/kırmızı kart, oyuncu değişikliği) sol orta
+	event_box = VBoxContainer.new()
+	event_box.position = Vector2(36, 300)
+	event_box.add_theme_constant_override("separation", 10)
+	event_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(event_box)
 	# Banner
 	banner_lbl = _label(root, "", 64, Color(1, 0.95, 0.75))
 	banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -266,9 +286,17 @@ func replay(on: bool) -> void:
 
 func refresh(delta: float) -> void:
 	var m = match_node
-	var minute := int(m.game_time / 60.0)
-	var sec := int(m.game_time) % 60
-	clock_lbl.text = "%02d:%02d" % [minute, sec]
+	var base: float = m.half_end(m.half)
+	if m.game_time > base:
+		clock_lbl.text = "%02d:00" % int(base / 60.0)
+		var over: float = m.game_time - base
+		extra_lbl.text = "+%d:%02d" % [int(over / 60.0), int(over) % 60]
+	else:
+		var minute := int(m.game_time / 60.0)
+		var sec := int(m.game_time) % 60
+		clock_lbl.text = "%02d:%02d" % [minute, sec]
+		extra_lbl.text = ""
+	added_lbl.visible = m.added[m.half - 1] > 0 and m.game_time > base - 60.0 and m.state != "fulltime"
 	var c: Footballer = m.controlled
 	if c:
 		player_lbl.text = "%d  %s" % [c.number, c.pname.to_upper()]
@@ -313,6 +341,123 @@ func _draw_radar() -> void:
 		radar.draw_circle(pos, 4.5 if p != m.controlled else 6.5, col if p != m.controlled else Color(1.0, 0.85, 0.1))
 	var b: Vector3 = m.ball.position
 	radar.draw_circle(Vector2((b.x / 108.0 + 0.5) * w, (b.z / 70.0 + 0.5) * h), 4.0, Color.WHITE)
+
+# ---------------------------------------------------------------- olaylar
+func added_time(n: int) -> void:
+	added_lbl.text = "  +%d  " % n
+	added_lbl.visible = true
+	added_lbl.pivot_offset = Vector2(40, 20)
+	added_lbl.scale = Vector2(1.6, 1.6)
+	create_tween().tween_property(added_lbl, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _event_panel(team: int, build: Callable) -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.09, 0.86), 10))
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	p.add_child(hb)
+	var strip := ColorRect.new()
+	strip.color = (_home if team == 0 else _away).shirt
+	strip.custom_minimum_size = Vector2(10, 64)
+	hb.add_child(strip)
+	build.call(hb)
+	event_box.add_child(p)
+	p.modulate.a = 0.0
+	p.position.x = -60
+	var tw := create_tween()
+	tw.tween_property(p, "modulate:a", 1.0, 0.3)
+	tw.tween_interval(3.6)
+	tw.tween_property(p, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(p.queue_free)
+
+func card_event(team: int, pname: String, color: String, minute: int) -> void:
+	_event_panel(team, func(hb: HBoxContainer) -> void:
+		var cards := Control.new()
+		cards.custom_minimum_size = Vector2(54, 64)
+		hb.add_child(cards)
+		var cols: Array = [Color(1.0, 0.85, 0.1)] if color == "yellow" else ([Color(1.0, 0.85, 0.1), Color(0.9, 0.1, 0.12)] if color == "second" else [Color(0.9, 0.1, 0.12)])
+		for i in cols.size():
+			var c := ColorRect.new()
+			c.color = cols[i]
+			c.size = Vector2(34, 48)
+			c.position = Vector2(6 + i * 12, 8 - i * 4)
+			c.rotation = 0.12 * i
+			cards.add_child(c)
+		var title := "SARI KART" if color == "yellow" else ("İKİNCİ SARI • KIRMIZI" if color == "second" else "KIRMIZI KART")
+		_label(hb, "%s\n%s  %d'" % [title, pname.to_upper(), minute], 26))
+
+func sub_event(team: int, in_name: String, out_name: String) -> void:
+	_event_panel(team, func(hb: HBoxContainer) -> void:
+		var vb := VBoxContainer.new()
+		hb.add_child(vb)
+		_label(vb, "▲ " + in_name.to_upper(), 26, Color(0.35, 1.0, 0.5))
+		_label(vb, "▼ " + out_name.to_upper(), 26, Color(1.0, 0.4, 0.4)))
+
+func shootout_show(on: bool) -> void:
+	if not on:
+		if so_panel:
+			so_panel.queue_free()
+			so_panel = null
+		return
+	if so_panel:
+		return
+	so_panel = PanelContainer.new()
+	so_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.09, 0.9), 14, Color(1, 1, 1, 0.2), 2))
+	so_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	so_panel.anchor_left = 0.5
+	so_panel.anchor_right = 0.5
+	so_panel.offset_left = -330
+	so_panel.offset_right = 330
+	so_panel.offset_top = 110
+	root.add_child(so_panel)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 6)
+	so_panel.add_child(vb)
+	var title := _label(vb, "PENALTI ATIŞLARI", 24, Color(1, 0.85, 0.4))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	so_rows = []
+	for t in 2:
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 14)
+		vb.add_child(hb)
+		var strip := ColorRect.new()
+		strip.color = (_home if t == 0 else _away).shirt
+		strip.custom_minimum_size = Vector2(10, 44)
+		hb.add_child(strip)
+		var nm := _label(hb, (_home if t == 0 else _away).short, 32)
+		nm.custom_minimum_size = Vector2(100, 0)
+		var dots := Control.new()
+		dots.custom_minimum_size = Vector2(380, 44)
+		dots.set_meta("hist", [])
+		dots.draw.connect(func():
+			var h: Array = dots.get_meta("hist")
+			var n := maxi(5, h.size())
+			var step := minf(52.0, 380.0 / n)
+			for i in n:
+				var c := Vector2(22 + i * step, 22)
+				if i < h.size():
+					if h[i]:
+						dots.draw_circle(c, 16, Color(0.2, 0.85, 0.35))
+						dots.draw_circle(c, 7, Color(0.95, 1.0, 0.95))
+					else:
+						dots.draw_circle(c, 16, Color(0.85, 0.15, 0.15))
+						dots.draw_line(c + Vector2(-7, -7), c + Vector2(7, 7), Color.WHITE, 4.0)
+						dots.draw_line(c + Vector2(-7, 7), c + Vector2(7, -7), Color.WHITE, 4.0)
+				else:
+					dots.draw_arc(c, 15, 0, TAU, 24, Color(1, 1, 1, 0.45), 3.0))
+		hb.add_child(dots)
+		var sc := _label(hb, "0", 36, Color(1, 0.9, 0.4))
+		so_rows.append([dots, sc])
+
+func shootout_update(hist: Array, _td: Array) -> void:
+	if so_panel == null:
+		shootout_show(true)
+	for t in 2:
+		var dots: Control = so_rows[t][0]
+		dots.set_meta("hist", (hist[t] as Array).duplicate())
+		dots.queue_redraw()
+		(so_rows[t][1] as Label).text = str((hist[t] as Array).count(true))
 
 # ---------------------------------------------------------------- dokunmatik
 # Yay şeklinde yuvarlak düğmeler: [saldırı eylemi, savunma eylemi, saldırı yazısı, savunma yazısı, merkez(sağ-alt köşeden), yarıçap, halka rengi]
@@ -491,8 +636,8 @@ func _build_pause() -> void:
 	pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	pause_panel.offset_left = -330
 	pause_panel.offset_right = 330
-	pause_panel.offset_top = -260
-	pause_panel.offset_bottom = 260
+	pause_panel.offset_top = -380
+	pause_panel.offset_bottom = 380
 	pause_panel.visible = false
 	root.add_child(pause_panel)
 	var vb := VBoxContainer.new()
@@ -502,12 +647,96 @@ func _build_pause() -> void:
 	var t := _label(vb, "DURAKLATILDI", 48, Color(1, 0.9, 0.5))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_menu_button(vb, "DEVAM", toggle_pause)
+	if match_node.human_team >= 0:
+		_menu_button(vb, "OYUNCU DEĞİŞİKLİĞİ", _open_subs)
+		var tb := _menu_button(vb, "", func(): pass)
+		tb.text = _style_text()
+		tb.pressed.connect(func():
+			var keys := Teams.STYLES.keys()
+			var ht: int = match_node.human_team
+			var i := keys.find(match_node.styles[ht])
+			match_node.styles[ht] = keys[(i + 1) % keys.size()]
+			tb.text = _style_text())
 	_menu_button(vb, "KAMERA DEĞİŞTİR", func(): match_node.cycle_camera())
 	_menu_button(vb, "MAÇI YENİDEN BAŞLAT", func(): match_node.restart_match())
 	_menu_button(vb, "ANA MENÜ", func(): match_node.quit_to_menu())
 
+func _style_text() -> String:
+	return "OYUN ANLAYIŞI: " + str(Teams.STYLES.get(match_node.styles[match_node.human_team], "Dengeli")).to_upper()
+
+func _open_subs() -> void:
+	if subs_panel:
+		subs_panel.queue_free()
+	_sub_pick = null
+	var m = match_node
+	var t: int = m.human_team
+	subs_panel = PanelContainer.new()
+	subs_panel.add_theme_stylebox_override("panel", _sb(Color(0.02, 0.03, 0.06, 0.96), 20, Color(0.3, 0.5, 1.0, 0.6), 3))
+	subs_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	subs_panel.offset_left = -820
+	subs_panel.offset_right = 820
+	subs_panel.offset_top = -470
+	subs_panel.offset_bottom = 470
+	root.add_child(subs_panel)
+	pause_panel.visible = false
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	subs_panel.add_child(vb)
+	var title := _label(vb, "OYUNCU DEĞİŞİKLİĞİ  •  kalan hak: %d" % (m.subs_left[t] - m.sub_queue[t].size()), 36, Color(1, 0.9, 0.5))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var info := _label(vb, "Önce çıkacak oyuncuyu, sonra yedeği seç.", 24, Color(0.8, 0.85, 0.95))
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 30)
+	cols.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(cols)
+	var left := VBoxContainer.new()
+	var right := VBoxContainer.new()
+	cols.add_child(left)
+	cols.add_child(right)
+	var first: Button = null
+	for p in m.teams[t]:
+		var b := _menu_button(left, "%2d  %-4s %s   ⚡%d%%" % [p.number, p.pos_label, p.pname, roundi(p.energy * 100.0)], func(): pass)
+		b.custom_minimum_size = Vector2(760, 56)
+		b.add_theme_font_size_override("font_size", 24)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var pp: Footballer = p
+		b.pressed.connect(func():
+			_sub_pick = pp
+			info.text = "%s çıkacak. Şimdi yedeği seç." % pp.pname)
+		if first == null:
+			first = b
+	for i in m.bench[t].size():
+		var d: Dictionary = m.bench[t][i]
+		var b2 := _menu_button(right, "%2d  %-4s %s   ★%d" % [d.number, d.pos, d.name, d.overall], func(): pass)
+		b2.custom_minimum_size = Vector2(760, 56)
+		b2.add_theme_font_size_override("font_size", 24)
+		b2.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var bi: int = i
+		b2.pressed.connect(func():
+			if _sub_pick == null:
+				info.text = "Önce sahadaki oyunculardan birini seç."
+				return
+			if m.request_sub(_sub_pick, bi):
+				info.text = "Tamam: %s → %s (ilk duran topta)." % [_sub_pick.pname, d.name]
+				b2.disabled = true
+				_sub_pick = null
+			else:
+				info.text = "Bu değişiklik yapılamıyor.")
+	var back := _menu_button(vb, "GERİ", func():
+		subs_panel.queue_free()
+		subs_panel = null
+		pause_panel.visible = true
+		(pause_panel.get_child(0).get_child(1) as Button).grab_focus())
+	back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if first:
+		first.grab_focus()
+
 func toggle_pause() -> void:
 	var tree := get_tree()
+	if subs_panel:
+		subs_panel.queue_free()
+		subs_panel = null
 	tree.paused = not tree.paused
 	pause_panel.visible = tree.paused
 	if tree.paused:
@@ -524,6 +753,17 @@ func _build_results() -> void:
 	result_panel.visible = false
 	root.add_child(result_panel)
 
+func _cards_txt(r: Dictionary, t: int) -> String:
+	var y := 0
+	var red := 0
+	for c in r.get("cards", []):
+		if c.team == t:
+			if c.color == "yellow":
+				y += 1
+			else:
+				red += 1
+	return "%d S / %d K" % [y, red]
+
 func show_results(r: Dictionary) -> void:
 	for c in result_panel.get_children():
 		c.queue_free()
@@ -534,6 +774,14 @@ func show_results(r: Dictionary) -> void:
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var s := _label(vb, "%s  %d - %d  %s" % [r.home, r.score[0], r.score[1], r.away], 46)
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pens: Array = r.get("pens", [])
+	if not pens.is_empty():
+		var pl := _label(vb, "Penaltılar: %d - %d" % [pens[0], pens[1]], 30, Color(1, 0.85, 0.4))
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var motm: Dictionary = r.get("motm", {})
+	if not motm.is_empty():
+		var ml := _label(vb, "MAÇIN OYUNCUSU: %s  (%.1f)" % [motm.name, motm.rating], 28, Color(0.5, 1.0, 0.7))
+		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var goals := ""
 	for g in r.scorers:
 		goals += "%s %s %d'\n" % ["◀" if g.team == 0 else "▶", g.name, g.minute]
@@ -541,7 +789,8 @@ func show_results(r: Dictionary) -> void:
 		var gl := _label(vb, goals.strip_edges(), 24, Color(0.85, 0.9, 1.0))
 		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for row in [["Topla oynama", "%%%d" % r.poss[0], "%%%d" % r.poss[1]], ["Şut", str(r.shots[0]), str(r.shots[1])], ["İsabetli şut", str(r.on_target[0]), str(r.on_target[1])],
-			["Pas", str(r.passes[0]), str(r.passes[1])], ["Korner", str(r.corners[0]), str(r.corners[1])], ["Faul", str(r.fouls[0]), str(r.fouls[1])]]:
+			["Pas", str(r.passes[0]), str(r.passes[1])], ["Korner", str(r.corners[0]), str(r.corners[1])], ["Faul", str(r.fouls[0]), str(r.fouls[1])],
+			["Kart", _cards_txt(r, 0), _cards_txt(r, 1)]]:
 		var l := _label(vb, "%s     %s     %s" % [row[1], row[0], row[2]], 28)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var hb := HBoxContainer.new()

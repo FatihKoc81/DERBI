@@ -46,7 +46,9 @@ func _ready() -> void:
 	GS = get_node("/root/GameState")
 	get_tree().paused = false
 	Engine.time_scale = 1.0
-	Stadium.night = GS.night
+	Stadium.night = GS.time_of_day == 2
+	Stadium.time_of_day = GS.time_of_day
+	Stadium.rain = false
 	Stadium.build(self, mini(GS.quality, 1))
 	cam = Camera3D.new()
 	cam.fov = 50

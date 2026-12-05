@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 5
-const VERSION_NAME := "0.4.1"
+const VERSION_CODE := 6
+const VERSION_NAME := "0.5.0"
 const CFG_PATH := "user://derbi.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
 const DURATIONS := [4, 6, 8, 10]          # gerçek dakika (iki yarı toplamı)
@@ -14,6 +14,12 @@ var duration_idx := 0
 var camera_mode := 0
 var quality := 2
 var night := false
+var time_of_day := 2           # 0 gündüz, 1 akşam, 2 gece
+var weather := 0               # 0 açık, 1 yağmur
+var match_kind := "friendly"   # friendly, league, cup (kupada beraberlik → uzatma + penaltı)
+var user_formation := ""       # boş: kulübün dizilişi
+var user_style := ""           # boş: kulübün oyun anlayışı
+var auto_subs := true          # insan takımında da otomatik oyuncu değişikliği
 var home_team := 0
 var away_team := 1
 var demo := false                 # iki takım da bilgisayar (doğrulama / vitrin)
@@ -62,6 +68,11 @@ func _load() -> void:
 	camera_mode = int(cfg.get_value("ayar", "kamera", camera_mode))
 	quality = int(cfg.get_value("ayar", "kalite", quality))
 	night = bool(cfg.get_value("ayar", "gece", night))
+	time_of_day = int(cfg.get_value("ayar", "saat", 2 if night else 0))
+	weather = int(cfg.get_value("ayar", "hava", weather))
+	user_formation = str(cfg.get_value("taktik", "dizilis", user_formation))
+	user_style = str(cfg.get_value("taktik", "anlayis", user_style))
+	auto_subs = bool(cfg.get_value("taktik", "oto_degisiklik", auto_subs))
 	home_team = int(cfg.get_value("ayar", "ev", home_team))
 	away_team = int(cfg.get_value("ayar", "dep", away_team))
 	wins = int(cfg.get_value("rekor", "g", 0))
@@ -73,6 +84,9 @@ func _load() -> void:
 	duration_idx = clampi(duration_idx, 0, DURATIONS.size() - 1)
 	camera_mode = clampi(camera_mode, 0, CAMERA_NAMES.size() - 1)
 	quality = clampi(quality, 0, QUALITY_NAMES.size() - 1)
+	time_of_day = clampi(time_of_day, 0, 2)
+	weather = clampi(weather, 0, 1)
+	night = time_of_day == 2
 	home_team = clampi(home_team, 0, Teams.count() - 1)
 	away_team = clampi(away_team, 0, Teams.count() - 1)
 
@@ -84,7 +98,12 @@ func save() -> void:
 	cfg.set_value("ayar", "sure", duration_idx)
 	cfg.set_value("ayar", "kamera", camera_mode)
 	cfg.set_value("ayar", "kalite", quality)
-	cfg.set_value("ayar", "gece", night)
+	cfg.set_value("ayar", "gece", time_of_day == 2)
+	cfg.set_value("ayar", "saat", time_of_day)
+	cfg.set_value("ayar", "hava", weather)
+	cfg.set_value("taktik", "dizilis", user_formation)
+	cfg.set_value("taktik", "anlayis", user_style)
+	cfg.set_value("taktik", "oto_degisiklik", auto_subs)
 	cfg.set_value("ayar", "ev", home_team)
 	cfg.set_value("ayar", "dep", away_team)
 	cfg.set_value("rekor", "g", wins)
@@ -134,3 +153,4 @@ func _setup_input() -> void:
 	_bind("finesse", [_key(KEY_E), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.3)
 	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P), _btn(JOY_BUTTON_START)])
 	_bind("camera", [_key(KEY_C), _btn(JOY_BUTTON_BACK)])
+	_bind("skill", [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_STICK)])

@@ -1,9 +1,10 @@
 class_name Footballer
 extends Node3D
-## Prosedürel futbolcu: eklemli gövde, forma, numara ve poz fonksiyonu (tekrar için saf).
+## Sahadaki oyuncu: maç durumu (hız, yön, eylem) + iskeletli PlayerModel görünümü. Poz saf fonksiyondur;
+## tekrar oynatımı pose_state() kayıtlarını apply_state() ile çizer.
 
-const SKINS := [Color(0.93, 0.76, 0.62), Color(0.82, 0.62, 0.46), Color(0.68, 0.48, 0.33), Color(0.5, 0.34, 0.23), Color(0.33, 0.22, 0.15)]
-const HAIRS := [Color(0.05, 0.04, 0.03), Color(0.22, 0.13, 0.07), Color(0.42, 0.28, 0.14), Color(0.75, 0.6, 0.35), Color(0.12, 0.1, 0.09)]
+const BOOTS := [Color(0.05, 0.05, 0.06), Color(0.95, 0.95, 0.96), Color(0.98, 0.42, 0.05), Color(0.1, 0.75, 0.95),
+	Color(0.95, 0.25, 0.55), Color(0.85, 0.7, 0.2), Color(0.55, 0.95, 0.2), Color(0.85, 0.1, 0.1)]
 
 var team := 0
 var index := 0
@@ -15,88 +16,51 @@ var slot := Vector2.ZERO
 var vel := Vector3.ZERO
 var facing := 0.0
 var stamina := 1.0
-var anim := "run"           # run, kick, slide, dive, celebrate, throw, fall, header
+var anim := "run"           # run, kick, slide, tackle, dive, celebrate, throw, fall, header, trap, skill, drag, catch, card, dejected, clap
 var anim_t := 0.0
 var anim_side := 1.0
+var kick_kind := "pass"     # pass, shot, lob, chip, volley, gk_kick
+var dive_kind := "dive"     # dive_low, dive, dive_high
+var cel_kind := "cel_run"
 var phase := 0.0
 var stun := 0.0
 var touch_cd := 0.0
 var tackle_cd := 0.0
 var think_t := 0.0
 var lean := Vector2.ZERO          # x: yana yatma (dönüş), y: öne eğilme (ivme)
-var _prev_facing := 0.0
-var _prev_speed := 0.0
+var stance := 0                   # PlayerModel.ST_*
+var look_target := Vector3.ZERO
+var look_on := false
+var yellow := 0
+var sent_off := false
+var rating := 6.0                 # maç notu
+var goals := 0
+var assists := 0
+var energy := 1.0                 # maç boyu yorgunluk (1 dinç, 0.25 bitkin)
+var skill_cd := 0.0
+var skill_stars := 2
+var foot := "R"
+var pos_label := ""
+var overall := 70
+var assist_from: Footballer = null
+var assist_t := -100.0
+var ms := {}                      # maç istatistiği: pas, pas_ok, sut, isabet, kapma, kurtaris, faul
+var _kit: Dictionary = {}
+var look: Dictionary = {}
+var model: PlayerModel
 var blob: MeshInstance3D
 var marker: MeshInstance3D
 var name_lbl: Label3D
 var ring: MeshInstance3D
+var _prev_facing := 0.0
+var _prev_speed := 0.0
+var _lv := Vector2.ZERO
+var _look := Vector2.ZERO
 
-var _body: Node3D
-var _hips: Node3D
-var _torso: Node3D
-var _head: Node3D
-var _thigh := [null, null]
-var _shin := [null, null]
-var _arm := [null, null]
-var _fore := [null, null]
-
-static var _mesh_cache := {}
-static var _mat_cache := {}
-
-static func _mat(c: Color, rough := 0.75) -> StandardMaterial3D:
-	var key := "%s|%.2f" % [c.to_html(), rough]
-	if _mat_cache.has(key):
-		return _mat_cache[key]
-	var m := StandardMaterial3D.new()
-	m.albedo_color = c
-	m.roughness = rough
-	_mat_cache[key] = m
-	return m
-
-static func _capsule(r: float, h: float) -> CapsuleMesh:
-	var key := "c%.3f_%.3f" % [r, h]
-	if not _mesh_cache.has(key):
-		var m := CapsuleMesh.new()
-		m.radius = r
-		m.height = h
-		m.radial_segments = 10
-		m.rings = 4
-		_mesh_cache[key] = m
-	return _mesh_cache[key]
-
-static func _sphere(r: float) -> SphereMesh:
-	var key := "s%.3f" % r
-	if not _mesh_cache.has(key):
-		var m := SphereMesh.new()
-		m.radius = r
-		m.height = r * 2.0
-		m.radial_segments = 12
-		m.rings = 6
-		_mesh_cache[key] = m
-	return _mesh_cache[key]
-
-static func _boxm(s: Vector3) -> BoxMesh:
-	var key := "b%s" % s
-	if not _mesh_cache.has(key):
-		var m := BoxMesh.new()
-		m.size = s
-		_mesh_cache[key] = m
-	return _mesh_cache[key]
-
-func _part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material, scl := Vector3.ONE) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.position = pos
-	mi.scale = scl
-	mi.material_override = mat
-	parent.add_child(mi)
-	return mi
-
-func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
-	var n := Node3D.new()
-	n.position = pos
-	parent.add_child(n)
-	return n
+static var _blobs := {}
+static var _blob_shader: Shader
+static var _ring_mat: ShaderMaterial
+static var _marker_mesh: Mesh
 
 func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictionary) -> void:
 	team = t
@@ -106,105 +70,58 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	number = data.number
 	stats = data.stats
 	slot = data.slot
-	var k := keeper_kit if role == "GK" else kit
-	var shirt := _mat(k.shirt, 0.6)
-	var trim := _mat(k.trim, 0.6)
-	var shorts := _mat(k.shorts, 0.65)
-	var socks := _mat(k.socks, 0.7)
-	var skin := _mat(SKINS[int(data.skin) % SKINS.size()], 0.7)
-	var hair := _mat(HAIRS[int(data.hair) % HAIRS.size()], 0.9)
-	var boot := _mat(Color(0.04, 0.04, 0.05) if i % 3 else Color(0.9, 0.9, 0.92), 0.4)
-	var glove := _mat(Color(0.95, 0.95, 0.9), 0.6)
-
-	_body = _pivot(self, Vector3.ZERO)
-	_hips = _pivot(_body, Vector3(0, 0.95, 0))
-	_part(_hips, _capsule(0.17, 0.42), Vector3(0, -0.02, 0), shorts, Vector3(1.25, 0.62, 0.95))
-	_torso = _pivot(_hips, Vector3(0, 0.05, 0))
-	_part(_torso, _capsule(0.19, 0.62), Vector3(0, 0.27, 0), shirt, Vector3(1.32, 1.0, 0.82))
-	_part(_torso, _capsule(0.17, 0.36), Vector3(0, 0.08, 0), shirt, Vector3(1.18, 1.0, 0.8))   # bel
-	for sd in [-1.0, 1.0]:
-		_part(_torso, _sphere(0.1), Vector3(sd * 0.2, 0.47, 0), shirt, Vector3(1.0, 0.8, 0.95))   # omuz
-		_part(_torso, _boxm(Vector3(0.03, 0.5, 0.05)), Vector3(sd * 0.245, 0.25, 0.02), trim)    # yan şerit
-	_part(_torso, _boxm(Vector3(0.32, 0.03, 0.05)), Vector3(0, 0.52, 0.12), trim)  # yaka
-	_part(_torso, _capsule(0.055, 0.14), Vector3(0, 0.6, 0), skin)  # boyun
-	_head = _pivot(_torso, Vector3(0, 0.74, 0))
-	_part(_head, _sphere(0.115), Vector3.ZERO, skin, Vector3(0.92, 1.05, 1.0))
-	var style := int(data.hair) % 3 if i % 4 != 3 else 3
-	match style:
-		0: _part(_head, _sphere(0.118), Vector3(0, 0.035, -0.015), hair, Vector3(0.95, 0.82, 1.0))
-		1: _part(_head, _sphere(0.12), Vector3(0, 0.05, -0.02), hair, Vector3(0.98, 0.9, 1.05))
-		2:
-			_part(_head, _sphere(0.12), Vector3(0, 0.04, -0.02), hair, Vector3(0.97, 0.85, 1.02))
-			_part(_head, _sphere(0.09), Vector3(0, -0.02, -0.08), hair, Vector3(1.1, 1.0, 0.7))
-		_: pass  # kazıtılmış
-	_part(_head, _boxm(Vector3(0.12, 0.018, 0.02)), Vector3(0, 0.025, 0.105), hair)  # kaşlar
-	var num := Label3D.new()
-	num.text = str(number)
-	num.font_size = 72
-	num.pixel_size = 0.0035
-	num.outline_size = 10
-	num.outline_modulate = Color(k.trim.r * 0.4, k.trim.g * 0.4, k.trim.b * 0.4)
-	num.modulate = k.trim
-	num.position = Vector3(0, 0.3, -0.165)
-	num.rotation.y = PI
-	num.double_sided = false
-	num.visible = role != "REF"
-	_torso.add_child(num)
-	for s in 2:
-		var side := -1.0 if s == 0 else 1.0
-		var th := _pivot(_hips, Vector3(side * 0.1, -0.05, 0))
-		_part(th, _capsule(0.085, 0.24), Vector3(0, -0.08, 0), shorts, Vector3(1.05, 1, 1.05))
-		_part(th, _capsule(0.075, 0.42), Vector3(0, -0.24, 0), skin)
-		var sh := _pivot(th, Vector3(0, -0.44, 0))
-		_part(sh, _capsule(0.068, 0.44), Vector3(0, -0.22, 0), socks)
-		_part(sh, _capsule(0.072, 0.08), Vector3(0, -0.04, 0), trim)  # tozluk bandı
-		_part(sh, _boxm(Vector3(0.1, 0.07, 0.25)), Vector3(0, -0.45, 0.05), boot)
-		_thigh[s] = th
-		_shin[s] = sh
-		var ar := _pivot(_torso, Vector3(side * 0.25, 0.47, 0))
-		_part(ar, _capsule(0.058, 0.3), Vector3(0, -0.12, 0), shirt)
-		_part(ar, _capsule(0.062, 0.07), Vector3(0, -0.24, 0), trim)  # manşet
-		var fo := _pivot(ar, Vector3(0, -0.27, 0))
-		_part(fo, _capsule(0.047, 0.27), Vector3(0, -0.12, 0), skin if role != "GK" else shirt)
-		_part(fo, _sphere(0.05), Vector3(0, -0.27, 0), glove if role == "GK" else skin)
-		_arm[s] = ar
-		_fore[s] = fo
+	pos_label = data.get("pos", role)
+	overall = int(data.get("overall", 70))
+	skill_stars = int(data.get("skill", 2))
+	foot = data.get("foot", "R")
+	ms = {"pas": 0, "pas_ok": 0, "sut": 0, "isabet": 0, "kapma": 0, "kurtaris": 0, "faul": 0}
+	var gs := get_node_or_null("/root/GameState")
+	var q: int = gs.quality if gs else 2
+	var k: Dictionary = (keeper_kit if role == "GK" else kit).duplicate()
+	if role == "GK":
+		k["keeper"] = true
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(pname) + t * 977 + i * 31
+	if not k.has("boots"):
+		k["boots"] = BOOTS[rng.randi() % BOOTS.size()] if role != "REF" else BOOTS[0]
+	look = data.get("look", {}).duplicate()
+	if look.is_empty():
+		look = {"skin": int(data.get("skin", 1)), "hair_color": int(data.get("hair", 0)), "hair_style": rng.randi() % PlayerModel.HAIR_STYLES,
+			"beard": [0.0, 0.0, 0.4, 0.8][rng.randi() % 4], "height": rng.randf_range(0.95, 1.05)}
+	_kit = k
+	model = PlayerModel.new()
+	add_child(model)
+	model.build(look, k, 0 if q >= 2 else 1, q >= 1)
+	model.set_number(number if role != "REF" else -1)
 	blob = MeshInstance3D.new()
 	var bp := PlaneMesh.new()
-	bp.size = Vector2(1.1, 1.1)
+	bp.size = Vector2(1.0, 1.0)
 	blob.mesh = bp
-	blob.position.y = 0.015
-	blob.material_override = _blob_mat()
+	blob.position.y = 0.012
+	blob.material_override = _blob_mat(0.42 if q == 0 else 0.26)
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(blob)
 	ring = MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.5
-	tm.outer_radius = 0.6
-	ring.mesh = tm
-	ring.position.y = 0.03
-	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(0.97, 0.98, 1.0)
-	rm.emission_enabled = true
-	rm.emission = Color(0.9, 0.95, 1.0)
-	rm.emission_energy_multiplier = 0.8
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	ring.material_override = rm
+	var rp := PlaneMesh.new()
+	rp.size = Vector2(1.6, 1.6)
+	ring.mesh = rp
+	ring.position.y = 0.025
+	ring.material_override = _ring()
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.visible = false
 	add_child(ring)
 	marker = MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.22
-	cm.bottom_radius = 0.0
-	cm.height = 0.36
-	cm.radial_segments = 3
-	marker.mesh = cm
-	marker.position.y = 2.3
+	marker.mesh = _marker()
+	marker.position.y = 2.32
 	var mk := StandardMaterial3D.new()
-	mk.albedo_color = Color(0.15, 0.95, 0.8)
+	mk.albedo_color = Color(0.2, 1.0, 0.85)
 	mk.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mk.no_depth_test = true
+	mk.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	marker.material_override = mk
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	marker.visible = false
+	add_child(marker)
 	name_lbl = Label3D.new()
 	name_lbl.text = pname
 	name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -217,25 +134,105 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	name_lbl.position.y = 2.72
 	name_lbl.visible = false
 	add_child(name_lbl)
-	marker.visible = false
-	add_child(marker)
+	_apply()
 
-static var _blob: ShaderMaterial
-static func _blob_mat() -> ShaderMaterial:
-	if _blob == null:
-		var sh := Shader.new()
-		sh.code = """
+## Oyuncu değişikliği: aynı düğüm yeni oyuncunun kimliğini ve görünümünü alır (mevki/slot korunur).
+func replace_identity(data: Dictionary) -> void:
+	pname = data.name
+	number = data.number
+	stats = data.stats
+	pos_label = data.get("pos", role)
+	overall = int(data.get("overall", 70))
+	skill_stars = int(data.get("skill", 2))
+	foot = data.get("foot", "R")
+	if data.has("role") and data.role == "GK":
+		role = "GK"
+	look = data.get("look", look).duplicate()
+	energy = 1.0
+	stamina = 1.0
+	yellow = 0
+	goals = 0
+	assists = 0
+	rating = 6.0
+	ms = {"pas": 0, "pas_ok": 0, "sut": 0, "isabet": 0, "kapma": 0, "kurtaris": 0, "faul": 0}
+	anim = "run"
+	anim_t = 0.0
+	var gs := get_node_or_null("/root/GameState")
+	var q: int = gs.quality if gs else 2
+	var wet := 0.0
+	if model:
+		wet = model.wet_amount
+		model.queue_free()
+	model = PlayerModel.new()
+	add_child(model)
+	model.build(look, _kit, 0 if q >= 2 else 1, q >= 1)
+	model.set_number(number)
+	model.set_wet(wet)
+	name_lbl.text = pname
+	_apply()
+
+func set_kit(kit: Dictionary) -> void:
+	var k := kit.duplicate()
+	if role == "GK":
+		k["keeper"] = true
+	model.set_kit(k)
+
+func set_wet(w: float) -> void:
+	model.set_wet(w)
+
+static func _blob_mat(strength: float) -> ShaderMaterial:
+	if not _blobs.has(strength):
+		if _blob_shader == null:
+			_blob_shader = Shader.new()
+			_blob_shader.code = """
 shader_type spatial;
-render_mode unshaded, depth_draw_never, cull_disabled;
+render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+uniform float strength = 0.3;
 void fragment(){
 	float d = length(UV - 0.5) * 2.0;
 	ALBEDO = vec3(0.0);
-	ALPHA = (1.0 - smoothstep(0.25, 1.0, d)) * 0.42;
+	ALPHA = (1.0 - smoothstep(0.15, 1.0, d)) * strength;
 }
 """
-		_blob = ShaderMaterial.new()
-		_blob.shader = sh
-	return _blob
+		var m := ShaderMaterial.new()
+		m.shader = _blob_shader
+		m.set_shader_parameter("strength", strength)
+		_blobs[strength] = m
+	return _blobs[strength]
+
+## Seçili oyuncu halkası: parlak halka + bakış yönünü gösteren ok (FIFA/PES tarzı gösterge).
+static func _ring() -> ShaderMaterial:
+	if _ring_mat == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec3 tint : source_color = vec3(0.2, 1.0, 0.85);
+void fragment(){
+	vec2 p = (UV - 0.5) * 2.0;
+	float r = length(p);
+	float ring = smoothstep(0.5, 0.54, r) * (1.0 - smoothstep(0.6, 0.64, r));
+	// ok: model önü +Z -> düzlemde UV.y artışı
+	vec2 q = vec2(p.x, p.y - 0.78);
+	float tri = step(abs(q.x) * 1.6 + abs(q.y + 0.04) * 0.0, 0.2 - q.y * 0.0) * step(-0.12, q.y) * step(q.y, 0.18) * step(abs(q.x), 0.2 - (q.y + 0.12) * 0.62);
+	float a = max(ring * 0.9, tri);
+	ALBEDO = tint * 1.4;
+	ALPHA = a * 0.85;
+}
+"""
+		_ring_mat = ShaderMaterial.new()
+		_ring_mat.shader = sh
+	return _ring_mat
+
+static func _marker() -> Mesh:
+	if _marker_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.add_vertex(Vector3(-0.16, 0.2, 0))
+		st.add_vertex(Vector3(0.16, 0.2, 0))
+		st.add_vertex(Vector3(0, -0.06, 0))
+		_marker_mesh = st.commit()
+	return _marker_mesh
 
 func set_controlled(on: bool) -> void:
 	ring.visible = on
@@ -252,19 +249,35 @@ func play(a: String, side := 1.0) -> void:
 	anim_t = 0.0
 	anim_side = side
 
+func play_kick(kind: String, side := 1.0) -> void:
+	kick_kind = kind
+	play("kick", side)
+
+func model_anim() -> String:
+	match anim:
+		"kick":
+			return kick_kind
+		"dive":
+			return dive_kind
+		"throw":
+			return "gk_throw" if role == "GK" else "throw"
+		"celebrate":
+			return cel_kind
+	return anim
+
+func cur_length() -> float:
+	return PlayerModel.anim_length(model_anim())
+
 func busy() -> bool:
-	return stun > 0.0 or (anim in ["slide", "dive", "fall", "throw"] and anim_t < anim_length(anim))
+	return stun > 0.0 or (anim in ["slide", "dive", "fall", "throw", "tackle", "card", "dejected"] and anim_t < cur_length())
 
 static func anim_length(a: String) -> float:
 	match a:
-		"kick": return 0.38
-		"header": return 0.4
-		"slide": return 0.85
+		"kick": return 0.4
 		"dive": return 1.1
-		"fall": return 1.2
-		"throw": return 0.6
+		"throw": return 0.75
 		"celebrate": return 99.0
-	return 0.0
+	return PlayerModel.anim_length(a)
 
 func turn_toward(dir: Vector3, rate: float, delta: float) -> void:
 	if dir.length_squared() < 0.0001:
@@ -278,8 +291,9 @@ func tick(delta: float) -> void:
 	stun = maxf(0.0, stun - delta)
 	touch_cd = maxf(0.0, touch_cd - delta)
 	tackle_cd = maxf(0.0, tackle_cd - delta)
+	skill_cd = maxf(0.0, skill_cd - delta)
 	var spd := Vector2(vel.x, vel.z).length()
-	phase += delta * (2.0 + spd * 1.35)
+	phase += delta * ((4.6 + 0.75 * spd) if spd > 0.3 else 2.2)
 	if delta > 0.0:
 		var turn := wrapf(facing - _prev_facing, -PI, PI) / delta
 		var accel := (spd - _prev_speed) / delta
@@ -287,100 +301,37 @@ func tick(delta: float) -> void:
 		lean.y = lerpf(lean.y, clampf(accel * 0.02, -0.18, 0.2), 1.0 - exp(-6.0 * delta))
 	_prev_facing = facing
 	_prev_speed = spd
-	if anim != "run" and anim != "celebrate" and anim_t >= anim_length(anim):
+	if anim != "run" and anim_t >= cur_length():
 		anim = "run"
 	rotation.y = facing
-	apply_pose(anim, anim_t, phase, spd, anim_side, lean)
+	var fwd := forward()
+	var left := Vector3(cos(facing), 0.0, -sin(facing))
+	_lv = Vector2(vel.dot(left), vel.dot(fwd))
+	var want := Vector2.ZERO
+	if look_on:
+		var to := look_target - (position + Vector3(0, 1.65, 0))
+		var hz := Vector2(to.x, to.z).length()
+		if hz > 0.3:
+			want.x = clampf(wrapf(atan2(to.x, to.z) - facing, -PI, PI), -1.15, 1.15)
+			want.y = clampf(atan2(-to.y, hz) * 0.7, -0.35, 0.5)
+	_look = _look.lerp(want, 1.0 - exp(-7.0 * delta))
+	_apply()
 	if marker.visible:
-		marker.rotation.y += delta * 3.0
-		marker.position.y = 2.3 + sin(phase * 0.6) * 0.05
+		marker.position.y = 2.32 + sin(phase * 0.6) * 0.04
+
+func _apply() -> void:
+	model.pose(model_anim(), anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean, _lv, _look, stance)
 
 func pose_state() -> Array:
-	return [anim, anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean]
+	return [model_anim(), anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean, _lv, _look, stance]
 
-## Saf poz: aynı girişle aynı duruş (tekrar oynatımı bunu kullanır).
+## Tekrar: iki kayıt arasında evre ve eğilmeyi yumuşatarak çizer.
+func apply_state(a: Array, b: Array, f: float) -> void:
+	var ph := lerpf(a[2], b[2], f)
+	var t: float = a[1] + (float(b[1]) - float(a[1])) * f if a[0] == b[0] else float(a[1])
+	model.pose(a[0], t, ph, lerpf(a[3], b[3], f), a[4], (a[5] as Vector2).lerp(b[5], f), (a[6] as Vector2).lerp(b[6], f),
+		(a[7] as Vector2).lerp(b[7], f), a[8])
+
+## Eski kayıt biçimi ile uyum (anim, t, evre, hız, taraf, eğilme)
 func apply_pose(a: String, t: float, ph: float, spd: float, side: float, ln := Vector2.ZERO) -> void:
-	var run := clampf(spd / 8.0, 0.0, 1.4)
-	var s := sin(ph)
-	var c := cos(ph)
-	var bob := absf(s) * 0.05 * run
-	_body.position = Vector3(0, bob, 0)
-	_body.rotation = Vector3(ln.y * 0.6, 0, ln.x)
-	# Koşuda gövde kıvrımı (omuzlar kalçaya ters döner), durunca nefes alma
-	_hips.rotation = Vector3(0, s * 0.12 * run, 0)
-	_torso.rotation = Vector3(0.12 * run + ln.y + 0.03 * sin(ph * 0.5 + 1.0) * (1.0 - run), -s * 0.2 * run, 0)
-	_head.rotation = Vector3(-0.08 * run, 0, 0)
-	var swing := 0.75 * run
-	var th0 := -s * swing
-	var th1 := s * swing
-	_thigh[0].rotation = Vector3(th0, 0, 0)
-	_thigh[1].rotation = Vector3(th1, 0, 0)
-	_shin[0].rotation = Vector3(maxf(0.0, c) * 1.3 * run + 0.05, 0, 0)
-	_shin[1].rotation = Vector3(maxf(0.0, -c) * 1.3 * run + 0.05, 0, 0)
-	_arm[0].rotation = Vector3(s * 0.8 * run, 0, -0.12)
-	_arm[1].rotation = Vector3(-s * 0.8 * run, 0, 0.12)
-	_fore[0].rotation = Vector3(-0.5 - 0.6 * run, 0, 0)
-	_fore[1].rotation = Vector3(-0.5 - 0.6 * run, 0, 0)
-	match a:
-		"kick", "throw":
-			var k := clampf(t / anim_length(a), 0.0, 1.0)
-			if a == "throw":
-				var arm := lerpf(2.8, -0.6, k)
-				_arm[0].rotation = Vector3(-arm, 0, -0.1)
-				_arm[1].rotation = Vector3(-arm, 0, 0.1)
-				_fore[0].rotation = Vector3(-0.4, 0, 0)
-				_fore[1].rotation = Vector3(-0.4, 0, 0)
-				_torso.rotation.x = lerpf(-0.25, 0.3, k)
-			else:
-				var leg := 1 if side > 0 else 0
-				var back := sin(k * PI)
-				var swing_k := lerpf(0.9, -1.4, smoothstep(0.25, 0.75, k))
-				_thigh[leg].rotation = Vector3(swing_k, 0, 0)
-				_shin[leg].rotation = Vector3(maxf(0.0, 1.4 - k * 2.2), 0, 0)
-				_thigh[1 - leg].rotation = Vector3(-0.15, 0, 0)
-				_arm[1 - leg].rotation = Vector3(-0.6 * back, 0, (0.9 if leg == 1 else -0.9) * back)
-				_torso.rotation.x = -0.15 * back
-		"header":
-			var k := clampf(t / 0.4, 0.0, 1.0)
-			_body.position.y = sin(k * PI) * 0.45
-			_torso.rotation.x = lerpf(-0.4, 0.5, k)
-			_arm[0].rotation = Vector3(-0.6, 0, -0.5)
-			_arm[1].rotation = Vector3(-0.6, 0, 0.5)
-		"slide":
-			var k := clampf(t / 0.85, 0.0, 1.0)
-			var down := smoothstep(0.0, 0.2, k) * (1.0 - smoothstep(0.75, 1.0, k))
-			_body.position.y = -0.62 * down
-			_body.rotation.x = -1.05 * down
-			_thigh[1].rotation = Vector3(-1.5 * down, 0, 0)
-			_shin[1].rotation = Vector3(0.1, 0, 0)
-			_thigh[0].rotation = Vector3(-0.6 * down, 0, 0)
-			_shin[0].rotation = Vector3(1.6 * down, 0, 0)
-			_arm[0].rotation = Vector3(-0.5 * down, 0, -1.0 * down)
-			_arm[1].rotation = Vector3(0.6 * down, 0, 0.6 * down)
-		"dive":
-			var k := clampf(t / 1.1, 0.0, 1.0)
-			var up := smoothstep(0.0, 0.25, k)
-			var fall := 1.0 - smoothstep(0.65, 1.0, k)
-			_body.rotation.z = -side * 1.35 * up
-			_body.position.y = 0.55 * sin(clampf(k * 1.6, 0.0, 1.0) * PI) * fall
-			_arm[0].rotation = Vector3(-2.9 * up, 0, -0.2)
-			_arm[1].rotation = Vector3(-2.9 * up, 0, 0.2)
-			_fore[0].rotation = Vector3.ZERO
-			_fore[1].rotation = Vector3.ZERO
-			_thigh[0].rotation = Vector3(0.2, 0, -0.3 * up)
-			_thigh[1].rotation = Vector3(-0.2, 0, 0.3 * up)
-		"fall":
-			var k := clampf(t / 1.2, 0.0, 1.0)
-			var down := smoothstep(0.0, 0.3, k) * (1.0 - smoothstep(0.75, 1.0, k))
-			_body.rotation.x = 1.3 * down
-			_body.position.y = -0.25 * down
-			_arm[0].rotation = Vector3(-1.4 * down, 0, -0.3)
-			_arm[1].rotation = Vector3(-1.4 * down, 0, 0.3)
-		"celebrate":
-			var j := absf(sin(t * 7.0))
-			_body.position.y = j * 0.25
-			_arm[0].rotation = Vector3(-2.7 + sin(t * 9.0) * 0.3, 0, -0.5)
-			_arm[1].rotation = Vector3(-2.7 - sin(t * 9.0) * 0.3, 0, 0.5)
-			_fore[0].rotation = Vector3(-0.2, 0, 0)
-			_fore[1].rotation = Vector3(-0.2, 0, 0)
-			_torso.rotation.x = -0.25
+	model.pose(a, t, ph, spd, side, ln, Vector2(0, spd), Vector2.ZERO, 0)

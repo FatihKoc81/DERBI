@@ -106,6 +106,95 @@ func _run() -> void:
 	await process_frame
 	paused = false
 
+	# --- Derinlik: baraj, kart/ihraç, oyuncu değişikliği, kupa uzatması ve penaltı atışları
+	gs.demo = true
+	gs.match_kind = "cup"
+	var c: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
+	root.add_child(c)
+	for i in 5:
+		await physics_frame
+	c._begin_restart("free_kick", 0, Vector3(c.dir_of(0) * (c.HX - 22.0), 0, 4.0))
+	var wall_n: int = c.wall.size()
+	if wall_n < 3:
+		_fail(["Serbest vuruşta baraj kurulmadı (%d)" % wall_n])
+		return
+	print("WALL OK: %d oyuncu" % wall_n)
+	var victim: Footballer = null
+	for q in c.teams[1]:
+		if q.role == "DEF":
+			victim = q
+			break
+	c._give_card(victim, "yellow")
+	c._give_card(victim, "yellow")
+	if c.teams[1].size() != 10 or c.players.has(victim) or c.cards.size() != 2:
+		_fail(["İkinci sarı kart ihraç etmedi (%d oyuncu, %d kart)" % [c.teams[1].size(), c.cards.size()]])
+		return
+	var sp: Footballer = c.teams[0][6]
+	var old_name: String = sp.pname
+	c._substitute(sp, 1)
+	if sp.pname == old_name or c.bench[0].size() != 6 or c.subs_left[0] != 4:
+		_fail(["Oyuncu değişikliği yapılmadı"])
+		return
+	print("CARDS+SUBS OK: %s → %s" % [old_name, sp.pname])
+	for i in 400:
+		await physics_frame
+		if c.state == "play":
+			break
+	c.time_rate = 90.0
+	c.score = [1, 1]
+	c.half = 2
+	c.added = [1, 1, 0, 0]
+	c.game_time = c.half_end(2) - 5.0
+	var cstates := {}
+	var cf := 0
+	while c.state != "fulltime" and cf < 60 * 260:
+		await physics_frame
+		cf += 1
+		cstates[c.state] = true
+		var bb: Vector3 = c.ball.position
+		if is_nan(bb.x) or absf(bb.x) > 80 or absf(bb.z) > 60:
+			_fail(["Top geçersiz konumda (kupa testi): %s, durum %s" % [bb, c.state]])
+			return
+	var res: Dictionary = gs.last_result
+	var pens: Array = res.get("pens", [])
+	print("CUP: %d kare, durumlar %s, skor %s, penaltılar %s, kazanan %s, MOTM %s" % [cf, cstates.keys(), res.get("score"), pens, res.get("winner"), res.get("motm", {}).get("name", "-")])
+	if c.state != "fulltime" or not cstates.has("et_break"):
+		_fail(["Kupa maçı uzatmaya/sona ulaşmadı (durum %s)" % c.state])
+		return
+	if res.score[0] == res.score[1] and (pens.size() != 2 or pens[0] == pens[1]):
+		_fail(["Beraberlikte penaltı atışları sonuç vermedi: %s" % [pens]])
+		return
+	if res.get("ratings", []).size() != 2 or res.motm.is_empty():
+		_fail(["Oyuncu notları / maçın oyuncusu yok"])
+		return
+	c.queue_free()
+	await process_frame
+	paused = false
+	# Penaltı atışları (doğrudan)
+	var so: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
+	root.add_child(so)
+	for i in 400:
+		await physics_frame
+		if so.state == "play":
+			break
+	so._start_shootout()
+	var sf := 0
+	var max_hist := 0
+	while so.state != "fulltime" and sf < 60 * 200:
+		await physics_frame
+		sf += 1
+		max_hist = maxi(max_hist, so.so_hist[0].size() + so.so_hist[1].size())
+	var sres: Dictionary = gs.last_result
+	var sp2: Array = sres.get("pens", [])
+	print("SHOOTOUT: %d kare, atış %d, sonuç %s, geçmiş %s" % [sf, max_hist, sp2, so.so_hist])
+	if so.state != "fulltime" or sp2.size() != 2 or sp2[0] == sp2[1] or max_hist < 6:
+		_fail(["Penaltı atışları tamamlanmadı (durum %s, %s)" % [so.state, sp2]])
+		return
+	so.queue_free()
+	gs.match_kind = "friendly"
+	await process_frame
+	paused = false
+
 	# --- İnsan kontrolü
 	gs.demo = false
 	var h: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
