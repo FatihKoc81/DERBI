@@ -7,6 +7,10 @@ config/features=PackedStringArray("4.3", "Mobile")
 config/description="Native 3D football game for Android phones"
 config/icon="res://assets/icon.png"
 
+[audio]
+
+general/text_to_speech=true
+
 [autoload]
 GameState="*res://scripts/game_state.gd"
 

@@ -64,6 +64,7 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_home = home
 	_away = away
+	_tts_setup()
 	root = Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -242,9 +243,16 @@ func intro_banner(home: Dictionary, away: Dictionary) -> void:
 	intro_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.1, 0.88), 18, Color(1, 1, 1, 0.25), 2))
 	intro_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(intro_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	intro_panel.add_child(col)
+	var title: String = match_node.GS.match_title if match_node else ""
+	if title != "":
+		var tl := _label(col, title, 30, Color(1, 0.85, 0.3))
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 34)
-	intro_panel.add_child(row)
+	col.add_child(row)
 	row.add_child(_strip(home.shirt))
 	var h := _label(row, "%s\n★ %d  %s" % [home.name, home.rating, home.formation], 44)
 	h.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -275,9 +283,27 @@ func banner(text: String, t: float) -> void:
 func goal_banner(team_short: String, scorer: String, minute: int) -> void:
 	banner("GOOOL!  %s\n%s  %d'" % [team_short, scorer, minute], 3.0)
 
-func say(text: String) -> void:
+func say(text: String, important := false) -> void:
 	say_lbl.text = text
 	say_t = 3.0
+	# Sesli yorum: cihazın Türkçe TTS sesi; önemli anlar (gol, kart, devre) konuşmayı keser
+	if _tts_voice != "" and not get_tree().paused:
+		if important or not DisplayServer.tts_is_speaking():
+			DisplayServer.tts_speak(text.replace("GOOOL", "Gooool"), _tts_voice, 90, 1.0, 1.08, 0, important)
+
+var _tts_voice := ""
+func _tts_setup() -> void:
+	if match_node == null or not match_node.GS.commentary_voice:
+		return
+	if not DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
+		return
+	var vs := DisplayServer.tts_get_voices_for_language("tr")
+	if vs.size() > 0:
+		_tts_voice = vs[0]
+
+func _exit_tree() -> void:
+	if _tts_voice != "":
+		DisplayServer.tts_stop()
 
 func replay(on: bool) -> void:
 	replay_lbl.visible = on
@@ -287,7 +313,10 @@ func replay(on: bool) -> void:
 func refresh(delta: float) -> void:
 	var m = match_node
 	var base: float = m.half_end(m.half)
-	if m.game_time > base:
+	if m.match_kind == "penalties":
+		clock_lbl.text = "PEN"
+		extra_lbl.text = ""
+	elif m.game_time > base:
 		clock_lbl.text = "%02d:00" % int(base / 60.0)
 		var over: float = m.game_time - base
 		extra_lbl.text = "+%d:%02d" % [int(over / 60.0), int(over) % 60]
@@ -395,6 +424,8 @@ func sub_event(team: int, in_name: String, out_name: String) -> void:
 		_label(vb, "▼ " + out_name.to_upper(), 26, Color(1.0, 0.4, 0.4)))
 
 func shootout_show(on: bool) -> void:
+	# Seri tablosu alt ortada (yorum ve afiş üstte kalır); seri boyunca mini harita gizli
+	radar.visible = not on
 	if not on:
 		if so_panel:
 			so_panel.queue_free()
@@ -407,9 +438,13 @@ func shootout_show(on: bool) -> void:
 	so_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	so_panel.anchor_left = 0.5
 	so_panel.anchor_right = 0.5
+	so_panel.anchor_top = 1.0
+	so_panel.anchor_bottom = 1.0
 	so_panel.offset_left = -330
 	so_panel.offset_right = 330
-	so_panel.offset_top = 110
+	so_panel.offset_top = -190
+	so_panel.offset_bottom = -40
+	so_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	root.add_child(so_panel)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 6)
@@ -606,10 +641,11 @@ func _update_touch_labels(m) -> void:
 	if not touch_root.visible:
 		return
 	var attacking := _attacking
+	var ht: int = maxi(m.human_team, 0)
 	if m.holder != null:
-		attacking = m.holder.team == 0
+		attacking = m.holder.team == ht
 	elif m.state == "restart" or m.state == "intro":
-		attacking = m.restart_team == 0
+		attacking = m.restart_team == ht
 	if attacking == _attacking:
 		return
 	_attacking = attacking
@@ -739,6 +775,8 @@ func toggle_pause() -> void:
 		subs_panel = null
 	tree.paused = not tree.paused
 	pause_panel.visible = tree.paused
+	if tree.paused and _tts_voice != "":
+		DisplayServer.tts_stop()
 	if tree.paused:
 		(pause_panel.get_child(0).get_child(1) as Button).grab_focus()
 
@@ -770,16 +808,22 @@ func show_results(r: Dictionary) -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	result_panel.add_child(vb)
-	var t := _label(vb, "MAÇ SONUCU", 40, Color(1, 0.9, 0.5))
+	var t := _label(vb, str(r.get("title", "")) if str(r.get("title", "")) != "" else "MAÇ SONUCU", 40, Color(1, 0.9, 0.5))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pk: bool = r.get("kind", "") == "penalties"
 	var s := _label(vb, "%s  %d - %d  %s" % [r.home, r.score[0], r.score[1], r.away], 46)
 	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var pens: Array = r.get("pens", [])
-	if not pens.is_empty():
+	if pk:
+		s.text = "%s  %d - %d  %s" % [r.home, pens[0], pens[1], r.away] if not pens.is_empty() else s.text
+	elif not pens.is_empty():
 		var pl := _label(vb, "Penaltılar: %d - %d" % [pens[0], pens[1]], 30, Color(1, 0.85, 0.4))
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	elif r.get("et", false):
+		var el := _label(vb, "Uzatmalar sonunda", 26, Color(1, 0.85, 0.4))
+		el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var motm: Dictionary = r.get("motm", {})
-	if not motm.is_empty():
+	if not motm.is_empty() and not pk:
 		var ml := _label(vb, "MAÇIN OYUNCUSU: %s  (%.1f)" % [motm.name, motm.rating], 28, Color(0.5, 1.0, 0.7))
 		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var goals := ""
@@ -788,19 +832,26 @@ func show_results(r: Dictionary) -> void:
 	if goals != "":
 		var gl := _label(vb, goals.strip_edges(), 24, Color(0.85, 0.9, 1.0))
 		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for row in [["Topla oynama", "%%%d" % r.poss[0], "%%%d" % r.poss[1]], ["Şut", str(r.shots[0]), str(r.shots[1])], ["İsabetli şut", str(r.on_target[0]), str(r.on_target[1])],
+	var rows := [] if pk else [["Topla oynama", "%%%d" % r.poss[0], "%%%d" % r.poss[1]], ["Şut", str(r.shots[0]), str(r.shots[1])], ["İsabetli şut", str(r.on_target[0]), str(r.on_target[1])],
 			["Pas", str(r.passes[0]), str(r.passes[1])], ["Korner", str(r.corners[0]), str(r.corners[1])], ["Faul", str(r.fouls[0]), str(r.fouls[1])],
-			["Kart", _cards_txt(r, 0), _cards_txt(r, 1)]]:
+			["Kart", _cards_txt(r, 0), _cards_txt(r, 1)]]
+	for row in rows:
 		var l := _label(vb, "%s     %s     %s" % [row[1], row[0], row[2]], 28)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 20)
 	vb.add_child(hb)
-	var b1 := _menu_button(hb, "RÖVANŞ", func(): match_node.restart_match())
-	b1.custom_minimum_size = Vector2(380, 84)
-	var b2 := _menu_button(hb, "ANA MENÜ", func(): match_node.quit_to_menu())
-	b2.custom_minimum_size = Vector2(380, 84)
+	var b1: Button
+	if str(r.get("comp", "")) != "":
+		# Lig / kupa maçı tekrar oynanamaz: sonuç işlendi, menüdeki tabloya dönülür
+		b1 = _menu_button(hb, "DEVAM", func(): match_node.quit_to_menu())
+		b1.custom_minimum_size = Vector2(520, 84)
+	else:
+		b1 = _menu_button(hb, "RÖVANŞ", func(): match_node.restart_match())
+		b1.custom_minimum_size = Vector2(380, 84)
+		var b2 := _menu_button(hb, "ANA MENÜ", func(): match_node.quit_to_menu())
+		b2.custom_minimum_size = Vector2(380, 84)
 	result_panel.visible = true
 	b1.grab_focus()
 	touch_root.visible = false

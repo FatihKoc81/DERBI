@@ -1,9 +1,10 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 6
-const VERSION_NAME := "0.5.0"
+const VERSION_CODE := 7
+const VERSION_NAME := "1.0.0"
 const CFG_PATH := "user://derbi.cfg"
+const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
 const DURATIONS := [4, 6, 8, 10]          # gerçek dakika (iki yarı toplamı)
 const CAMERA_NAMES := ["YAYIN", "YAKIN", "GENİŞ"]
@@ -23,6 +24,14 @@ var auto_subs := true          # insan takımında da otomatik oyuncu değişikl
 var home_team := 0
 var away_team := 1
 var demo := false                 # iki takım da bilgisayar (doğrulama / vitrin)
+var human_side := 0               # 0: kullanıcı ev sahibini, 1: deplasmanı yönetir
+var comp := ""                    # o anki maç: "league" / "cup" / "" (hızlı maç)
+var match_title := ""             # "LİG • 5. HAFTA" gibi; giriş ve sonuç ekranında
+var menu_return := ""             # maçtan dönünce açılacak menü sayfası
+var commentary_voice := true      # Türkçe sesli yorum (cihazın TTS motoru)
+var league: Dictionary = {}
+var cup: Dictionary = {}
+var trophies := {"lig": 0, "kupa": 0}
 var wins := 0
 var draws := 0
 var losses := 0
@@ -33,6 +42,7 @@ var last_result: Dictionary = {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load()
+	_load_career()
 	_setup_input()
 	# Akıcılık: fizik adımı ekran yenileme hızına eşit (90/120 Hz ekranlarda takılma olmaz)
 	var hz := DisplayServer.screen_get_refresh_rate()
@@ -47,16 +57,77 @@ var _loaded_once := false
 func match_seconds() -> float:
 	return float(DURATIONS[duration_idx]) * 60.0
 
-func record_result(gf: int, ga: int) -> void:
+func record_result(gf: int, ga: int, won := 0) -> void:
 	goals_for += gf
 	goals_against += ga
-	if gf > ga:
+	if gf > ga or won > 0:
 		wins += 1
-	elif gf == ga:
+	elif gf == ga and won == 0:
 		draws += 1
 	else:
 		losses += 1
 	save()
+
+## Maç sonu (kullanıcının maçıysa): rekor, lig haftası / kupa turu, kupalar.
+func on_match_finished(r: Dictionary, human: int) -> void:
+	if human < 0 or demo:
+		return
+	var won := 0
+	if int(r.get("winner", -1)) >= 0 and r.score[0] == r.score[1]:
+		won = 1 if int(r.winner) == human else -1
+	record_result(int(r.score[human]), int(r.score[1 - human]), won)
+	match comp:
+		"league":
+			var sc := []
+			for s: Dictionary in r.scorers:
+				sc.append([int(s.team), str(s.name)])
+			league_week(r.score, sc)
+			menu_return = "league"
+		"cup":
+			cup_round({"score": r.score, "pens": r.get("pens", []), "et": bool(r.get("et", false))})
+			menu_return = "cup"
+	comp = ""
+
+func league_week(user_score: Array = [], user_scorers: Array = []) -> void:
+	if league.is_empty() or league.done:
+		return
+	Competition.league_play_week(league, user_score, user_scorers)
+	if league.done and Competition.position_of(league, int(league.team)) == 1:
+		trophies.lig = int(trophies.lig) + 1
+	save_career()
+
+func cup_round(user_res: Dictionary = {}) -> void:
+	if cup.is_empty() or cup.done:
+		return
+	Competition.cup_play_round(cup, user_res)
+	if not cup.alive:
+		Competition.cup_finish(cup)
+	if cup.done and int(cup.champion) == int(cup.team) and cup.alive:
+		trophies.kupa = int(trophies.kupa) + 1
+	save_career()
+
+func save_career() -> void:
+	if demo:
+		return
+	var cfg := ConfigFile.new()
+	cfg.set_value("kariyer", "lig", league)
+	cfg.set_value("kariyer", "kupa", cup)
+	cfg.set_value("kariyer", "kupalar", trophies)
+	cfg.save(CAREER_PATH)
+
+func _load_career() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(CAREER_PATH) != OK:
+		return
+	var l = cfg.get_value("kariyer", "lig", {})
+	var c = cfg.get_value("kariyer", "kupa", {})
+	var t = cfg.get_value("kariyer", "kupalar", {})
+	if l is Dictionary and (l.is_empty() or l.has("fixtures")):
+		league = l
+	if c is Dictionary and (c.is_empty() or c.has("rounds")):
+		cup = c
+	if t is Dictionary:
+		trophies = {"lig": int(t.get("lig", 0)), "kupa": int(t.get("kupa", 0))}
 
 func _load() -> void:
 	var cfg := ConfigFile.new()
@@ -73,6 +144,7 @@ func _load() -> void:
 	user_formation = str(cfg.get_value("taktik", "dizilis", user_formation))
 	user_style = str(cfg.get_value("taktik", "anlayis", user_style))
 	auto_subs = bool(cfg.get_value("taktik", "oto_degisiklik", auto_subs))
+	commentary_voice = bool(cfg.get_value("ayar", "yorum", commentary_voice))
 	home_team = int(cfg.get_value("ayar", "ev", home_team))
 	away_team = int(cfg.get_value("ayar", "dep", away_team))
 	wins = int(cfg.get_value("rekor", "g", 0))
@@ -104,8 +176,11 @@ func save() -> void:
 	cfg.set_value("taktik", "dizilis", user_formation)
 	cfg.set_value("taktik", "anlayis", user_style)
 	cfg.set_value("taktik", "oto_degisiklik", auto_subs)
-	cfg.set_value("ayar", "ev", home_team)
-	cfg.set_value("ayar", "dep", away_team)
+	cfg.set_value("ayar", "yorum", commentary_voice)
+	# Lig/kupa maçı sırasında hızlı maç seçimleri bozulmasın (menü "pick" ile geri yükler)
+	var pk: Array = get_meta("pick") if has_meta("pick") else [home_team, away_team]
+	cfg.set_value("ayar", "ev", pk[0])
+	cfg.set_value("ayar", "dep", pk[1])
 	cfg.set_value("rekor", "g", wins)
 	cfg.set_value("rekor", "b", draws)
 	cfg.set_value("rekor", "m", losses)

@@ -1,9 +1,10 @@
 # CLAUDE.md
 
-## Proje (2026-12-04)
+## Proje (2026-12-05)
 - Ürün: `native/` Godot 4.3 yerel 3D futbol, yalnız Android telefon (yatay). `android/` eski WebView, geliştirilmez.
-- Betikler: `game_state.gd` (autoload, ayarlar/rekor/giriş haritası, kol device -1), `teams.gd` (8 kurgusal kulüp), `footballer.gd` (prosedürel model + saf poz), `ball.gd` (özel fizik), `match.gd` (AI, kurallar, kaleci, tekrar, kamera), `match_hud.gd`, `stadium.gd`, `sfx.gd`, `main_menu.gd`.
-- Doğrulama: `godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd` (tam CPU maçı + kol). CI `godot-android.yml` APK'yı `derbi-android-latest` sürümüne koyar. `VERSION_CODE` = export_presets `version/code`.
+- Betikler: `game_state.gd` (autoload, ayarlar/rekor/giriş haritası, kol device -1, kariyer `user://derbi_kariyer.cfg`: lig/kupa/kupa vitrini, `on_match_finished`), `teams.gd` (16 kurgusal kulüp, 6 diziliş, `match_kit` forma çakışması/üçüncü forma), `competition.gd` (lig fikstürü, Poisson simülasyon, puan tablosu, gol krallığı, 16'lı kupa + uzatma/penaltı), `footballer.gd`, `player_model.gd` (prosedürel iskelet), `ball.gd` (özel fizik), `match.gd` (AI, kurallar, kaleci, tekrar, kamera, `match_kind` friendly/league/cup/penalties, `human_side` ile deplasman insanı), `match_hud.gd` (yayın HUD, sesli yorum `DisplayServer.tts_*`, `project.godot` audio/general/text_to_speech=true), `stadium.gd`, `sfx.gd`, `main_menu.gd` (sayfalar: main/teams/league/cup/tactics/settings).
+- Doğrulama: `godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd` (menü sayfaları, lig/kupa mantığı, kariyer sonucu, tam CPU maçı, penaltı modu, deplasman insanı, kol). CI `godot-android.yml` APK'yı `derbi-android-latest` sürümüne koyar. `VERSION_CODE` = export_presets `version/code`.
+- Ekran görüntüsü araçları (dışa aktarılmaz): `scripts/_menu_shot.gd`, `_flow_shot.gd`, `_stadium_shot.gd`, `_feature_shot.gd`, `_model_shot.gd` (`SHOT_DIR=... xvfb-run godot --rendering-driver vulkan --path native --script res://scripts/<araç>.gd`).
 - Gerçek kulüp/oyuncu/marka adı kullanılmaz.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)

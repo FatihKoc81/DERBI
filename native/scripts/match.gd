@@ -96,7 +96,7 @@ var leaving: Array = []               # kırmızı kart görüp saha dışına y
 func _ready() -> void:
 	GS = get_node("/root/GameState")
 	rng.randomize()
-	human_team = -1 if GS.demo else 0
+	human_team = -1 if GS.demo else clampi(GS.human_side, 0, 1)
 	cam_mode = GS.camera_mode
 	var d: int = GS.difficulty
 	diff = {
@@ -121,7 +121,7 @@ func _ready() -> void:
 	Stadium.fan_colors = []
 	crowd_mat = stadium_st.crowd
 	team_data[0] = Teams.kit_for(GS.home_team, false)
-	team_data[1] = Teams.kit_for(GS.away_team, Teams.away_needs_change(GS.home_team, GS.away_team))
+	team_data[1] = Teams.match_kit(GS.home_team, GS.away_team)
 	for t in 2:
 		styles[t] = team_data[t].get("style", "balanced")
 	if human_team >= 0 and GS.user_style != "":
@@ -375,7 +375,7 @@ func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = n
 				_build_wall(team, pos)
 	if human_team == team:
 		_set_controlled(taker)
-	elif human_team >= 0 and controlled != null:
+	elif human_team >= 0:
 		_auto_switch(true)
 	var names := {"kickoff": "Santra", "throw_in": "Taç atışı", "corner": "Korner", "goal_kick": "Kale vuruşu", "free_kick": "Serbest vuruş", "penalty": "PENALTI!"}
 	if kind != "kickoff" and not shootout:
@@ -750,16 +750,21 @@ func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float) -> void:
 	var acc_err: float = (1.05 - p.stat("passing")) * 0.6 + (0.0 if p.team == human_team else float(diff.pass_err))
 	var to := flat(tgt - ball.position)
 	var d := to.length()
-	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * 0.25)
+	# Baskı altında ve uzun paslarda isabet düşer; hız da biraz sapar (top bazen taca / kale vuruşuna gider)
+	if _nearest_opp_dist(p) < 2.5:
+		acc_err *= 1.5
+	acc_err *= 1.0 + clampf((d - 18.0) / 40.0, 0.0, 0.8)
+	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * 0.3)
+	var sp_err := 1.0 + rng.randf_range(-1, 1) * acc_err * (0.1 if p.team == human_team else 0.18)
 	var v: Vector3
 	if kind == "lob":
 		var ang := deg_to_rad(32.0 + clampf(d, 0, 50) * 0.2)
-		var sp := sqrt(9.81 * d / sin(2.0 * ang)) * (1.04 + d * 0.0016)
+		var sp := sqrt(9.81 * d / sin(2.0 * ang)) * (1.04 + d * 0.0016) * sp_err
 		v = to.normalized() * sp * cos(ang) + Vector3.UP * sp * sin(ang)
 	else:
 		var end_speed := 6.5 if kind == "pass_ball" else 8.0
 		var sp := sqrt(end_speed * end_speed + 2.0 * (2.4 + 0.1 * 12.0) * d) * 0.98
-		sp = clampf(sp, 8.0, 27.0)
+		sp = clampf(sp * sp_err, 8.0, 27.0)
 		v = to.normalized() * sp + Vector3.UP * 0.6
 	stats.passes[p.team] += 1
 	p.ms.pas += 1
@@ -799,10 +804,12 @@ func _cross(p: Footballer, stick: Vector3) -> void:
 	if best:
 		pass_target = best
 		box_target = best.position + best.vel * 0.9
+	var cerr: float = (1.15 - p.stat("passing")) * (3.2 if p.team == human_team else 5.0)
+	box_target += Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * cerr
 	var to := flat(box_target - ball.position)
 	var d := to.length()
 	var ang := deg_to_rad(24.0)
-	var sp := sqrt(9.81 * d / sin(2.0 * ang)) * (1.05 + d * 0.0018)
+	var sp := sqrt(9.81 * d / sin(2.0 * ang)) * (1.05 + d * 0.0018) * (1.0 + rng.randf_range(-0.05, 0.09) * cerr)
 	var v := to.normalized() * sp * cos(ang) + Vector3.UP * sp * sin(ang)
 	var curl := Vector3.UP * (-signf(to.cross(Vector3.UP).dot(Vector3(dir_of(p.team), 0, 0))) * 3.5)
 	stats.passes[p.team] += 1
@@ -822,9 +829,11 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 		aim_z = -signf(p.position.z + rng.randf_range(-0.5, 0.5)) * 2.3
 	var pw := clampf(power, 0.15, 1.2)
 	var speed := lerpf(14.0, 29.0, minf(pw, 1.0)) * (0.82 if finesse else 1.0)
-	var err: float = (1.1 - p.stat("shooting")) * 2.4 + d * 0.028 + maxf(0.0, pw - 0.95) * 4.0
+	var err: float = (1.12 - p.stat("shooting")) * 2.6 + d * 0.04 + maxf(0.0, pw - 0.95) * 4.0
 	if p.team != human_team:
 		err *= float(diff.shot_err)
+		if stick.length() <= 0.3 or not pen_active:
+			aim_z = signf(aim_z if aim_z != 0.0 else 1.0) * rng.randf_range(1.9, 3.1)
 	if finesse:
 		err *= 0.7
 	if pen_active:
@@ -834,7 +843,10 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 		err *= 1.4
 	var aim_y := lerpf(0.4, 2.1, clampf(pw * 0.9, 0.0, 1.0)) + maxf(0.0, pw - 1.0) * 3.0
 	var tgt := Vector3(g.x, aim_y, aim_z + rng.randf_range(-1, 1) * err)
-	tgt.y += rng.randf_range(-0.6, 0.8) * err * 0.5
+	if p.team == human_team:
+		tgt.y += rng.randf_range(-0.6, 0.8) * err * 0.5
+	else:
+		tgt.y += rng.randf_range(-0.6, 1.0) * err * 0.7
 	var flat_to := flat(tgt - ball.position)
 	var t := flat_to.length() / speed
 	var vy := (tgt.y - ball.position.y + 0.5 * 9.81 * t * t) / t
@@ -854,7 +866,8 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	keeper_plan.clear()
 	_kick(p, v, "shot", spin)
 	sfx.set_excitement(0.75)
-	commentary(["Şut!", "Kaleyi yokluyor!", "Sert vurdu!", "Plase denedi!" if finesse else "Füze gibi!"][rng.randi() % 4])
+	var sn := _surname(p)
+	commentary(["%s şutunu çekti!" % sn, "%s kaleyi yokluyor!" % sn, "Sert vurdu %s!" % sn, ("%s plase denedi!" if finesse else "%s füze gibi vurdu!") % sn][rng.randi() % 4])
 
 func _ai_shoot(p: Footballer, power: float) -> void:
 	var aim := Vector3(0, 0, rng.randf_range(-1, 1))
@@ -880,6 +893,19 @@ func _ai_pass(p: Footballer, safe: bool) -> void:
 		_pass_to(p, best, "pass_ball" if dist2d(p.position, best.position) < 28 else "lob", 0.4)
 	else:
 		_kick(p, p.forward() * 14.0 + Vector3.UP * 4.0, "pass")
+
+func _ai_clear(p: Footballer) -> void:
+	var d := dir_of(p.team)
+	var side := signf(p.position.z) if absf(p.position.z) > 4.0 else (1.0 if rng.randf() < 0.5 else -1.0)
+	var tgt := Vector3(p.position.x + d * rng.randf_range(26.0, 48.0), 0, side * rng.randf_range(12.0, 40.0))
+	var to := flat(tgt - ball.position)
+	var dist := to.length()
+	var ang := deg_to_rad(rng.randf_range(30.0, 42.0))
+	var sp := sqrt(9.81 * dist / sin(2.0 * ang)) * (1.05 + dist * 0.0016) * rng.randf_range(0.92, 1.12)
+	pass_target = null
+	offside_flag = null
+	_kick(p, to.normalized() * sp * cos(ang) + Vector3.UP * sp * sin(ang), "pass")
+	commentary(["%s uzaklaştırdı." % _surname(p), "Savunma tehlikeyi uzaklaştırdı.", "%s topu uzağa gönderdi." % _surname(p)][rng.randi() % 3])
 
 func _ai_long_ball(p: Footballer) -> void:
 	var best: Footballer = null
@@ -924,7 +950,7 @@ func _try_tackle(p: Footballer, slide: bool) -> void:
 		return
 	if holder == null or holder.team == p.team or holder.role == "GK" and keeper_hold > 0.0:
 		return
-	if dist2d(p.position, holder.position) > 1.9:
+	if dist2d(p.position, holder.position) > 2.1:
 		return
 	var front := flat(p.position - holder.position).normalized().dot(holder.forward())
 	var chance := 0.28 + (p.stat("defending") - holder.stat("dribbling") * 0.6 - 0.2) + front * 0.12 + (0.1 if p.stance == PlayerModel.ST_JOCKEY else 0.0)
@@ -944,7 +970,10 @@ func _try_tackle(p: Footballer, slide: bool) -> void:
 		sfx.play("soft", -8)
 	else:
 		p.stun = 0.4
-		if front < -0.4 and rng.randf() < 0.25:
+		var foul_p := 0.13 + (0.25 if front < -0.4 else (0.08 if front < 0.2 else 0.0)) + (0.05 if styles[p.team] == "press" else 0.0) - p.stat("defending") * 0.08
+		if _in_own_box(p, holder.position):
+			foul_p *= 0.5   # ceza sahasında savunmacı daha temkinli
+		if rng.randf() < foul_p:
 			_foul(p, holder, "tackle")
 
 func _slide_contact(p: Footballer) -> void:
@@ -1110,7 +1139,7 @@ func _give_card(p: Footballer, color: String) -> void:
 		commentary("Sarı kart: %s." % p.pname)
 	else:
 		p.rating -= 1.5
-		commentary(("İkinci sarıdan kırmızı! " if shown == "second" else "Doğrudan kırmızı kart! ") + "%s oyundan atıldı." % p.pname)
+		commentary(("İkinci sarıdan kırmızı! " if shown == "second" else "Doğrudan kırmızı kart! ") + "%s oyundan atıldı." % p.pname, true)
 		sfx.set_excitement(0.8)
 		_send_off(p)
 
@@ -1357,6 +1386,12 @@ func _ai_update(delta: float) -> void:
 		if p == holder:
 			_carrier_ai(p, delta)
 			continue
+		# İkili mücadele: top sürene çok yakın (önünde/yanında) her savunmacı omuz omuza girer ya da ayağını uzatır
+		if holder != null and holder.team != p.team and p.tackle_cd <= 0.0 and holder.role != "GK":
+			if dist2d(p.position, holder.position) < 1.25 and rng.randf() < delta * 2.4:
+				_try_tackle(p, false)
+				if p.busy():
+					continue
 		var target := formation_pos(p)
 		var sprint := false
 		if holder == null and p == chasers[p.team]:
@@ -1372,8 +1407,8 @@ func _ai_update(delta: float) -> void:
 				target = holder.position + holder.vel * 0.3 + flat(g - holder.position).normalized() * 1.1
 				sprint = dist2d(p.position, holder.position) > 7.0
 				if not sprint and dist2d(p.position, holder.position) < 4.0:
-					target = p.position.lerp(target, 0.6)
-				if dist2d(p.position, holder.position) < 1.6 and p.tackle_cd <= 0.0 and rng.randf() < delta / float(diff.react if p.team != human_team else 0.4) * 0.22:
+					target = p.position.lerp(target, 0.85)
+				if dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and rng.randf() < delta / float(diff.react if p.team != human_team else 0.4) * 0.55:
 					if rng.randf() < 0.08 and not _in_own_box(p, holder.position):
 						p.facing = atan2(holder.position.x - p.position.x, holder.position.z - p.position.z)
 						_try_tackle(p, true)
@@ -1471,6 +1506,10 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 	if p.think_t > 0.0 or state != "play":
 		return
 	p.think_t = react + rng.randf_range(0.0, 0.25)
+	# Kendi ceza sahası önünde baskı altındaysa topu uzağa (çoğu zaman kenara) gönder
+	if p.role != "GK" and rel_x(p.team, p.position.x) < -22.0 and pressure < 3.6 and rng.randf() < (0.7 if p.role == "DEF" else 0.35):
+		_ai_clear(p)
+		return
 	var angle_ok := absf(p.position.z) < 17.0 or dist_g < 15.0
 	if dist_g < 34.0 and angle_ok:
 		var shoot_p := 0.16 + (34.0 - dist_g) * 0.05
@@ -1609,15 +1648,28 @@ func _keeper_save(k: Footballer, catch: bool) -> void:
 		keeper_hold = 1.4
 		ball.vel = Vector3.ZERO
 		hud.banner("KALECİ YAKALADI", 1.0)
-		commentary("Kaleci topu kontrol etti.")
+		commentary("%s topu kontrol etti." % _surname(k))
 	else:
 		var d := dir_of(k.team)
 		holder = null
-		ball.vel = Vector3(d * rng.randf_range(4.0, 9.0), rng.randf_range(2.0, 5.0), signf(ball.position.z + 0.01) * rng.randf_range(3.0, 8.0))
+		var zs := signf(ball.position.z + 0.01)
+		if rng.randf() < 0.45:
+			# Direğin yanından / üstten kornere çeldi: kale çizgisine doğru, dışarı ve yukarı
+			var v := Vector3(-d * rng.randf_range(2.0, 4.0), rng.randf_range(5.0, 7.5), zs * rng.randf_range(4.0, 7.0))
+			var gx := own_goal(k.team).x
+			var t := absf(gx - ball.position.x) / maxf(absf(v.x), 0.1)
+			var z_at := ball.position.z + v.z * t
+			var y_at := ball.position.y + v.y * t - 4.9 * t * t
+			if absf(z_at) < GOAL_W + 0.4 and y_at < GOAL_H + 0.5:
+				v.y = (GOAL_H + 0.9 - ball.position.y + 4.9 * t * t) / maxf(t, 0.05)
+			ball.vel = v
+		else:
+			ball.vel = Vector3(d * rng.randf_range(4.0, 9.0), rng.randf_range(2.0, 5.0), zs * rng.randf_range(3.0, 8.0))
 		kick_lock = 0.35
 		last_kicker = k
 		hud.banner("MÜTHİŞ KURTARIŞ!", 1.2)
-		commentary("Kaleci uzandı ve çeldi!")
+		var kn := _surname(k)
+		commentary(["Kaleci %s uzandı ve çeldi!" % kn, "Müthiş kurtarış! %s ayakta." % kn, "%s gole izin vermedi!" % kn][rng.randi() % 3])
 	sfx.set_excitement(0.8)
 	sfx.play("soft", -4)
 	if k.team == human_team:
@@ -1835,7 +1887,16 @@ func _goal(team: int) -> void:
 	for q in teams[1 - team]:
 		if q.role != "GK" and rng.randf() < 0.5:
 			q.play("dejected")
-	commentary(["GOOOL! Muhteşem!", "Ağlar havalandı!", "Tribünler ayakta!"][rng.randi() % 3])
+	var line: String
+	if own:
+		line = "Kendi kalesine! %s talihsiz bir dokunuş yaptı." % (_surname(scorer) if scorer else "")
+	else:
+		var sn2: String = _surname(scorer) if scorer else str(team_data[team].short)
+		line = ["GOOOL! %s ağları havalandırdı!" % sn2, "GOOOL! %s affetmedi!" % sn2, "Muhteşem gol! %s!" % sn2, "GOOOL! Tribünler ayakta, %s!" % sn2][rng.randi() % 4]
+		if assist != "":
+			line += " Pası veren %s." % assist
+	line += " Skor %d - %d." % [score[0], score[1]]
+	commentary(line, true)
 	kickoff_team = 1 - team
 
 func _update_screens() -> void:
@@ -1886,8 +1947,16 @@ func _physics_process(delta: float) -> void:
 			var skip := state_t > 0.5 and (Input.is_action_just_pressed("pass_ball") or Input.is_action_just_pressed("pause"))
 			if state_t > 4.4 or skip:
 				hud.intro_banner({}, {})
-				_begin_restart("kickoff", kickoff_team, Vector3(0, Ball.R, 0), _front_two(kickoff_team)[0])
 				cam_focus = Vector3.ZERO
+				if match_kind == "penalties":
+					# Yalnız penaltı atışları: doğrudan seriye geçilir
+					half = 4
+					game_time = half_end(4)
+					state = "et_break"
+					state_t = 1.6
+					hud.banner("PENALTI ATIŞLARI", 1.6)
+				else:
+					_begin_restart("kickoff", kickoff_team, Vector3(0, Ball.R, 0), _front_two(kickoff_team)[0])
 			return
 		"replay":
 			_replay_step(delta)
@@ -2079,12 +2148,12 @@ func _end_half() -> void:
 		state = "halftime"
 		state_t = 0.0
 		hud.banner("İLK YARI SONA ERDİ", 3.0)
-		commentary("İlk yarı bitti: %d - %d" % [score[0], score[1]])
+		commentary("İlk yarı sona erdi. %s %d, %s %d." % [team_data[0].name, score[0], team_data[1].name, score[1]], true)
 	elif half == 2 and draw and match_kind == "cup":
 		state = "et_break"
 		state_t = 0.0
 		hud.banner("UZATMALARA GİDİLİYOR", 3.0)
-		commentary("Eşitlik bozulmadı, uzatmalar oynanacak.")
+		commentary("Eşitlik bozulmadı, uzatmalar oynanacak.", true)
 	elif half == 3:
 		state = "et_break"
 		state_t = 0.0
@@ -2093,7 +2162,7 @@ func _end_half() -> void:
 		state = "et_break"
 		state_t = 0.0
 		hud.banner("PENALTI ATIŞLARI", 3.0)
-		commentary("Kazanan penaltılarla belli olacak!")
+		commentary("Kazanan penaltılarla belli olacak!", true)
 	else:
 		_finish()
 
@@ -2109,6 +2178,10 @@ func _finish(pens := []) -> void:
 	if not pens.is_empty():
 		txt = "%s PENALTILARLA KAZANDI (%d-%d)" % [team_data[winner].short, pens[0], pens[1]]
 	hud.banner(txt, 3.5)
+	var fin := "Maç sona erdi. %s %d, %s %d." % [team_data[0].name, score[0], team_data[1].name, score[1]]
+	if not pens.is_empty():
+		fin = "%s penaltılarla kazandı!" % team_data[winner].name
+	commentary(fin, true)
 	_final_ratings(winner)
 	var total: float = stats.poss[0] + stats.poss[1]
 	var motm: Footballer = null
@@ -2125,10 +2198,10 @@ func _finish(pens := []) -> void:
 		"shots": stats.shots.duplicate(), "on_target": stats.on_target.duplicate(), "passes": stats.passes.duplicate(),
 		"fouls": stats.fouls.duplicate(), "corners": stats.corners.duplicate(), "cards": cards.duplicate(), "subs": sub_log.duplicate(),
 		"poss": [roundi(stats.poss[0] / maxf(total, 0.01) * 100.0), roundi(stats.poss[1] / maxf(total, 0.01) * 100.0)],
-		"motm": {"name": motm.pname, "team": motm.team, "rating": snappedf(motm.rating, 0.1)} if motm else {}, "ratings": ratings}
+		"motm": {"name": motm.pname, "team": motm.team, "rating": snappedf(motm.rating, 0.1)} if motm else {}, "ratings": ratings,
+		"et": half >= 3 and match_kind != "penalties", "comp": GS.comp, "title": GS.match_title, "human": human_team}
 	GS.last_result = result
-	if human_team == 0:
-		GS.record_result(score[0], score[1])
+	GS.on_match_finished(result, human_team)
 	if human_team >= 0:
 		for p in players:
 			p.look_on = false
@@ -2179,7 +2252,7 @@ func _start_shootout() -> void:
 		so_order[t] = arr
 	hud.shootout_show(true)
 	hud.shootout_update(so_hist, team_data)
-	commentary("Penaltı atışları başlıyor. İlk atış %s takımında." % team_data[so_first].short)
+	commentary("Penaltı atışları başlıyor. İlk atış %s takımında." % team_data[so_first].name, true)
 	_next_pen()
 
 func _so_decided() -> int:
@@ -2242,13 +2315,13 @@ func _so_result(goal: bool) -> void:
 		if so_taker:
 			so_taker.cel_kind = "cel_point"
 			so_taker.play("celebrate")
-		commentary(["Ağları buldu!", "Soğukkanlı bir vuruş!", "Kaleciyi ters köşeye yatırdı!"][rng.randi() % 3])
+		commentary(["Ağları buldu!", "Soğukkanlı bir vuruş!", "Kaleciyi ters köşeye yatırdı!"][rng.randi() % 3], true)
 	else:
 		sfx.set_excitement(0.85)
 		hud.banner("KAÇTI!", 1.2)
 		if so_taker:
 			so_taker.play("dejected")
-		commentary(["Kaleci kurtardı!", "Kaçırdı!", "Top dışarıda!"][rng.randi() % 3])
+		commentary(["Kaleci kurtardı!", "Kaçırdı!", "Top dışarıda!"][rng.randi() % 3], true)
 
 func _shootout_play(delta: float) -> void:
 	var gk := keeper_of(1 - restart_team)
@@ -2472,11 +2545,17 @@ func _referee_update(delta: float) -> void:
 	referee.turn_toward(flat(b - referee.position), 6.0, delta)
 	referee.tick(delta)
 
-func commentary(text: String) -> void:
-	if commentary_cd > 0.0 or hud == null:
+func commentary(text: String, important := false) -> void:
+	if hud == null or (commentary_cd > 0.0 and not important):
 		return
 	commentary_cd = 2.2
-	hud.say(text)
+	hud.say(text, important)
+
+func _surname(p: Footballer) -> String:
+	if p == null:
+		return ""
+	var parts := p.pname.split(" ")
+	return parts[parts.size() - 1]
 
 func quit_to_menu() -> void:
 	Engine.time_scale = 1.0

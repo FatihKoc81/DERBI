@@ -29,4 +29,4 @@ JDK 17 and Android SDK are required. Keep release signing keys and passwords in 
 
 
 ## Native direction (December 2026)
-Target: **Android phones only** (landscape). The native Godot 4.3 game lives in [`native/`](native/README.md): menu, 8 fictional clubs, full match rules, team AI, goalkeepers, replays, broadcast HUD, procedural audio. CI (`.github/workflows/godot-android.yml`) validates a full CPU match headless and publishes the APK to release `derbi-android-latest`. The legacy WebView build (`android/`) is no longer developed.
+Target: **Android phones only** (landscape). The native Godot 4.3 game lives in [`native/`](native/README.md): menu, 16 fictional clubs, league, knockout cup, penalty shoot-outs, tactics, Turkish voice commentary, full match rules, team AI, goalkeepers, replays, broadcast HUD, procedural audio. CI (`.github/workflows/godot-android.yml`) validates a full CPU match headless and publishes the APK to release `derbi-android-latest`. The legacy WebView build (`android/`) is no longer developed.

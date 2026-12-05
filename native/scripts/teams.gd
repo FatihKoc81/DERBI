@@ -135,13 +135,47 @@ static func kit_for(i: int, away: bool) -> Dictionary:
 static func color_dist(a: Color, b: Color) -> float:
 	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() + absf(a.v - b.v) * 0.5
 
-## Deplasman takımı, renkler çakışıyorsa (ya da aynı kulüpse) dış saha formasını giyer.
-static func away_needs_change(home: int, away: int) -> bool:
-	if home == away:
-		return true
+## Formanın uzaktan görünen ortalama rengi (desen payına göre ana ve ikinci renk karışımı).
+static func kit_look(k: Dictionary) -> Color:
+	var share: float = [0.0, 0.25, 0.5, 0.5, 0.15, 0.2, 0.45, 0.15][clampi(int(k.pattern), 0, 7)]
+	return (k.shirt as Color).lerp(k.shirt2, share)
+
+static func kit_distance(a: Dictionary, b: Dictionary) -> float:
+	return color_dist(kit_look(a), kit_look(b)) + 0.3 * color_dist(a.shorts, b.shorts)
+
+## Deplasman takımının giyeceği forma: iç saha; benziyorsa (ya da aynı kulüpse) dış saha;
+## ikisi de ev sahibine benziyorsa ev sahibinden en uzak renkte düz üçüncü forma.
+static func match_kit(home: int, away: int) -> Dictionary:
 	var h: Dictionary = list()[home].home
-	var a: Dictionary = list()[away].home
-	return color_dist(h.shirt, a.shirt) < 0.42 or (color_dist(h.shirt, a.shirt) < 0.6 and color_dist(h.shorts, a.shorts) < 0.3)
+	var src: Dictionary = list()[away]
+	var dh := 0.0 if home == away else kit_distance(h, src.home)
+	if dh >= 0.85:
+		return kit_for(away, false)
+	var da := kit_distance(h, src.away)
+	if da >= 0.55 and da > dh:
+		return kit_for(away, true)
+	if dh >= 0.55:
+		return kit_for(away, false)
+	var t := kit_for(away, true)
+	var best := Color.WHITE
+	var bs := -1.0
+	for c: Color in [Color(0.95, 0.95, 0.94), Color(0.98, 0.84, 0.14), Color(0.06, 0.08, 0.2), Color(0.42, 0.7, 0.95), Color(0.1, 0.1, 0.11), Color(0.3, 0.72, 0.32)]:
+		var d := kit_distance(h, {"shirt": c, "shirt2": c, "pattern": 0, "shorts": c})
+		if d > bs:
+			bs = d
+			best = c
+	var trim := Color(0.06, 0.06, 0.08) if best.v > 0.6 else Color(0.95, 0.95, 0.94)
+	t.shirt = best
+	t.shirt2 = trim
+	t.pattern = 5
+	t.trim = trim
+	t.shorts = best
+	t.socks = best
+	t["kit_third"] = true
+	return t
+
+static func away_needs_change(home: int, away: int) -> bool:
+	return bool(match_kit(home, away).kit_away)
 
 ## İki takımın formasından en uzak kaleci rengi.
 static func keeper_kit(team: Dictionary, other: Dictionary, avoid: Color = Color(-1, -1, -1)) -> Dictionary:

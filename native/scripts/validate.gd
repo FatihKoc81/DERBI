@@ -53,8 +53,84 @@ func _run() -> void:
 		_fail(["Ana menüde odaklı düğme yok (kol gezinmesi)"])
 		return
 	print("MENU OK: odak '%s'" % focus.text)
+	# Menü sayfaları (boş ve dolu lig/kupa) kol ile gezilebilir olmalı
+	gs.league = {}
+	gs.cup = {}
+	var pages_ok := []
+	for round_i in 2:
+		if round_i == 1:
+			gs.league = Competition.league_new(3)
+			Competition.league_play_week(gs.league)
+			gs.cup = Competition.cup_new(3)
+		for pg in ["teams", "league", "cup", "tactics", "settings", "main"]:
+			menu.show_page(pg)
+			await process_frame
+			var fo := root.gui_get_focus_owner()
+			if not (fo is Button) or not fo.is_visible_in_tree():
+				_fail(["Menü sayfasında odak yok: %s (tur %d)" % [pg, round_i]])
+				return
+			pages_ok.append(pg)
+	print("MENU PAGES OK: %d sayfa" % pages_ok.size())
 	menu.queue_free()
 	await process_frame
+
+	# --- Lig ve kupa mantığı
+	var lg := Competition.league_new(5)
+	var guard := 0
+	while not lg.done and guard < 40:
+		Competition.league_play_week(lg)
+		guard += 1
+	var tbl := Competition.table(lg)
+	var games := 0
+	var pts := 0
+	var gl := 0
+	for r: Dictionary in tbl:
+		games += int(r.o)
+		pts += int(r.p)
+		gl += int(r.ag)
+		if int(r.o) != Teams.count() - 1:
+			_fail(["Ligde %s %d maç oynadı" % [Teams.get_team(r.team).name, r.o]])
+			return
+	var sc_total := 0
+	for k in lg.scorers:
+		sc_total += int(lg.scorers[k])
+	var pairs := {}
+	for w in lg.fixtures:
+		for g in w:
+			pairs["%d-%d" % [mini(g[0], g[1]), maxi(g[0], g[1])]] = true
+	if not lg.done or games != Teams.count() * (Teams.count() - 1) or pairs.size() != Teams.count() * (Teams.count() - 1) / 2 or sc_total != gl:
+		_fail(["Lig tutarsız: bitti %s, maç %d, eşleşme %d, gol %d / golcü %d" % [lg.done, games, pairs.size(), gl, sc_total]])
+		return
+	print("LEAGUE OK: şampiyon %s %d puan, toplam gol %d, gol kralı %s" % [Teams.get_team(tbl[0].team).name, tbl[0].p, gl, Competition.top_scorers(lg, 1)])
+	var cp := Competition.cup_new(5)
+	Competition.cup_finish(cp)
+	var sizes := []
+	for rr in cp.results:
+		sizes.append((rr as Array).size())
+		for e: Dictionary in rr:
+			if e.score[0] == e.score[1] and (e.pens.size() != 2 or e.pens[0] == e.pens[1]):
+				_fail(["Kupada beraberlik penaltısız kaldı"])
+				return
+	if not cp.done or sizes != [8, 4, 2, 1] or int(cp.champion) < 0:
+		_fail(["Kupa tamamlanmadı: %s %s" % [cp.done, sizes]])
+		return
+	print("CUP LOGIC OK: şampiyon %s" % Teams.get_team(cp.champion).name)
+	# Maç sonu lig kaydı (kullanıcının maçı)
+	gs.demo = false
+	gs.league = Competition.league_new(0)
+	gs.comp = "league"
+	var ug := Competition.league_user_game(gs.league)
+	var side := 0 if ug.home == 0 else 1
+	var fake := {"score": [2, 1] if side == 0 else [1, 2], "scorers": [{"team": side, "name": "Test Golcü"}], "winner": side, "pens": []}
+	gs.on_match_finished(fake, side)
+	if int(gs.league.week) != 1 or gs.comp != "" or gs.menu_return != "league" or int(gs.league.scorers.get("0|Test Golcü", 0)) != 1:
+		_fail(["Lig maçı sonucu işlenmedi (hafta %d)" % int(gs.league.week)])
+		return
+	gs.menu_return = ""
+	gs.league = {}
+	gs.cup = {}
+	gs.demo = true
+	print("CAREER RESULT OK")
 
 	# --- CPU - CPU maç
 	gs.demo = true
@@ -191,7 +267,40 @@ func _run() -> void:
 		_fail(["Penaltı atışları tamamlanmadı (durum %s, %s)" % [so.state, sp2]])
 		return
 	so.queue_free()
+	await process_frame
+	paused = false
+	# Yalnız penaltı modu: tanıtımdan sonra doğrudan seri
+	gs.match_kind = "penalties"
+	var pm: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
+	root.add_child(pm)
+	var pf := 0
+	var pstates := {}
+	while pm.state != "fulltime" and pf < 60 * 240:
+		await physics_frame
+		pf += 1
+		pstates[pm.state] = true
+	var pres: Dictionary = gs.last_result
+	print("PENALTY MODE: %d kare, durumlar %s, penaltılar %s" % [pf, pstates.keys(), pres.get("pens")])
+	if pm.state != "fulltime" or pstates.has("play") == false or pres.score != [0, 0] or (pres.pens as Array).size() != 2:
+		_fail(["Penaltı modu tamamlanmadı (durum %s)" % pm.state])
+		return
+	pm.queue_free()
 	gs.match_kind = "friendly"
+	await process_frame
+	paused = false
+	# Deplasmanda kullanıcı (lig maçı): insan takımı 1
+	gs.demo = false
+	gs.human_side = 1
+	var aw: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
+	root.add_child(aw)
+	for i in 5:
+		await physics_frame
+	if aw.human_team != 1 or aw.controlled == null or aw.controlled.team != 1:
+		_fail(["Deplasman takımı kullanıcıya verilmedi"])
+		return
+	print("AWAY HUMAN OK: %s" % aw.controlled.pname)
+	aw.queue_free()
+	gs.human_side = 0
 	await process_frame
 	paused = false
 
