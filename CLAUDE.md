@@ -12,6 +12,9 @@
   iki ilk 11, mevki + kart renkli genel puan, HÜCUM/ORTA SAHA/SAVUNMA karşılaştırması); HIZLI MAÇ → takımlar → plan → BAŞLAT.
   Varsayılan kamera `DİNAMİK GENİŞ` (cam_mode 0, ana tribünden dönerek izler, fov 25-30; eski kayıtlar bir kez geçer, `kamera2`).
   ACES ton eşleme, daha doğal çim. HUD: kontrol edilen oyuncunun başında ad + kondisyon + şut gücü (`MatchHud._update_tag`).
+- 2.0.1 (sahip: "gamepad çalışmıyor"): Godot'nun varsayılan ui_* eylemleri yalnız kol 0'ı dinliyor ve ui_accept'te A yoktu → menüler,
+  duraklat ve sonuç ekranı kola tepkisizdi. `_setup_input` ui_accept/select/cancel/yön eylemlerini device -1 ile yeniden bağlar
+  (A kabul, B geri; plan sayfasında B → takımlar). Ana sayfa karolarına açık odak komşuları. validate: `MENU PAD OK` (device 3).
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

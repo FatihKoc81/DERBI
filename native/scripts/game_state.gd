@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 8
-const VERSION_NAME := "2.0.0"
+const VERSION_CODE := 9
+const VERSION_NAME := "2.0.1"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -232,3 +232,12 @@ func _setup_input() -> void:
 	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P), _btn(JOY_BUTTON_START)])
 	_bind("camera", [_key(KEY_C), _btn(JOY_BUTTON_BACK)])
 	_bind("skill", [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_STICK)])
+	# Menü gezinmesi: Godot varsayılanı yalnız kol 0'ı dinler ve A düğmesi yoktur; Android'de Bluetooth kol başka
+	# numara alınca menüler kola hiç tepki vermiyordu. Tüm kollar (device -1) + A/B bağlanır.
+	_bind("ui_accept", [_key(KEY_ENTER), _key(KEY_KP_ENTER), _key(KEY_SPACE), _btn(JOY_BUTTON_A)], 0.5)
+	_bind("ui_select", [_key(KEY_SPACE), _btn(JOY_BUTTON_Y)], 0.5)
+	_bind("ui_cancel", [_key(KEY_ESCAPE), _btn(JOY_BUTTON_B)], 0.5)
+	_bind("ui_left", [_key(KEY_LEFT), _btn(JOY_BUTTON_DPAD_LEFT), _axis(JOY_AXIS_LEFT_X, -1.0)], 0.5)
+	_bind("ui_right", [_key(KEY_RIGHT), _btn(JOY_BUTTON_DPAD_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0)], 0.5)
+	_bind("ui_up", [_key(KEY_UP), _btn(JOY_BUTTON_DPAD_UP), _axis(JOY_AXIS_LEFT_Y, -1.0)], 0.5)
+	_bind("ui_down", [_key(KEY_DOWN), _btn(JOY_BUTTON_DPAD_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0)], 0.5)

@@ -285,6 +285,21 @@ func _build_main() -> void:
 	_tile(pg, Vector2(60, 822), Vector2(bw, 140), "TAKTİK", Color(0.2, 0.6, 0.85), "tactics", func(): show_page("tactics"), 34)
 	_tile(pg, Vector2(80 + bw, 822), Vector2(bw, 140), "AYARLAR", Color(0.4, 0.45, 0.55), "settings", func(): show_page("settings"), 34)
 	_tile(pg, Vector2(100 + bw * 2, 822), Vector2(bw, 140), "ÇIKIŞ", Color(0.45, 0.2, 0.25), "exit", func(): get_tree().quit(), 34)
+	# Kol gezinmesi için açık komşuluklar (karolar serbest konumlu; otomatik arama alt sırada sapıyordu)
+	var nb := {"quick": ["", "league", "", "tactics"], "league": ["quick", "cup", "", "pens"], "cup": ["league", "", "", "demo"],
+		"pens": ["quick", "demo", "league", "settings"], "demo": ["pens", "", "cup", "exit"],
+		"tactics": ["", "settings", "quick", ""], "settings": ["tactics", "exit", "pens", ""], "exit": ["settings", "", "demo", ""]}
+	for k in nb:
+		var tb: Button = tiles[k]
+		var arr: Array = nb[k]
+		for j in 4:
+			var tgt: String = arr[j]
+			var path := tb.get_path_to(tiles[tgt]) if tgt != "" else tb.get_path_to(tb)
+			match j:
+				0: tb.focus_neighbor_left = path
+				1: tb.focus_neighbor_right = path
+				2: tb.focus_neighbor_top = path
+				3: tb.focus_neighbor_bottom = path
 	info_lbl = _label(pg, "A: Pas  •  B: Şut  •  X: Orta  •  Y: Ara pas  •  RB: Koş  •  LB: Değiştir  •  LT: Plase  •  R3: Beceri", 22, Color(0.8, 0.88, 1.0, 0.75))
 	info_lbl.position = Vector2(62, 984)
 
@@ -1025,4 +1040,4 @@ func _process(delta: float) -> void:
 	cam.look_at(Vector3(0, 0, 0), Vector3.UP)
 	if Input.is_action_just_pressed("ui_cancel") and not pages["main"].visible:
 		GS.save()
-		show_page("main")
+		show_page("teams" if pages["plan"].visible else "main")

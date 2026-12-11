@@ -71,6 +71,27 @@ func _run() -> void:
 				return
 			pages_ok.append(pg)
 	print("MENU PAGES OK: %d sayfa" % pages_ok.size())
+	# Kol ile menü gezinmesi (kol 0 olmayan Bluetooth kol, device 3): sağ -> LİG, A -> sayfa açılır
+	menu.show_page("main")
+	for i in 3:
+		await process_frame
+	for step in [[JOY_BUTTON_DPAD_RIGHT, "league_tile"], [JOY_BUTTON_DPAD_LEFT, "quick_tile"], [JOY_BUTTON_A, "teams"], [JOY_BUTTON_A, "plan"], [JOY_BUTTON_B, "teams"]]:
+		_pad_button(step[0], true)
+		for i in 3:
+			await process_frame
+		_pad_button(step[0], false)
+		for i in 3:
+			await process_frame
+		var want: String = step[1]
+		var ok := false
+		if want.ends_with("_tile"):
+			ok = root.gui_get_focus_owner() == menu.tiles[want.trim_suffix("_tile")]
+		else:
+			ok = menu.pages[want].visible and root.gui_get_focus_owner() != null
+		if not ok:
+			_fail(["Kol ile menü gezinmesi başarısız: %s" % want])
+			return
+	print("MENU PAD OK")
 	menu.queue_free()
 	await process_frame
 
