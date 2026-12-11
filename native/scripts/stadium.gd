@@ -197,9 +197,10 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.ambient_light_color = amb
 	env.ambient_light_energy = [0.42, 0.55, 0.5][t] * (0.85 if rain else 1.0)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = [0.86, 1.05, 1.1][t]
-	env.tonemap_white = 6.0
+	# Sinematik ACES ton eşleme (konsol yayın görünümü): parlak alanlar doğal sıkışır, çim neon olmaz.
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = [1.02, 1.15, 1.12][t]
+	env.tonemap_white = 8.0
 	env.glow_enabled = q >= 1
 	env.glow_intensity = [0.35, 0.6, 0.85][t]
 	env.glow_strength = 0.9
@@ -211,8 +212,8 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.fog_density = [0.0007, 0.0011, 0.0013][t] * (2.2 if rain else 1.0)
 	env.fog_sky_affect = 0.25
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.07
-	env.adjustment_saturation = [1.06, 1.08, 1.04][t] * (0.88 if rain else 1.0)
+	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = [0.98, 1.02, 0.94][t] * (0.88 if rain else 1.0)
 	we.environment = env
 	root.add_child(we)
 	var sun := DirectionalLight3D.new()
@@ -258,8 +259,8 @@ static func _pitch(root: Node3D, q: int) -> ShaderMaterial:
 	mat.shader = load("res://shaders/pitch.gdshader")
 	var t := tod()
 	if t == 2:
-		mat.set_shader_parameter("g1", Color(0.13, 0.38, 0.09))
-		mat.set_shader_parameter("g2", Color(0.095, 0.3, 0.065))
+		mat.set_shader_parameter("g1", Color(0.12, 0.3, 0.085))
+		mat.set_shader_parameter("g2", Color(0.085, 0.235, 0.06))
 	elif t == 1:
 		mat.set_shader_parameter("g1", Color(0.15, 0.4, 0.09))
 		mat.set_shader_parameter("g2", Color(0.11, 0.32, 0.07))

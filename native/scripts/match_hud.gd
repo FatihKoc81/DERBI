@@ -38,6 +38,10 @@ var event_box: VBoxContainer
 var so_panel: PanelContainer
 var so_rows: Array = []
 var subs_panel: PanelContainer
+var tag: Control                 # kontrol edilen oyuncunun üstünde: ad + kondisyon + şut gücü
+var tag_name: Label
+var tag_st: ColorRect
+var tag_pw: ColorRect
 var _sub_pick: Footballer = null
 
 func _sb(c: Color, r := 10, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
@@ -141,6 +145,33 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	power_bar.anchor_top = 0.78
 	power_bar.anchor_bottom = 0.8
 	power_bar.visible = false
+	# Oyuncu etiketi (oyuncunun başı üstünde, yayın tarzı)
+	tag = Control.new()
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.size = Vector2(200, 46)
+	tag.visible = false
+	root.add_child(tag)
+	tag_name = _label(tag, "", 22)
+	tag_name.size = Vector2(200, 28)
+	tag_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tag_name.add_theme_constant_override("outline_size", 6)
+	var tbg := ColorRect.new()
+	tbg.color = Color(0, 0, 0, 0.6)
+	tbg.position = Vector2(55, 31)
+	tbg.size = Vector2(90, 7)
+	tbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(tbg)
+	tag_st = ColorRect.new()
+	tag_st.position = Vector2(56, 32)
+	tag_st.size = Vector2(88, 5)
+	tag_st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(tag_st)
+	tag_pw = ColorRect.new()
+	tag_pw.color = Color(1.0, 0.78, 0.1)
+	tag_pw.position = Vector2(55, 40)
+	tag_pw.size = Vector2(0, 6)
+	tag_pw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tag.add_child(tag_pw)
 	# Radar (alt orta)
 	radar = Control.new()
 	radar.anchor_left = 0.5
@@ -332,10 +363,34 @@ func refresh(delta: float) -> void:
 		stamina_bar.value = c.stamina * 100.0
 	else:
 		player_lbl.text = "BİLGİSAYAR - BİLGİSAYAR"
-	power_bar.visible = m.charging != ""
+	power_bar.visible = m.charging != "" and not tag.visible
 	power_bar.value = clampf(m.charge / 1.0, 0.0, 1.2) / 1.2 * 100.0
+	_update_tag(m, c)
 	radar.queue_redraw()
 	_update_touch_labels(m)
+
+func _update_tag(m, c: Footballer) -> void:
+	var cam: Camera3D = m.camera
+	var show: bool = c != null and cam != null and m.state in ["play", "restart"] and not c.sent_off
+	if show:
+		var wp: Vector3 = c.position + Vector3(0, 2.25, 0)
+		show = not cam.is_position_behind(wp)
+		if show:
+			var vp := get_viewport()
+			var sp: Vector2 = cam.unproject_position(wp)
+			# Görünür alan -> tuval koordinatı (canvas_items ölçeklemesi)
+			sp = vp.get_final_transform().affine_inverse() * sp if vp.get_final_transform() != Transform2D.IDENTITY else sp
+			tag.position = sp - Vector2(100, 50)
+	tag.visible = show
+	if not show:
+		return
+	tag_name.text = c.pname.get_slice(" ", c.pname.get_slice_count(" ") - 1) if c.pname.contains(" ") else c.pname
+	var st := clampf(c.stamina, 0.0, 1.0)
+	tag_st.size.x = 88.0 * st
+	tag_st.color = Color(0.25, 0.9, 0.45) if st > 0.5 else (Color(1.0, 0.8, 0.15) if st > 0.25 else Color(1.0, 0.3, 0.2))
+	var pw: float = clampf(m.charge / 1.2, 0.0, 1.0) if m.charging != "" else 0.0
+	tag_pw.size.x = 90.0 * pw
+	tag_pw.color = Color(1.0, 0.78, 0.1) if pw < 0.85 else Color(1.0, 0.3, 0.15)
 
 func _process(delta: float) -> void:
 	if banner_t > 0.0:

@@ -6,6 +6,12 @@
 - Doğrulama: `godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd` (menü sayfaları, lig/kupa mantığı, kariyer sonucu, tam CPU maçı, penaltı modu, deplasman insanı, kol). CI `godot-android.yml` APK'yı `derbi-android-latest` sürümüne koyar. `VERSION_CODE` = export_presets `version/code`.
 - Ekran görüntüsü araçları (dışa aktarılmaz): `scripts/_menu_shot.gd`, `_flow_shot.gd`, `_stadium_shot.gd`, `_feature_shot.gd`, `_model_shot.gd` (`SHOT_DIR=... xvfb-run godot --rendering-driver vulkan --path native --script res://scripts/<araç>.gd`).
 - Gerçek kulüp/oyuncu/marka adı kullanılmaz.
+- 2.0.0 (sahip 2026-12-11: "PS5 eFootball/FIFA tarzı olsun", logo görseli verdi): logo `branding/derbi_logo_source.png` (APK dışında) →
+  `assets/logo.png` (menü sol üst), `icon.png`, uyarlanabilir `icon_fg/bg.png`. Ana sayfa konsol tarzı karolar (`_tile`, `_tile_art`:
+  HIZLI MAÇ büyük karo + LİG/KUPA/PENALTILAR/VİTRİN + TAKTİK/AYARLAR/ÇIKIŞ, sağ üst kariyer çipleri). Yeni sayfa `plan` (MAÇ ÖNCESİ:
+  iki ilk 11, mevki + kart renkli genel puan, HÜCUM/ORTA SAHA/SAVUNMA karşılaştırması); HIZLI MAÇ → takımlar → plan → BAŞLAT.
+  Varsayılan kamera `DİNAMİK GENİŞ` (cam_mode 0, ana tribünden dönerek izler, fov 25-30; eski kayıtlar bir kez geçer, `kamera2`).
+  ACES ton eşleme, daha doğal çim. HUD: kontrol edilen oyuncunun başında ad + kondisyon + şut gücü (`MatchHud._update_tag`).
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

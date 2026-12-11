@@ -1930,7 +1930,7 @@ func _physics_process(delta: float) -> void:
 	if state != "replay":
 		_referee_update(delta)
 	for p in players:
-		p.name_lbl.visible = p.marker.visible or (p == holder and state == "play")
+		p.name_lbl.visible = p != controlled and p == holder and state == "play"
 	match state:
 		"intro":
 			_idle_players(delta)
@@ -2474,7 +2474,7 @@ func _after_goal() -> void:
 
 # ---------------------------------------------------------------- kamera
 func cycle_camera() -> void:
-	cam_mode = (cam_mode + 1) % 3
+	cam_mode = (cam_mode + 1) % GS.CAMERA_NAMES.size()
 	GS.camera_mode = cam_mode
 	GS.save()
 	hud.banner("KAMERA: " + GS.CAMERA_NAMES[cam_mode], 0.9)
@@ -2517,9 +2517,20 @@ func _camera(delta: float) -> void:
 	cam_vel += acc * delta
 	cam_focus += cam_vel * delta
 	var near_goal := clampf((absf(cam_focus.x) - 30.0) / 20.0, 0.0, 1.0)
-	var height: float = [17.5, 10.0, 28.0][cam_mode]
-	var back: float = [19.5, 17.0, 40.0][cam_mode]
-	var fov: float = [44.0, 42.0, 38.0][cam_mode]
+	if cam_mode == 0 and state != "goal":
+		# DİNAMİK GENİŞ: ana tribünden, top boyunca dönerek izler (konsol futbol oyunlarının yayın açısı).
+		var wantd := Vector3(cam_focus.x * 0.6, 19.0, HZ + 23.0 + cam_focus.z * 0.15)
+		camera.position = camera.position.lerp(wantd, 1.0 - exp(-2.5 * delta))
+		cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.8 + 1.5), 1.0 - exp(-5.0 * delta))
+		camera.look_at(cam_look, Vector3.UP)
+		var spd := flat(ball.vel).length()
+		var fovd := 25.0 + near_goal * 2.5 + clampf(spd / 30.0, 0.0, 1.0) * 2.5
+		camera.fov = lerpf(camera.fov, fovd, 1.0 - exp(-1.5 * delta))
+		return
+	var cm := maxi(cam_mode - 1, 0)
+	var height: float = [17.5, 10.0, 28.0][cm]
+	var back: float = [19.5, 17.0, 40.0][cm]
+	var fov: float = [44.0, 42.0, 38.0][cm]
 	if state == "goal":
 		height = 7.0
 		back = 14.0

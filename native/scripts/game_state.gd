@@ -1,13 +1,13 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 7
-const VERSION_NAME := "1.0.0"
+const VERSION_CODE := 8
+const VERSION_NAME := "2.0.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
 const DURATIONS := [4, 6, 8, 10]          # gerçek dakika (iki yarı toplamı)
-const CAMERA_NAMES := ["YAYIN", "YAKIN", "GENİŞ"]
+const CAMERA_NAMES := ["DİNAMİK GENİŞ", "YAYIN", "YAKIN", "GENİŞ"]
 const QUALITY_NAMES := ["DÜŞÜK", "ORTA", "YÜKSEK"]
 
 var difficulty := 1
@@ -137,6 +137,8 @@ func _load() -> void:
 	difficulty = int(cfg.get_value("ayar", "zorluk", difficulty))
 	duration_idx = int(cfg.get_value("ayar", "sure", duration_idx))
 	camera_mode = int(cfg.get_value("ayar", "kamera", camera_mode))
+	if not bool(cfg.get_value("ayar", "kamera2", false)):
+		camera_mode = 0          # 2.0.0: yeni varsayılan kamera (yan tribün, konsol yayın açısı)
 	quality = int(cfg.get_value("ayar", "kalite", quality))
 	night = bool(cfg.get_value("ayar", "gece", night))
 	time_of_day = int(cfg.get_value("ayar", "saat", 2 if night else 0))
@@ -169,6 +171,7 @@ func save() -> void:
 	cfg.set_value("ayar", "zorluk", difficulty)
 	cfg.set_value("ayar", "sure", duration_idx)
 	cfg.set_value("ayar", "kamera", camera_mode)
+	cfg.set_value("ayar", "kamera2", true)
 	cfg.set_value("ayar", "kalite", quality)
 	cfg.set_value("ayar", "gece", time_of_day == 2)
 	cfg.set_value("ayar", "saat", time_of_day)

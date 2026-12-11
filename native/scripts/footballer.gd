@@ -126,7 +126,7 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	name_lbl.text = pname
 	name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	name_lbl.fixed_size = true
-	name_lbl.pixel_size = 0.00055
+	name_lbl.pixel_size = 0.00034
 	name_lbl.font_size = 30
 	name_lbl.outline_size = 8
 	name_lbl.outline_modulate = Color(0, 0, 0, 0.7)

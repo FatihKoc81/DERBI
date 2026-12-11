@@ -62,7 +62,7 @@ func _run() -> void:
 			gs.league = Competition.league_new(3)
 			Competition.league_play_week(gs.league)
 			gs.cup = Competition.cup_new(3)
-		for pg in ["teams", "league", "cup", "tactics", "settings", "main"]:
+		for pg in ["teams", "plan", "league", "cup", "tactics", "settings", "main"]:
 			menu.show_page(pg)
 			await process_frame
 			var fo := root.gui_get_focus_owner()

@@ -26,7 +26,7 @@ func _run() -> void:
 		if i in shots:
 			await process_frame
 			root.get_viewport().get_texture().get_image().save_png(dir + "/match_%d.png" % i)
-	m.cam_mode = 1
+	m.cam_mode = 2
 	for i in 120:
 		await physics_frame
 	await process_frame
