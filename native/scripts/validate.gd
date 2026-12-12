@@ -390,6 +390,65 @@ func _run() -> void:
 	paused = false
 	h.hud.pause_panel.visible = false
 	print("PAUSE PAD OK")
+	# Kol düzeni: A pas, X şut, B orta, Y ara pas
+	for pair in [["pass_ball", JOY_BUTTON_A], ["shoot", JOY_BUTTON_X], ["lob", JOY_BUTTON_B], ["through_ball", JOY_BUTTON_Y]]:
+		var found := false
+		for ev in InputMap.action_get_events(pair[0]):
+			if ev is InputEventJoypadButton and ev.button_index == pair[1]:
+				found = true
+		if not found:
+			_fail(["Kol düzeni yanlış: %s" % pair[0]])
+			return
+	print("PAD LAYOUT OK")
+	# A + X: tam güç baskı — rakip top sahibine koşar
+	var opp = null
+	for q in h.teams[1 - h.human_team]:
+		if q.role == "MID":
+			opp = q
+			break
+	var me = h.controlled
+	h.holder = opp
+	opp.position = me.position + Vector3(9.0, 0, 0)
+	opp.vel = Vector3.ZERO
+	var d0: float = h.dist2d(me.position, opp.position)
+	_pad_button(JOY_BUTTON_A, true)
+	_pad_button(JOY_BUTTON_X, true)
+	var fp_seen := false
+	for i in 30:
+		await physics_frame
+		fp_seen = fp_seen or h.full_press
+	_pad_button(JOY_BUTTON_A, false)
+	_pad_button(JOY_BUTTON_X, false)
+	var me2 = h.controlled
+	var closed: float = d0 - (h.dist2d(me2.position, h.holder.position) if h.holder != null else 0.0)
+	if not fp_seen or (h.holder != null and h.holder.team != h.human_team and closed < 2.0) or me2.anim == "slide":
+		_fail(["A+X tam güç baskı çalışmadı (baskı %s, yaklaşma %.1f m, anim %s)" % [fp_seen, closed, me2.anim]])
+		return
+	print("FULL PRESS OK: %.1f m" % closed)
+	# X tek başına: kayarak müdahale
+	for i in 80:
+		await physics_frame
+	var opp2 = null
+	for q in h.teams[1 - h.human_team]:
+		if q.role == "MID":
+			opp2 = q
+	var me3 = h.controlled
+	me3.tackle_cd = 0.0
+	me3.stun = 0.0
+	h.holder = opp2
+	opp2.position = me3.position + me3.forward() * 3.0
+	_pad_button(JOY_BUTTON_X, true)
+	var slid := false
+	for i in 12:
+		await physics_frame
+		slid = slid or me3.anim == "slide"
+	_pad_button(JOY_BUTTON_X, false)
+	if not slid:
+		_fail(["X ile kayarak müdahale yapılamadı (anim %s, busy %s)" % [me3.anim, me3.busy()]])
+		return
+	print("SLIDE X OK")
+	for i in 90:
+		await physics_frame
 	# Çoklu dokunuş: analog (parmak 0) basılıyken düğmeye (parmak 1) basılabilmeli
 	var hud = h.hud
 	_hud = hud

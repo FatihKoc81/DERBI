@@ -223,8 +223,9 @@ func _setup_input() -> void:
 	_bind("move_up", [_key(KEY_W), _key(KEY_UP), _axis(JOY_AXIS_LEFT_Y, -1.0), _btn(JOY_BUTTON_DPAD_UP)], 0.2)
 	_bind("move_down", [_key(KEY_S), _key(KEY_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0), _btn(JOY_BUTTON_DPAD_DOWN)], 0.2)
 	_bind("pass_ball", [_key(KEY_J), _btn(JOY_BUTTON_A)])
-	_bind("shoot", [_key(KEY_K), _btn(JOY_BUTTON_B)])
-	_bind("lob", [_key(KEY_U), _btn(JOY_BUTTON_X)])
+	# Kol düzeni (sahip 2026-12-13): A pas, X şut / kayarak müdahale, B orta / kafa, Y ara pas; A+X birlikte: tam güç baskı
+	_bind("shoot", [_key(KEY_K), _btn(JOY_BUTTON_X)])
+	_bind("lob", [_key(KEY_U), _btn(JOY_BUTTON_B)])
 	_bind("through_ball", [_key(KEY_I), _btn(JOY_BUTTON_Y)])
 	_bind("switch_player", [_key(KEY_Q), _btn(JOY_BUTTON_LEFT_SHOULDER)])
 	_bind("sprint", [_key(KEY_SHIFT), _btn(JOY_BUTTON_RIGHT_SHOULDER), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.3)

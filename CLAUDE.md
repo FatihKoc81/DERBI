@@ -15,6 +15,11 @@
 - 2.0.1 (sahip: "gamepad çalışmıyor"): Godot'nun varsayılan ui_* eylemleri yalnız kol 0'ı dinliyor ve ui_accept'te A yoktu → menüler,
   duraklat ve sonuç ekranı kola tepkisizdi. `_setup_input` ui_accept/select/cancel/yön eylemlerini device -1 ile yeniden bağlar
   (A kabul, B geri; plan sayfasında B → takımlar). Ana sayfa karolarına açık odak komşuları. validate: `MENU PAD OK` (device 3).
+- 2.0.2 (sahip 2026-12-13): kol düzeni A pas, X şut + savunmada kayarak müdahale, B orta/kafa, Y ara pas. Savunmada A+X birlikte:
+  `full_press` (topa/top sahibine son sürat + ek ivme, 1.8 m'de ayak uzatır); X tek başına 0.1 s bekler (`slide_wait`), A gelirse
+  kayma iptal. "Oyuncular toptan uzaklaşıyor": `formation_pos` artık topa göre savunma çizgisi (`def_line`) + savunmada hat sıkıştırma
+  + güçlü yanal kayma; sahipsiz topa ikinci adam (`chasers2`), savunmada topa 16 m içindekiler alanı daraltır. Ölçüm (CPU maçı):
+  topa en yakın 3 oyuncu ort. 11.1 → 7.7 m, takım merkezi 22 → 15.5 m. validate: `PAD LAYOUT OK`, `FULL PRESS OK`, `SLIDE X OK`.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

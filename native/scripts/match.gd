@@ -50,6 +50,8 @@ var switch_cd := 0.0
 var charge := 0.0
 var charging := ""
 var pressing := false
+var full_press := false
+var slide_wait := -1.0
 
 var restart_kind := ""
 var restart_team := 0
@@ -253,15 +255,27 @@ func formation_pos(p: Footballer, kickoff := false) -> Vector3:
 		lshift = {"press": 6.0, "counter": -7.0, "possession": 2.0}.get(st, 0.0)
 	elif poss:
 		lshift = {"counter": -3.0, "possession": 3.0, "wing": 1.0}.get(st, 0.0)
-	var shift := clampf(bx * 0.6 + (16.0 if poss else (-4.0 if opp_poss else 4.0)) + lshift, -12.0, 44.0)
-	var factor: float = {"GK": 0.0, "DEF": 0.82, "MID": 1.0, "FWD": 1.0}[p.role]
-	var tx: float = sx + shift * factor
+	# Blok topu izler: savunma çizgisi topun konumuna göre ileri/geri kayar, hatlar arası mesafe savunmada sıkışır.
+	var def_line: float
+	if poss:
+		def_line = clampf(bx - 30.0 + lshift, -44.0, 20.0)
+	elif opp_poss:
+		def_line = clampf(bx - 17.0 + lshift, -46.0, 10.0)
+	else:
+		def_line = clampf(bx - 22.0, -45.0, 14.0)
+	var compress := 1.0 if poss else 0.82
+	var tx: float = sx
+	if p.role != "GK":
+		tx = def_line + (sx + 37.0) * compress
 	if p.role == "DEF":
-		tx = clampf(tx, -48.0, 22.0 if poss else 6.0)
+		tx = clampf(tx, -48.0, 22.0 if poss else 10.0)
 	elif p.role == "FWD":
-		tx = clampf(tx, -20.0, 46.0)
-	var width := (1.08 if poss else 0.78) + (0.1 if st == "wing" and poss else 0.0) - (0.05 if st == "counter" and opp_poss else 0.0)
-	var tz := sz * width + ball.position.z * d * 0.22
+		tx = clampf(tx, -24.0, 47.0)
+	tx = clampf(tx, -HX + 2.0, HX - 3.0)
+	# Yanal kayma: top hangi kanattaysa takım o tarafa yığılır
+	var width := (1.0 if poss else 0.7) + (0.1 if st == "wing" and poss else 0.0) - (0.05 if st == "counter" and opp_poss else 0.0)
+	var side := 0.3 if poss else 0.5
+	var tz := sz * width + ball.position.z * d * side
 	tz = clampf(tz, -HZ + 2.5, HZ - 2.5)
 	# Kendi takım savunma çizgisine göre ofsayt sınırı: forvetler son defansın gerisinde bekler.
 	if p.role == "FWD" and poss:
@@ -563,27 +577,45 @@ func _human_update(delta: float) -> void:
 		_manual_switch(stick)
 		p = controlled
 	var have := holder == p
-	# Savunmada A basılı: baskı (top sahibine koşar)
-	pressing = not have and Input.is_action_pressed("pass_ball") and holder != null and holder.team != p.team
-	var jockey := not have and not pressing and Input.is_action_pressed("finesse") and holder != null and holder.team != p.team
+	var opp_ball := holder != null and holder.team != p.team
+	# Savunmada A + X birlikte basılı: tam güç baskı (topa / top sahibine son sürat, yetişince ayak uzatır)
+	full_press = not have and (holder == null or opp_ball) and Input.is_action_pressed("pass_ball") and Input.is_action_pressed("shoot")
+	if full_press:
+		slide_wait = -1.0
+	# Savunmada yalnız A basılı: baskı (top sahibine koşar)
+	pressing = full_press or (not have and Input.is_action_pressed("pass_ball") and opp_ball)
+	var jockey := not have and not pressing and Input.is_action_pressed("finesse") and opp_ball
 	p.stance = PlayerModel.ST_JOCKEY if jockey else PlayerModel.ST_NONE
 	var desire := stick
 	if pressing:
-		var tgt := holder.position + holder.vel * 0.25 - holder.forward() * 0.3
+		var tgt: Vector3
+		if holder != null:
+			tgt = holder.position + holder.vel * (0.35 if full_press else 0.25) - holder.forward() * 0.3
+		else:
+			tgt = ball.predict(clampf(dist2d(p.position, ball.position) / max_speed(p, true), 0.0, 1.5))
 		desire = flat(tgt - p.position).normalized()
 	elif desire.length() < 0.15 and not have:
 		desire = Vector3.ZERO
 	if p.busy():
 		desire = Vector3.ZERO
-	var spd := max_speed(p, sprint) * clampf(desire.length(), 0.0, 1.0)
+	var spd := max_speed(p, sprint or full_press) * clampf(desire.length(), 0.0, 1.0)
+	if full_press:
+		spd *= 1.06
 	var target_v := desire.normalized() * spd if desire.length() > 0.05 else Vector3.ZERO
 	_accel(p, target_v, delta, have)
+	if full_press and target_v.length() > 0.1:
+		# Ek ivme: tam güç baskıda oyuncu hemen hızlanır ve topa döner
+		p.vel = p.vel.move_toward(target_v, 9.0 * delta)
+		p.stamina = clampf(p.stamina - 0.05 * delta, 0.0, 1.0)
+		if opp_ball and dist2d(p.position, holder.position) < 1.8 and p.tackle_cd <= 0.0 and not p.busy():
+			_try_tackle(p, false)
 	if jockey:
 		p.turn_toward(flat(holder.position - p.position), 10.0, delta)
 	if p.stamina < 1.0 or sprint:
 		p.stamina = clampf(p.stamina + (-0.07 if sprint and desire.length() > 0.3 else 0.03) * delta, 0.0, 1.0)
 	# Eylemler
 	if have:
+		slide_wait = -1.0
 		if Input.is_action_just_pressed("skill") and p.skill_cd <= 0.0 and charging == "":
 			_skill_move(p, stick)
 		if Input.is_action_just_pressed("shoot"):
@@ -618,10 +650,18 @@ func _human_update(delta: float) -> void:
 			if buffered != "" and buffered_t > 0.0:
 				return
 		buffered = ""
-		if Input.is_action_just_pressed("pass_ball"):
+		if Input.is_action_just_pressed("pass_ball") and not Input.is_action_pressed("shoot"):
 			_try_tackle(p, false)
-		if Input.is_action_just_pressed("shoot"):
-			_try_tackle(p, true)
+		# X: kayarak müdahale. A ile birlikte basılırsa (kısa pencere) kayma yerine tam güç baskı olur.
+		if Input.is_action_just_pressed("shoot") and not Input.is_action_pressed("pass_ball"):
+			slide_wait = 0.1
+		if slide_wait >= 0.0:
+			slide_wait -= delta
+			if Input.is_action_pressed("pass_ball"):
+				slide_wait = -1.0
+			elif slide_wait < 0.0:
+				slide_wait = -1.0
+				_try_tackle(p, true)
 		if Input.is_action_just_pressed("through_ball"):
 			_call_second_press()
 		if Input.is_action_just_pressed("lob") and ball.position.y > 1.0 and dist2d(p.position, ball.position) < 2.0:
@@ -1349,9 +1389,19 @@ func _ai_update(delta: float) -> void:
 	var chasers := [null, null]
 	var pressers := [null, null]
 	var covers := [null, null]
+	var chasers2 := [null, null]
 	if holder == null:
 		chasers[0] = _interceptor(0)
 		chasers[1] = _interceptor(1)
+		for tm in 2:
+			var bd2 := INF
+			for q in teams[tm]:
+				if q == chasers[tm] or q.role == "GK" or q == controlled:
+					continue
+				var dq: float = dist2d(q.position, ball.position)
+				if dq < bd2:
+					bd2 = dq
+					chasers2[tm] = q
 	else:
 		var def := 1 - holder.team
 		var arr: Array = teams[def].duplicate()
@@ -1401,6 +1451,11 @@ func _ai_update(delta: float) -> void:
 		elif holder == null and pass_target == p:
 			target = ball.predict(0.5)
 			sprint = true
+		elif holder == null and p == chasers2[p.team]:
+			# İkinci adam: sahipsiz topa destek için yaklaşır (sekenleri toplar)
+			var t2 := clampf(dist2d(p.position, ball.position) / max_speed(p, true), 0.0, 2.0)
+			target = target.lerp(ball.predict(t2), 0.65)
+			sprint = dist2d(p.position, target) > 5.0
 		elif holder != null and holder.team != p.team:
 			if p == pressers[p.team] or p == second_press:
 				var g := own_goal(p.team)
@@ -1425,9 +1480,14 @@ func _ai_update(delta: float) -> void:
 				var mark := _nearest_attacker(p)
 				if mark and dist2d(mark.position, own_goal(p.team)) < 40.0:
 					target = target.lerp(mark.position.lerp(own_goal(p.team), 0.15), 0.4)
+				# Topa yakın olanlar alanı daraltır (pas yollarını kapatır)
+				var db := dist2d(p.position, holder.position)
+				if db < 16.0:
+					target = target.lerp(holder.position.lerp(own_goal(p.team), 0.3), 0.3 * (1.0 - db / 16.0))
+				sprint = dist2d(p.position, target) > 10.0
 		elif holder != null and holder.team == p.team:
 			target = _support_run(p, target)
-			sprint = dist2d(p.position, target) > 8.0
+			sprint = dist2d(p.position, target) > 6.0
 		if p.team == human_team and second_press == p and (holder == null or holder.team == human_team):
 			second_press = null
 		var jk: bool = holder != null and holder.team != p.team and not sprint and dist2d(p.position, holder.position) < 4.5 and (p == pressers[p.team] or p == covers[p.team])
