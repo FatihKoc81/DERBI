@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 12
-const VERSION_NAME := "2.1.0"
+const VERSION_CODE := 13
+const VERSION_NAME := "2.1.1"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -223,7 +223,7 @@ func _setup_input() -> void:
 	_bind("move_up", [_key(KEY_W), _key(KEY_UP), _axis(JOY_AXIS_LEFT_Y, -1.0), _btn(JOY_BUTTON_DPAD_UP)], 0.2)
 	_bind("move_down", [_key(KEY_S), _key(KEY_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0), _btn(JOY_BUTTON_DPAD_DOWN)], 0.2)
 	_bind("pass_ball", [_key(KEY_J), _btn(JOY_BUTTON_A)])
-	# Kol düzeni (sahip 2026-12-13): A pas, X şut / kayarak müdahale, B orta / kafa, Y ara pas; A+X birlikte: tam güç baskı
+	# Kol düzeni (sahip 2026-12-13): A pas / baskı, X şut / kayarak müdahale, B orta / kafa / ayakta müdahale, Y ara pas; A+X: faulsüz top kapma
 	_bind("shoot", [_key(KEY_K), _btn(JOY_BUTTON_X)])
 	_bind("lob", [_key(KEY_U), _btn(JOY_BUTTON_B)])
 	_bind("through_ball", [_key(KEY_I), _btn(JOY_BUTTON_Y)])

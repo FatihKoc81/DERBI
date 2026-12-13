@@ -29,6 +29,11 @@
   `player.gdshader`: kumaş örgüsü + bel/koltuk altı/şort kıvrımları (normal bozma), sahte ortam kapanması, ten için BACKLIGHT.
   Çimde kuru zemin parlaması azaltıldı (SPECULAR 0.07). Top sahibinin 3B adı küçüldü. validate kayma testi `switch_cd` ile sabitlendi
   (otomatik değişim yüzünden ara sıra kırılıyordu).
+- 2.1.1 (sahip 2026-12-13: "oyuncu topa yeterince koşmuyor; pas+şut birlikte faulsüz top alsın; şut kayarak, orta kaymadan müdahale"):
+  savunma düzeni A baskı (artık tek A müdahale yapmaz), A+X `full_press` + `_try_tackle(p, false, clean=true)` (başarısızlıkta faul
+  yok, 0.25 s sendeleme, 2.2 m menzil, +%6 şans), X kayarak, B (lob) ayakta müdahale (top havadaysa kafa). Koşu: depar dışı hız 0.82 → 0.9,
+  tam baskı ×1.12 + 15 m/s² ivme, YZ baskı adamı 4.5 m'den depar (eski 7), jokey 3.2 m içinde, ikinci adam 2.5 m'den depar.
+  validate: `CLEAN TACKLE OK` (60 arkadan deneme, faul 0), `STAND TACKLE B OK`. Ana sayfa alt satırı yeni kol düzenini gösterir.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

@@ -479,6 +479,53 @@ func _run() -> void:
 	print("SLIDE X OK")
 	for i in 90:
 		await physics_frame
+	# A+X faulsüz top kapma: arkadan bile denense faul çıkmaz
+	var me4 = h.controlled
+	var opp3 = null
+	for q in h.teams[1 - h.human_team]:
+		if q.role == "FWD":
+			opp3 = q
+	var f0: int = h.stats.fouls[h.human_team]
+	var won := 0
+	for k in 60:
+		me4.tackle_cd = 0.0
+		me4.stun = 0.0
+		me4.anim = "run"
+		h.holder = opp3
+		opp3.position = me4.position + me4.forward() * 1.2
+		opp3.facing = me4.facing        # sırtı dönük: normalde faul riski en yüksek
+		h._try_tackle(me4, false, true)
+		if h.holder != opp3:
+			won += 1
+	if h.stats.fouls[h.human_team] != f0 or h.state != "play" and h.restart_kind == "free_kick":
+		_fail(["A+X temiz müdahale faul yaptı"])
+		return
+	print("CLEAN TACKLE OK: %d/60 kazanıldı, faul yok" % won)
+	# B (orta tuşu) savunmada: kaymadan müdahale
+	for i in 30:
+		await physics_frame
+	var me5 = h.controlled
+	me5.tackle_cd = 0.0
+	me5.stun = 0.0
+	me5.anim = "run"
+	h.switch_cd = 5.0
+	h.holder = opp3
+	opp3.position = me5.position + me5.forward() * 1.4
+	var kicked := false
+	var slid2 := false
+	_pad_button(JOY_BUTTON_B, true)
+	for i in 6:
+		await physics_frame
+		h.switch_cd = 5.0
+		kicked = kicked or me5.anim == "kick" or me5.tackle_cd > 0.0
+		slid2 = slid2 or me5.anim == "slide"
+	_pad_button(JOY_BUTTON_B, false)
+	if not kicked or slid2:
+		_fail(["B ile ayakta müdahale olmadı (anim %s)" % me5.anim])
+		return
+	print("STAND TACKLE B OK")
+	for i in 60:
+		await physics_frame
 	# Çoklu dokunuş: analog (parmak 0) basılıyken düğmeye (parmak 1) basılabilmeli
 	var hud = h.hud
 	_hud = hud

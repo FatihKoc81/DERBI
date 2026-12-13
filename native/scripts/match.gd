@@ -231,7 +231,7 @@ func ai_factor(p: Footballer) -> float:
 
 func max_speed(p: Footballer, sprint: bool) -> float:
 	var base := 6.4 + p.stat("pace") * 2.0
-	var s := base * (1.0 + 0.32 * p.stamina) if sprint else base * 0.82
+	var s := base * (1.0 + 0.32 * p.stamina) if sprint else base * 0.9
 	if p == holder:
 		s *= 0.9
 	s *= 0.8 + 0.2 * p.energy
@@ -600,15 +600,15 @@ func _human_update(delta: float) -> void:
 		desire = Vector3.ZERO
 	var spd := max_speed(p, sprint or full_press) * clampf(desire.length(), 0.0, 1.0)
 	if full_press:
-		spd *= 1.06
+		spd *= 1.12
 	var target_v := desire.normalized() * spd if desire.length() > 0.05 else Vector3.ZERO
 	_accel(p, target_v, delta, have)
 	if full_press and target_v.length() > 0.1:
 		# Ek ivme: tam güç baskıda oyuncu hemen hızlanır ve topa döner
-		p.vel = p.vel.move_toward(target_v, 9.0 * delta)
+		p.vel = p.vel.move_toward(target_v, 15.0 * delta)
 		p.stamina = clampf(p.stamina - 0.05 * delta, 0.0, 1.0)
-		if opp_ball and dist2d(p.position, holder.position) < 1.8 and p.tackle_cd <= 0.0 and not p.busy():
-			_try_tackle(p, false)
+		if opp_ball and dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and not p.busy():
+			_try_tackle(p, false, true)
 	if jockey:
 		p.turn_toward(flat(holder.position - p.position), 10.0, delta)
 	if p.stamina < 1.0 or sprint:
@@ -650,8 +650,6 @@ func _human_update(delta: float) -> void:
 			if buffered != "" and buffered_t > 0.0:
 				return
 		buffered = ""
-		if Input.is_action_just_pressed("pass_ball") and not Input.is_action_pressed("shoot"):
-			_try_tackle(p, false)
 		# X: kayarak müdahale. A ile birlikte basılırsa (kısa pencere) kayma yerine tam güç baskı olur.
 		if Input.is_action_just_pressed("shoot") and not Input.is_action_pressed("pass_ball"):
 			slide_wait = 0.1
@@ -664,8 +662,14 @@ func _human_update(delta: float) -> void:
 				_try_tackle(p, true)
 		if Input.is_action_just_pressed("through_ball"):
 			_call_second_press()
-		if Input.is_action_just_pressed("lob") and ball.position.y > 1.0 and dist2d(p.position, ball.position) < 2.0:
-			_header(p)
+		if Input.is_action_just_pressed("lob"):
+			if ball.position.y > 1.0 and dist2d(p.position, ball.position) < 2.0:
+				_header(p)
+			elif opp_ball:
+				# B: kaymadan müdahale (ayakta ayak uzatma); uzaksa önce top sahibine döner
+				if dist2d(p.position, holder.position) < 2.4:
+					p.turn_toward(flat(holder.position - p.position), 40.0, 0.1)
+				_try_tackle(p, false)
 
 var second_press: Footballer = null
 var buffered := ""
@@ -980,22 +984,25 @@ func _header(p: Footballer) -> void:
 	p.anim = "header"
 
 # ---------------------------------------------------------------- top kapma / müdahale
-func _try_tackle(p: Footballer, slide: bool) -> void:
+## clean: A+X ile faulsüz top kapma (omuz omuza / topa dokunma): başarısızlıkta faul olmaz, kısa sendeleme.
+func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 	if p.busy() or p.tackle_cd > 0.0:
 		return
-	p.tackle_cd = 0.6 if not slide else 1.2
+	p.tackle_cd = (0.45 if clean else 0.6) if not slide else 1.2
 	if slide:
 		p.play("slide")
 		p.vel = p.forward() * 9.5
 		return
 	if holder == null or holder.team == p.team or holder.role == "GK" and keeper_hold > 0.0:
 		return
-	if dist2d(p.position, holder.position) > 2.1:
+	if dist2d(p.position, holder.position) > (2.2 if clean else 2.1):
 		return
 	var front := flat(p.position - holder.position).normalized().dot(holder.forward())
 	var chance := 0.28 + (p.stat("defending") - holder.stat("dribbling") * 0.6 - 0.2) + front * 0.12 + (0.1 if p.stance == PlayerModel.ST_JOCKEY else 0.0)
 	if p.team != human_team:
 		chance += float(diff.tackle) - 0.45
+	if clean:
+		chance += 0.06
 	p.play("kick", 1.0)
 	if rng.randf() < chance:
 		var loser := holder
@@ -1009,7 +1016,9 @@ func _try_tackle(p: Footballer, slide: bool) -> void:
 		loser.stun = 0.45
 		sfx.play("soft", -8)
 	else:
-		p.stun = 0.4
+		p.stun = 0.25 if clean else 0.4
+		if clean:
+			return
 		var foul_p := 0.13 + (0.25 if front < -0.4 else (0.08 if front < 0.2 else 0.0)) + (0.05 if styles[p.team] == "press" else 0.0) - p.stat("defending") * 0.08
 		if _in_own_box(p, holder.position):
 			foul_p *= 0.5   # ceza sahasında savunmacı daha temkinli
@@ -1455,13 +1464,13 @@ func _ai_update(delta: float) -> void:
 			# İkinci adam: sahipsiz topa destek için yaklaşır (sekenleri toplar)
 			var t2 := clampf(dist2d(p.position, ball.position) / max_speed(p, true), 0.0, 2.0)
 			target = target.lerp(ball.predict(t2), 0.65)
-			sprint = dist2d(p.position, target) > 5.0
+			sprint = dist2d(p.position, target) > 2.5
 		elif holder != null and holder.team != p.team:
 			if p == pressers[p.team] or p == second_press:
 				var g := own_goal(p.team)
 				target = holder.position + holder.vel * 0.3 + flat(g - holder.position).normalized() * 1.1
-				sprint = dist2d(p.position, holder.position) > 7.0
-				if not sprint and dist2d(p.position, holder.position) < 4.0:
+				sprint = dist2d(p.position, holder.position) > 4.5
+				if not sprint and dist2d(p.position, holder.position) < 3.2:
 					target = p.position.lerp(target, 0.85)
 				if dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and rng.randf() < delta / float(diff.react if p.team != human_team else 0.4) * 0.55:
 					if rng.randf() < 0.08 and not _in_own_box(p, holder.position):
@@ -1490,7 +1499,7 @@ func _ai_update(delta: float) -> void:
 			sprint = dist2d(p.position, target) > 6.0
 		if p.team == human_team and second_press == p and (holder == null or holder.team == human_team):
 			second_press = null
-		var jk: bool = holder != null and holder.team != p.team and not sprint and dist2d(p.position, holder.position) < 4.5 and (p == pressers[p.team] or p == covers[p.team])
+		var jk: bool = holder != null and holder.team != p.team and not sprint and dist2d(p.position, holder.position) < 2.6 and (p == pressers[p.team] or p == covers[p.team])
 		p.stance = PlayerModel.ST_JOCKEY if jk else (PlayerModel.ST_HOLD if wall.has(p) else PlayerModel.ST_NONE)
 		_move_to(p, target, sprint, delta)
 		if jk:

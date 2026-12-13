@@ -302,7 +302,7 @@ func _build_main() -> void:
 				1: tb.focus_neighbor_right = path
 				2: tb.focus_neighbor_top = path
 				3: tb.focus_neighbor_bottom = path
-	info_lbl = _label(pg, "A: Pas  •  B: Şut  •  X: Orta  •  Y: Ara pas  •  RB: Koş  •  LB: Değiştir  •  LT: Plase  •  R3: Beceri", 22, Color(0.8, 0.88, 1.0, 0.75))
+	info_lbl = _label(pg, "HÜCUM  A: Pas  X: Şut  B: Orta  Y: Ara pas  RB: Koş  LB: Değiştir     SAVUNMA  A: Baskı  A+X: Faulsüz top kapma  X: Kayarak  B: Ayakta müdahale", 22, Color(0.8, 0.88, 1.0, 0.75))
 	info_lbl.position = Vector2(62, 984)
 
 func _chip(text: String, col: Color) -> void:
