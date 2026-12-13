@@ -798,31 +798,52 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 		shot_live = false
 
 func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float) -> void:
-	var lead := 0.45 if kind != "through_ball" else 1.05
-	var tgt := q.position + q.vel * lead
-	if kind == "through_ball":
-		tgt += Vector3(dir_of(p.team), 0, 0) * (4.0 + ch * 7.0)
+	# Alıcının topun varacağı andaki konumunu hesapla. Sabit 1 saniyelik
+	# öngörü, geriye koşan oyuncunun arkasına pas atılmasına yol açıyordu.
+	var to_receiver := flat(q.position - ball.position)
+	var receiver_dist := to_receiver.length()
+	var through := kind == "through_ball"
+	var travel_time := clampf(receiver_dist / (17.0 if through else 21.0), 0.22, 1.05 if through else 0.72)
+	var attack := Vector3(dir_of(p.team), 0.0, 0.0)
+	var receiver_vel := flat(q.vel)
+	var tgt := q.position
+	if through:
+		# Ara pasta yalnızca hücum yönündeki hız kadar öne al; geriye giden
+		# veya yana dönen oyuncunun arkasına hedef koyma.
+		var forward_speed := maxf(receiver_vel.dot(attack), 0.0)
+		var lateral_speed := receiver_vel.dot(Vector3(0.0, 0.0, 1.0))
+		tgt += attack * (forward_speed * travel_time + 3.0 + ch * 4.5)
+		tgt.z += lateral_speed * travel_time * 0.35
+		# Alıcıya doğru koşu koridoru bırak; topu oyuncunun tam üstüne değil önüne gönder.
+		var run_dir := attack
+		if receiver_vel.length() > 1.0 and receiver_vel.dot(attack) > 0.0:
+			run_dir = (attack * 0.75 + receiver_vel.normalized() * 0.25).normalized()
+		tgt += run_dir * 1.5
+	else:
+		# Normal pası oyuncunun hareketine göre hafifçe önüne bırak.
+		tgt += receiver_vel * travel_time * 0.45
 	tgt.x = clampf(tgt.x, -HX + 1.0, HX - 1.0)
 	tgt.z = clampf(tgt.z, -HZ + 1.0, HZ - 1.0)
-	var acc_err: float = (1.05 - p.stat("passing")) * 0.6 + (0.0 if p.team == human_team else float(diff.pass_err))
+	var acc_err: float = (1.05 - p.stat("passing")) * 0.28 + (0.0 if p.team == human_team else float(diff.pass_err))
 	var to := flat(tgt - ball.position)
 	var d := to.length()
-	# Baskı altında ve uzun paslarda isabet düşer; hız da biraz sapar (top bazen taca / kale vuruşuna gider)
+	# Oyuncunun pas kalitesi ve baskı, insan takımında da ölçülü biçimde etki etsin.
 	if _nearest_opp_dist(p) < 2.5:
-		acc_err *= 1.5
-	acc_err *= 1.0 + clampf((d - 18.0) / 40.0, 0.0, 0.8)
-	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * 0.3)
-	var sp_err := 1.0 + rng.randf_range(-1, 1) * acc_err * (0.1 if p.team == human_team else 0.18)
+		acc_err *= 1.25
+	acc_err *= 1.0 + clampf((d - 24.0) / 55.0, 0.0, 0.45)
+	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * 0.18)
+	var sp_err := 1.0 + rng.randf_range(-1, 1) * acc_err * (0.08 if p.team == human_team else 0.16)
 	var v: Vector3
 	if kind == "lob":
 		var ang := deg_to_rad(32.0 + clampf(d, 0, 50) * 0.2)
 		var sp := sqrt(9.81 * d / sin(2.0 * ang)) * (1.04 + d * 0.0016) * sp_err
 		v = to.normalized() * sp * cos(ang) + Vector3.UP * sp * sin(ang)
 	else:
-		var end_speed := 6.5 if kind == "pass_ball" else 8.0
-		var sp := sqrt(end_speed * end_speed + 2.0 * (2.4 + 0.1 * 12.0) * d) * 0.98
-		sp = clampf(sp * sp_err, 8.0, 27.0)
-		v = to.normalized() * sp + Vector3.UP * 0.6
+		# Alıcıya ulaşırken öldürmeyen, ancak kontrol edilebilir bir pas hızı.
+		var end_speed := 7.8 if through else 7.0
+		var sp := sqrt(end_speed * end_speed + 2.0 * 2.8 * d) * 1.02
+		sp = clampf(sp * sp_err, 9.0, 29.0)
+		v = to.normalized() * sp + Vector3.UP * 0.35
 	stats.passes[p.team] += 1
 	p.ms.pas += 1
 	pass_target = q
