@@ -20,6 +20,10 @@
   kayma iptal. "Oyuncular toptan uzaklaşıyor": `formation_pos` artık topa göre savunma çizgisi (`def_line`) + savunmada hat sıkıştırma
   + güçlü yanal kayma; sahipsiz topa ikinci adam (`chasers2`), savunmada topa 16 m içindekiler alanı daraltır. Ölçüm (CPU maçı):
   topa en yakın 3 oyuncu ort. 11.1 → 7.7 m, takım merkezi 22 → 15.5 m. validate: `PAD LAYOUT OK`, `FULL PRESS OK`, `SLIDE X OK`.
+- 2.0.3 (sahip 2026-12-13: "Ayarlara güncelleme koy, APEX'teki gibi"): `updater.gd` (F-SPEED updater'ından): AYARLAR sağ sütunda
+  GÜNCELLEMELERİ DENETLE + SÜRÜM. GitHub releases → gövdede `versionCode=N` > `VERSION_CODE` ve .apk varsa APEX kartı (lacivert #0B1528,
+  mavi #2F7BE5 çerçeve, İNDİR VE KUR / ŞİMDİ DEĞİL), oyun içi indirme %+çubuk, `OS.shell_open` ile kurulum (FileProvider). Dışa aktarımda
+  internet + REQUEST_INSTALL_PACKAGES. Kart açıkken B kartı kapatır, menüde geri sayılmaz (`is_open` 2 kare). validate: `UPDATER OK`.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

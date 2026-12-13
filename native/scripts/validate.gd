@@ -92,6 +92,34 @@ func _run() -> void:
 			_fail(["Kol ile menü gezinmesi başarısız: %s" % want])
 			return
 	print("MENU PAD OK")
+	# Güncelleme: sürüm seçimi + AYARLAR'daki kart (B kartı kapatır, sayfa değişmez)
+	var rels := [
+		{"name": "DERBİ Android 9.9.9", "body": "versionCode=%d" % (gs.VERSION_CODE + 5), "assets": []},
+		{"name": "DERBİ Android 9.0.0", "body": "x versionCode=%d. y" % (gs.VERSION_CODE + 2), "assets": [{"name": "DERBI-Android.apk", "browser_download_url": "https://x/a.apk"}]},
+		{"name": "eski", "body": "versionCode=%d" % gs.VERSION_CODE, "assets": [{"name": "o.apk", "browser_download_url": "https://x/o.apk"}]},
+	]
+	var pick: Dictionary = Updater.pick_release(rels, gs.VERSION_CODE)
+	if pick.get("code", 0) != gs.VERSION_CODE + 2 or not Updater.pick_release([rels[2]], gs.VERSION_CODE).is_empty():
+		_fail(["Güncelleme sürüm seçimi yanlış: %s" % pick])
+		return
+	menu.show_page("settings")
+	await process_frame
+	menu.update_btn.emit_signal("pressed")
+	await process_frame
+	if not menu.updater._panel.visible or menu.updater.state != "checking":
+		_fail(["Güncelleme kartı açılmadı"])
+		return
+	menu.updater.state = "info"   # ağ yok: denetim sonucunu bekleme
+	_pad_button(JOY_BUTTON_B, true)
+	for i in 3:
+		await process_frame
+	_pad_button(JOY_BUTTON_B, false)
+	for i in 3:
+		await process_frame
+	if menu.updater._panel.visible or not menu.pages["settings"].visible or root.gui_get_focus_owner() != menu.update_btn:
+		_fail(["B ile güncelleme kartı kapanmadı / sayfa değişti: açık %s ayarlar %s odak %s" % [menu.updater._panel.visible, menu.pages["settings"].visible, root.gui_get_focus_owner()]])
+		return
+	print("UPDATER OK")
 	menu.queue_free()
 	await process_frame
 

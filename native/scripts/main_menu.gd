@@ -16,6 +16,8 @@ var info_lbl: Label
 var chips: HBoxContainer
 var tiles := {}
 var pick_team := 0            # lig / kupa için kulüp seçimi
+var updater: Updater
+var update_btn: Button
 var _confirm := ""            # "YENİ LİG" gibi geri alınamaz işlem için ikinci basış
 
 const FONT_BIG := 32
@@ -994,6 +996,17 @@ func _build_settings() -> void:
 		if not pg.has_meta("first"):
 			pg.set_meta("first", b)
 	_button(vb, "GERİ", func(): GS.save(); show_page("main"), 680)
+	# Güncelleme (sahip 2026-12-13: APEX'teki gibi): sağ sütunda, sürüm bilgisiyle
+	var vb2 := VBoxContainer.new()
+	vb2.position = Vector2(860, 290)
+	vb2.add_theme_constant_override("separation", 12)
+	pg.add_child(vb2)
+	update_btn = _button(vb2, "GÜNCELLEMELERİ DENETLE", func(): updater.check_manual(), 720)
+	update_btn.name = "update_btn"
+	_label(vb2, "SÜRÜM %s" % GS.VERSION_NAME, 26, Color(0.75, 0.8, 0.9))
+	updater = Updater.new()
+	add_child(updater)
+	updater.closed.connect(func(): if pages["settings"].visible: update_btn.grab_focus())
 
 func _cycle_setting(k: String) -> void:
 	match k:
@@ -1038,6 +1051,8 @@ func _process(delta: float) -> void:
 	var a := t * 0.06
 	cam.position = Vector3(sin(a) * 62.0, 24.0 + sin(t * 0.2) * 3.0, cos(a) * 46.0)
 	cam.look_at(Vector3(0, 0, 0), Vector3.UP)
+	if updater and updater.is_open():
+		return
 	if Input.is_action_just_pressed("ui_cancel") and not pages["main"].visible:
 		GS.save()
 		show_page("teams" if pages["plan"].visible else "main")
