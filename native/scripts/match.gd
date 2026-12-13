@@ -1838,7 +1838,9 @@ func _ball_update(delta: float) -> void:
 		if p == last_kicker and kick_lock > 0.0:
 			continue
 		var d: float = dist2d(p.position, ball.position)
-		var reach := 0.75 if p.role != "GK" else (1.3 if _in_own_box(p, ball.position) else 0.75)
+		# Hedeflenen alıcı topu bir adım daha uzaktan kontrol edebilsin;
+		# hızlı paslarda topun oyuncunun yanından sekip geçmesini azaltır.
+		var reach := (1.05 if p == pass_target else 0.75) if p.role != "GK" else (1.3 if _in_own_box(p, ball.position) else 0.75)
 		var hmax := 1.0 if p.role != "GK" else (2.5 if _in_own_box(p, ball.position) else 1.0)
 		if d < reach and ball.position.y < hmax:
 			var sp := ball.vel.length()
