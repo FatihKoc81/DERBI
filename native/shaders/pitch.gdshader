@@ -102,5 +102,5 @@ void fragment() {
 	col *= 1.0 - wet * 0.22;
 	ALBEDO = col;
 	ROUGHNESS = mix(0.9, 0.42, wet) - L * 0.12;
-	SPECULAR = mix(0.18, 0.6, wet);
+	SPECULAR = mix(0.07, 0.6, wet);
 }

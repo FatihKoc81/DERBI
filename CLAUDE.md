@@ -24,6 +24,11 @@
   GÜNCELLEMELERİ DENETLE + SÜRÜM. GitHub releases → gövdede `versionCode=N` > `VERSION_CODE` ve .apk varsa APEX kartı (lacivert #0B1528,
   mavi #2F7BE5 çerçeve, İNDİR VE KUR / ŞİMDİ DEĞİL), oyun içi indirme %+çubuk, `OS.shell_open` ile kurulum (FileProvider). Dışa aktarımda
   internet + REQUEST_INSTALL_PACKAGES. Kart açıkken B kartı kapatır, menüde geri sayılmaz (`is_open` 2 kare). validate: `UPDATER OK`.
+- 2.1.0 (sahip 2026-12-13 "devam et", önceki: "çok kötü"): DİNAMİK GENİŞ kamera yaklaştı (tribün kenarı HZ+9, yükseklik 15.5, fov 20-24.5;
+  oyuncular ekranda ~2 kat büyük). Oyuncu modeli daha atletik (geniş göğüs/omuz, kalın kol, uyluk ve baldır kası, kalın boyun);
+  `player.gdshader`: kumaş örgüsü + bel/koltuk altı/şort kıvrımları (normal bozma), sahte ortam kapanması, ten için BACKLIGHT.
+  Çimde kuru zemin parlaması azaltıldı (SPECULAR 0.07). Top sahibinin 3B adı küçüldü. validate kayma testi `switch_cd` ile sabitlendi
+  (otomatik değişim yüzünden ara sıra kırılıyordu).
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

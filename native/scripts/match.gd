@@ -2579,12 +2579,12 @@ func _camera(delta: float) -> void:
 	var near_goal := clampf((absf(cam_focus.x) - 30.0) / 20.0, 0.0, 1.0)
 	if cam_mode == 0 and state != "goal":
 		# DİNAMİK GENİŞ: ana tribünden, top boyunca dönerek izler (konsol futbol oyunlarının yayın açısı).
-		var wantd := Vector3(cam_focus.x * 0.6, 19.0, HZ + 23.0 + cam_focus.z * 0.15)
+		var wantd := Vector3(cam_focus.x * 0.72, 15.5, HZ + 9.0 + cam_focus.z * 0.2)
 		camera.position = camera.position.lerp(wantd, 1.0 - exp(-2.5 * delta))
 		cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.8 + 1.5), 1.0 - exp(-5.0 * delta))
 		camera.look_at(cam_look, Vector3.UP)
 		var spd := flat(ball.vel).length()
-		var fovd := 25.0 + near_goal * 2.5 + clampf(spd / 30.0, 0.0, 1.0) * 2.5
+		var fovd := 20.0 + near_goal * 2.0 + clampf(spd / 30.0, 0.0, 1.0) * 2.5
 		camera.fov = lerpf(camera.fov, fovd, 1.0 - exp(-1.5 * delta))
 		return
 	var cm := maxi(cam_mode - 1, 0)

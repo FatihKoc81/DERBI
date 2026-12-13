@@ -465,10 +465,12 @@ func _run() -> void:
 	me3.stun = 0.0
 	h.holder = opp2
 	opp2.position = me3.position + me3.forward() * 3.0
+	h.switch_cd = 5.0          # otomatik oyuncu değişimi testi bozmasın
 	_pad_button(JOY_BUTTON_X, true)
 	var slid := false
 	for i in 12:
 		await physics_frame
+		h.switch_cd = 5.0
 		slid = slid or me3.anim == "slide"
 	_pad_button(JOY_BUTTON_X, false)
 	if not slid:
