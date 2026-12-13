@@ -199,7 +199,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Sinematik ACES ton eşleme (konsol yayın görünümü): parlak alanlar doğal sıkışır, çim neon olmaz.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = [1.02, 1.15, 1.12][t]
+	env.tonemap_exposure = [0.9, 1.1, 1.02][t]
 	env.tonemap_white = 8.0
 	env.glow_enabled = q >= 1
 	env.glow_intensity = [0.35, 0.6, 0.85][t]
@@ -264,6 +264,9 @@ static func _pitch(root: Node3D, q: int) -> ShaderMaterial:
 	elif t == 1:
 		mat.set_shader_parameter("g1", Color(0.15, 0.4, 0.09))
 		mat.set_shader_parameter("g2", Color(0.11, 0.32, 0.07))
+	else:
+		mat.set_shader_parameter("g1", Color(0.15, 0.34, 0.08))
+		mat.set_shader_parameter("g2", Color(0.11, 0.265, 0.06))
 	mat.set_shader_parameter("pattern", 1.0 if (hash(team_names[0]) % 3 == 0) else 0.0)
 	mat.set_shader_parameter("wet", 0.85 if rain else 0.0)
 	mi.material_override = mat

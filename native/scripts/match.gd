@@ -144,6 +144,19 @@ func _ready() -> void:
 		for p in players:
 			p.set_wet(1.0)
 		referee.set_wet(1.0)
+	if GS.quality >= 1:
+		# Yayın rengi (HUD'un altında, 3B görüntünün üstünde)
+		var post := CanvasLayer.new()
+		post.layer = 1
+		add_child(post)
+		var pr := ColorRect.new()
+		pr.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var pm := ShaderMaterial.new()
+		pm.shader = load("res://shaders/broadcast.gdshader")
+		pm.set_shader_parameter("sharpen", 0.2 if GS.quality == 1 else 0.35)
+		pr.material = pm
+		post.add_child(pr)
 	hud = MatchHud.new()
 	hud.match_node = self
 	add_child(hud)
@@ -1580,10 +1593,10 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 		_ai_clear(p)
 		return
 	var angle_ok := absf(p.position.z) < 17.0 or dist_g < 15.0
-	if dist_g < 34.0 and angle_ok:
-		var shoot_p := 0.16 + (34.0 - dist_g) * 0.05
+	if dist_g < 36.0 and angle_ok:
+		var shoot_p := 0.22 + (36.0 - dist_g) * 0.05
 		if _lane_safety(p.position, g, 1 - p.team) < 0.4:
-			shoot_p *= 0.45
+			shoot_p *= 0.6
 		if rng.randf() < shoot_p:
 			_ai_shoot(p, clampf(0.5 + dist_g * 0.022, 0.55, 0.98))
 			return

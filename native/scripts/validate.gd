@@ -456,6 +456,10 @@ func _run() -> void:
 	# X tek başına: kayarak müdahale
 	for i in 80:
 		await physics_frame
+	for i in 600:
+		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
+			break
+		await physics_frame
 	var opp2 = null
 	for q in h.teams[1 - h.human_team]:
 		if q.role == "MID":
@@ -475,6 +479,7 @@ func _run() -> void:
 		slid = slid or me3.anim == "slide"
 	_pad_button(JOY_BUTTON_X, false)
 	if not slid:
+		print("SLIDE debug: state %s, ctrl same %s, cd %.2f" % [h.state, h.controlled == me3, me3.tackle_cd])
 		_fail(["X ile kayarak müdahale yapılamadı (anim %s, busy %s)" % [me3.anim, me3.busy()]])
 		return
 	print("SLIDE X OK")

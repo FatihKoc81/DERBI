@@ -34,6 +34,10 @@
   yok, 0.25 s sendeleme, 2.2 m menzil, +%6 şans), X kayarak, B (lob) ayakta müdahale (top havadaysa kafa). Koşu: depar dışı hız 0.82 → 0.9,
   tam baskı ×1.12 + 15 m/s² ivme, YZ baskı adamı 4.5 m'den depar (eski 7), jokey 3.2 m içinde, ikinci adam 2.5 m'den depar.
   validate: `CLEAN TACKLE OK` (60 arkadan deneme, faul 0), `STAND TACKLE B OK`. Ana sayfa alt satırı yeni kol düzenini gösterir.
+- 2.2.0 (sahip 2026-12-13: "Biraz daha geliştir. Çok güzel olsun"): `shaders/broadcast.gdshader` (kalite ≥ ORTA, CanvasLayer 1, HUD'un
+  altında): keskinleştirme, hafif doygunluk/kontrast, yayın renk tonu, vinyet. Çim: makro lekeler + sarı/mavi ton kayması, aşınma
+  yumuşatıldı; gündüz çim rengi daha canlı; pozlama [0.9, 1.1, 1.02]. YZ hücumu daha cesur: şut menzili 36 m, olasılık 0.22 +
+  yakınlık, kapalı hat çarpanı 0.6.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

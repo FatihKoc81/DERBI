@@ -51,6 +51,11 @@ void fragment() {
 	float n2 = noise(p * 0.85 + 7.0);
 	float n3 = noise(p * 5.5 + 3.0);
 	col *= 0.86 + n1 * 0.18 + n2 * 0.08 + n3 * 0.05;
+	// büyük ölçekli doğal lekeler (sulama/güneş farkı) ve sarımsı-mavimsi ton kayması
+	float macro = noise(p * 0.035 + 11.0);
+	col *= 0.9 + macro * 0.2;
+	col = mix(col, col * vec3(1.1, 1.03, 0.82), smoothstep(0.45, 0.9, noise(p * 0.06 + 31.0)) * 0.45);
+	col = mix(col, col * vec3(0.9, 1.0, 1.08), smoothstep(0.5, 0.95, noise(p * 0.05 + 77.0)) * 0.3);
 	float near_k = 1.0 - smoothstep(0.015, 0.07, aa);
 	col *= 1.0 + (noise(p * 42.0) - 0.5) * 0.22 * near_k;
 	// aşınma: kale ağızları, penaltı noktaları, orta yuvarlak
@@ -66,7 +71,7 @@ void fragment() {
 		wm += exp(-(kq.x * kq.x) / 1.2 - (kq.y * kq.y) / 4.0) * 0.6;
 	}
 	wm += exp(-dot(p, p) / 5.0) * 0.35;
-	col = mix(col, worn * (0.85 + 0.3 * n3), clamp(wm * wear * (0.45 + 0.8 * n2), 0.0, 0.8));
+	col = mix(col, worn * col.g * 2.2 * (0.85 + 0.3 * n3), clamp(wm * wear * (0.35 + 0.6 * n2), 0.0, 0.5));
 	bool inside = abs(p.x) <= half_x + 1.8 && abs(p.y) <= half_z + 1.8;
 	if (!inside) {
 		col = surround * (0.85 + n2 * 0.2 + n3 * 0.08);
