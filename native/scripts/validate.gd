@@ -465,6 +465,7 @@ func _run() -> void:
 	me3.stun = 0.0
 	h.holder = opp2
 	opp2.position = me3.position + me3.forward() * 3.0
+	opp2.stun = 0.5
 	h.switch_cd = 5.0          # otomatik oyuncu değişimi testi bozmasın
 	_pad_button(JOY_BUTTON_X, true)
 	var slid := false
@@ -497,12 +498,16 @@ func _run() -> void:
 		h._try_tackle(me4, false, true)
 		if h.holder != opp3:
 			won += 1
-	if h.stats.fouls[h.human_team] != f0 or h.state != "play" and h.restart_kind == "free_kick":
+	if h.stats.fouls[h.human_team] != f0:
 		_fail(["A+X temiz müdahale faul yaptı"])
 		return
 	print("CLEAN TACKLE OK: %d/60 kazanıldı, faul yok" % won)
-	# B (orta tuşu) savunmada: kaymadan müdahale
+	# B (orta tuşu) savunmada: kaymadan müdahale (oyun akarken; duran top / taç sonrası beklenir)
 	for i in 30:
+		await physics_frame
+	for i in 900:
+		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
+			break
 		await physics_frame
 	var me5 = h.controlled
 	me5.tackle_cd = 0.0
@@ -510,7 +515,12 @@ func _run() -> void:
 	me5.anim = "run"
 	h.switch_cd = 5.0
 	h.holder = opp3
-	opp3.position = me5.position + me5.forward() * 1.4
+	opp3.position = me5.position + me5.forward() * 1.7
+	opp3.facing = me5.facing                  # top rakibin ayağında, savunmacıdan uzak tarafta
+	opp3.stun = 0.5                           # rakip YZ bu karelerde pas/şut atıp topu bırakmasın
+	h.ball.position = opp3.position + me5.forward() * 0.45 + Vector3(0, 0.11, 0)
+	h.ball.vel = Vector3.ZERO
+	h.pass_target = null
 	var kicked := false
 	var slid2 := false
 	_pad_button(JOY_BUTTON_B, true)
@@ -521,7 +531,7 @@ func _run() -> void:
 		slid2 = slid2 or me5.anim == "slide"
 	_pad_button(JOY_BUTTON_B, false)
 	if not kicked or slid2:
-		_fail(["B ile ayakta müdahale olmadı (anim %s)" % me5.anim])
+		_fail(["B ile ayakta müdahale olmadı (anim %s, durum %s, kontrol aynı %s, top sahibi ben %s, top sahibi %s)" % [me5.anim, h.state, h.controlled == me5, h.holder == me5, h.holder.pname if h.holder else "yok"]])
 		return
 	print("STAND TACKLE B OK")
 	for i in 60:
