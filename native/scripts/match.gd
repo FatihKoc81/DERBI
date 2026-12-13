@@ -1987,9 +1987,32 @@ func _update_screens() -> void:
 	Stadium.set_screens(stadium_st, top, "%02d:%02d" % [mins, int(game_time) % 60])
 
 # ---------------------------------------------------------------- akış
+var _perf_t := 0.0
+var _perf_frames := 0
+var _perf_done := false
 func _process(delta: float) -> void:
 	if not get_tree().paused:
 		Stadium.tick(stadium_st, delta)
+		_perf_check(delta)
+
+## Otomatik grafik: oyunun 8.-28. saniyeleri arasında ortalama FPS hedefin çok altındaysa kalite bir kademe iner
+## (sonraki maçtan geçerli; maç ortasında sahne yeniden kurulmaz). Vitrin maçında da ölçer, kaydetmez.
+func _perf_check(delta: float) -> void:
+	if _perf_done or state != "play" or not GS.auto_quality or GS.quality <= 0 or OS.has_feature("editor"):
+		return
+	if game_time < 8.0:
+		return
+	_perf_t += delta
+	_perf_frames += 1
+	if _perf_t < 20.0:
+		return
+	_perf_done = true
+	var fps := _perf_frames / _perf_t
+	var target := 26.0 if GS.fps_mode == 1 else 40.0
+	if fps < target:
+		GS.quality -= 1
+		GS.save()
+		commentary("Grafik kalitesi cihazına göre %s yapıldı (sonraki maçtan geçerli)" % GS.QUALITY_NAMES[GS.quality], true)
 
 func _leaving_update(delta: float) -> void:
 	for p in leaving.duplicate():
@@ -2511,6 +2534,7 @@ func _start_replay() -> void:
 	state = "replay"
 	state_t = 0.0
 	replay_i = maxf(0.0, replay_buf.size() - 170.0)
+	set_meta("rep0", replay_i)
 	hud.replay(true)
 	for p in players:
 		p.set_controlled(false)
@@ -2536,16 +2560,47 @@ func _replay_step(delta: float) -> void:
 		p.facing = lerp_angle(pa[1], pb[1], f)
 		p.rotation.y = p.facing
 		p.apply_state(pa[2], pb[2], f)
-	# Sinematik kamera: kale arkası alçak açı
+	# Sinematik tekrar: üç çekim (yan çizgiden alçak takip → kale arkası → atanı yakın plan, son bölüm ağır çekim)
 	var bp := ball.position
+	var r0: float = get_meta("rep0", 0.0)
+	var k := clampf((replay_i - r0) / maxf(1.0, replay_buf.size() - 1.0 - r0), 0.0, 1.0)
 	var side := signf(bp.x + 0.001)
-	var want := Vector3(side * (HX + 9.0), 4.5, bp.z * 0.5 + 8.0)
+	var shot := 0 if k < 0.42 else (1 if k < 0.8 else 2)
+	if shot != int(get_meta("rep_shot", -1)):
+		set_meta("rep_shot", shot)
+		var cut := true
+		match shot:
+			0: camera.position = Vector3(bp.x - side * 6.0, 2.2, HZ + 4.0)
+			1: camera.position = Vector3(side * (HX + 9.0), 4.5, bp.z * 0.5 + 8.0)
+			_: cut = false
+		if cut:
+			camera.fov = 30.0 if shot == 0 else 32.0
+	var tgt := bp + Vector3(0, 0.6, 0)
+	var want: Vector3
+	var fov := 32.0
+	match shot:
+		0:
+			want = Vector3(bp.x - side * 6.0, 2.2, minf(bp.z + 14.0, HZ + 6.0))
+			fov = 30.0
+		1:
+			want = Vector3(side * (HX + 9.0), 4.5, bp.z * 0.5 + 8.0)
+		_:
+			var hero: Footballer = celebrate_player if celebrate_player else last_touch
+			if hero:
+				tgt = hero.position + Vector3(0, 1.2, 0)
+				want = hero.position + Vector3(-side * 3.5, 1.7, 4.5)
+			else:
+				want = camera.position
+			fov = 24.0
+			replay_i -= delta * 30.0 * 0.6 * 0.45   # ağır çekim
 	camera.position = camera.position.lerp(want, 1.0 - exp(-3.0 * delta))
-	camera.look_at(bp + Vector3(0, 0.6, 0), Vector3.UP)
-	camera.fov = lerpf(camera.fov, 32.0, delta * 2.0)
+	camera.look_at(tgt, Vector3.UP)
+	camera.fov = lerpf(camera.fov, fov, delta * 2.0)
 
 func _after_goal() -> void:
 	replay_buf.clear()
+	if has_meta("rep_shot"):
+		remove_meta("rep_shot")
 	camera.fov = 40
 	if celebrate_player:
 		celebrate_player.anim = "run"

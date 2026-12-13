@@ -759,6 +759,13 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[B_UARM_R] = Vector3(-2.3 + 0.4 * hop, 0, -0.65)
 			r[B_FARM_L] = Vector3(-0.4, 0, 0)
 			r[B_FARM_R] = Vector3(-0.4, 0, 0)
+		"arms_crossed":
+			r[B_UARM_L] = Vector3(-0.55, 0.0, 0.42)
+			r[B_UARM_R] = Vector3(-0.55, 0.0, -0.42)
+			r[B_FARM_L] = Vector3(-1.5, -1.1, 0.0)
+			r[B_FARM_R] = Vector3(-1.5, 1.1, 0.0)
+			r[B_CHEST] = r[B_CHEST] + Vector3(-0.04 + 0.015 * sin(t * 1.6), 0, 0)
+			r[B_HEAD] = Vector3(-0.06, look.x, 0.0)
 		"clap":
 			var cl := absf(sin(t * 9.0))
 			r[B_UARM_L] = Vector3(-1.05, -0.2, 0.3 * cl + 0.05)

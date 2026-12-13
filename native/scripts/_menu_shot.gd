@@ -22,9 +22,14 @@ func _run() -> void:
 	var menu: Node = (load("res://scenes/MainMenu.tscn") as PackedScene).instantiate()
 	root.add_child(menu)
 	await _snap("m_main")
-	for pg in ["teams", "plan", "league", "cup", "tactics", "settings"]:
+	for pg in ["teams", "plan", "league", "cup", "tactics", "settings", "squad"]:
 		menu.show_page(pg)
 		await _snap("m_" + pg)
+	for tb in ["taktik", "istatistik", "form"]:
+		menu.plan_tab = tb
+		menu.show_page("plan")
+		await _snap("m_plan_" + tb)
+	menu.plan_tab = "kadro"
 	gs.league = {}
 	gs.cup = {}
 	menu.show_page("league")

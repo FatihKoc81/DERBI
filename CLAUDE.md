@@ -38,6 +38,18 @@
   altında): keskinleştirme, hafif doygunluk/kontrast, yayın renk tonu, vinyet. Çim: makro lekeler + sarı/mavi ton kayması, aşınma
   yumuşatıldı; gündüz çim rengi daha canlı; pozlama [0.9, 1.1, 1.02]. YZ hücumu daha cesur: şut menzili 36 m, olasılık 0.22 +
   yakınlık, kapalı hat çarpanı 0.6.
+- 2.3.0 (sahip 2026-12-13: iki tasarım görseli + "NEXT-GEN redesign", aşamalı; motor/oynanış korunur): `ui_art.gd` (`UiArt`: kurgusal
+  kulüp armaları forma renk/deseninden, menü simgeleri, cam panel, yıldızlar). Ana sayfa: ortada büyük logo, sol üst profil (kariyer
+  kulübü + sıra), 5 renkli karo (HIZLI MAÇ/LİG/KUPA/PENALTILAR/VİTRİN) + hap düğmeler (TAKTİK/KADRO/AYARLAR/ÇIKIŞ), arkada iki takımın
+  yıldız oyuncusu 3B (`PlayerModel` poz `arms_crossed`, kenar ışıkları, DOF). TAKIM SEÇİMİ: cam kartlar (arma, yıldız, GÜÇ, HÜC/ORT/DEF,
+  ev sahibi dizilişi ◀ ▶ = `user_formation`), VS, simgeli TÜR/SAAT/HAVA, sarı MAÇA BAŞLA. MAÇ ÖNCESİ sekmeleri KADROLAR/TAKTİK/İSTATİSTİK
+  (ilk 11 özellik ortalamaları)/FORM (lig tablosu son 5 maç). Yeni KADRO sayfası (18 oyuncu, tüm özellikler, kulüpler arası ◀ ▶).
+  HUD: DERBİ rozeti + armalı skor tabelası, sağ üst "DERBİ CANLI HD", alt sol kendi oyuncun / alt sağ rakip top sahibi (arma + kondisyon,
+  renkli), renkli yarı saydam dokunmatik tuşlar (ŞUT kırmızı, PAS mavi, KOŞU yeşil) 70 px yukarı. Tekrar: 3 çekim (yan çizgi, kale arkası,
+  golcü yakın plan ağır çekim) + sinema şeritleri. Ayarlar: KOL DÜZENİ STANDART/KLASİK (KLASİK: B şut, X orta; `setup_input`), KARE HIZI
+  60 (varsayılan)/30 PİL/EKRAN HIZI (`apply_fps`, eskiden 120 Hz ekranda fizik 120), OTOMATİK GRAFİK (`_perf_check`: oyunun 8-28. sn
+  ortalama FPS < 40 → kalite bir kademe iner, sonraki maçtan). validate: `MENU 2.3 OK`. Not: validate SIM'de "Çok az şut" önceki
+  sürümde de ara sıra (şut [1, 0]) görülüyor.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

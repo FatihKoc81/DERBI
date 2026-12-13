@@ -62,7 +62,7 @@ func _run() -> void:
 			gs.league = Competition.league_new(3)
 			Competition.league_play_week(gs.league)
 			gs.cup = Competition.cup_new(3)
-		for pg in ["teams", "plan", "league", "cup", "tactics", "settings", "main"]:
+		for pg in ["teams", "plan", "league", "cup", "tactics", "settings", "squad", "main"]:
 			menu.show_page(pg)
 			await process_frame
 			var fo := root.gui_get_focus_owner()
@@ -92,6 +92,26 @@ func _run() -> void:
 			_fail(["Kol ile menü gezinmesi başarısız: %s" % want])
 			return
 	print("MENU PAD OK")
+	# 2.3.0: maç öncesi sekmeleri, kadro sayfası, KLASİK kol düzeni
+	for tb in ["taktik", "istatistik", "form", "kadro"]:
+		menu.plan_tab = tb
+		menu.show_page("plan")
+		await process_frame
+		if not (root.gui_get_focus_owner() is Button):
+			_fail(["Maç öncesi sekmesinde odak yok: %s" % tb])
+			return
+	gs.pad_layout = 1
+	gs.setup_input()
+	var shoot_b := -1
+	for e in InputMap.action_get_events("shoot"):
+		if e is InputEventJoypadButton:
+			shoot_b = e.button_index
+	gs.pad_layout = 0
+	gs.setup_input()
+	if shoot_b != JOY_BUTTON_B:
+		_fail(["KLASİK kol düzeninde şut B olmalı (%d)" % shoot_b])
+		return
+	print("MENU 2.3 OK: sekmeler, kadro, kol düzeni")
 	# Güncelleme: sürüm seçimi + AYARLAR'daki kart (B kartı kapatır, sayfa değişmez)
 	var rels := [
 		{"name": "DERBİ Android 9.9.9", "body": "versionCode=%d" % (gs.VERSION_CODE + 5), "assets": []},

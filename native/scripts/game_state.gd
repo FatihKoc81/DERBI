@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 14
-const VERSION_NAME := "2.2.0"
+const VERSION_CODE := 15
+const VERSION_NAME := "2.3.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -29,6 +29,11 @@ var comp := ""                    # o anki maç: "league" / "cup" / "" (hızlı 
 var match_title := ""             # "LİG • 5. HAFTA" gibi; giriş ve sonuç ekranında
 var menu_return := ""             # maçtan dönünce açılacak menü sayfası
 var commentary_voice := true      # Türkçe sesli yorum (cihazın TTS motoru)
+const PAD_LAYOUTS := ["STANDART", "KLASİK"]
+var pad_layout := 0               # 0: A pas, X şut, B orta, Y ara pas  1 (PS/FIFA düzeni): A pas, B şut, X orta, Y ara pas
+const FPS_NAMES := ["60 FPS", "30 FPS (PİL)", "EKRAN HIZI"]
+var fps_mode := 0                 # 2.3.0: varsayılan 60 FPS (120 Hz ekranlarda ısınma/pil)
+var auto_quality := true          # maçta FPS düşükse grafik bir kademe iner (sonraki maçtan geçerli)
 var league: Dictionary = {}
 var cup: Dictionary = {}
 var trophies := {"lig": 0, "kupa": 0}
@@ -44,15 +49,28 @@ func _ready() -> void:
 	_load()
 	_load_career()
 	_setup_input()
-	# Akıcılık: fizik adımı ekran yenileme hızına eşit (90/120 Hz ekranlarda takılma olmaz)
-	var hz := DisplayServer.screen_get_refresh_rate()
-	if hz > 0.0 and not OS.has_feature("editor"):
-		Engine.physics_ticks_per_second = clampi(int(round(hz)), 60, 120)
-		Engine.max_physics_steps_per_frame = 4
+	apply_fps()
 	if RenderingServer.get_rendering_device() == null and not OS.has_feature("editor") and not _loaded_once:
 		quality = 0
 
 var _loaded_once := false
+
+## Kare hızı: 60 FPS (varsayılan), 30 FPS pil tasarrufu, ya da ekran yenileme hızı (fizik adımı ekrana eşit, 90/120 Hz).
+func apply_fps() -> void:
+	if OS.has_feature("editor"):
+		return
+	Engine.max_physics_steps_per_frame = 4
+	match fps_mode:
+		1:
+			Engine.max_fps = 30
+			Engine.physics_ticks_per_second = 60
+		2:
+			Engine.max_fps = 0
+			var hz := DisplayServer.screen_get_refresh_rate()
+			Engine.physics_ticks_per_second = clampi(int(round(hz)), 60, 120) if hz > 0.0 else 60
+		_:
+			Engine.max_fps = 60
+			Engine.physics_ticks_per_second = 60
 
 func match_seconds() -> float:
 	return float(DURATIONS[duration_idx]) * 60.0
@@ -147,6 +165,9 @@ func _load() -> void:
 	user_style = str(cfg.get_value("taktik", "anlayis", user_style))
 	auto_subs = bool(cfg.get_value("taktik", "oto_degisiklik", auto_subs))
 	commentary_voice = bool(cfg.get_value("ayar", "yorum", commentary_voice))
+	pad_layout = clampi(int(cfg.get_value("ayar", "kol_duzeni", pad_layout)), 0, PAD_LAYOUTS.size() - 1)
+	fps_mode = clampi(int(cfg.get_value("ayar", "fps", fps_mode)), 0, FPS_NAMES.size() - 1)
+	auto_quality = bool(cfg.get_value("ayar", "oto_grafik", auto_quality))
 	home_team = int(cfg.get_value("ayar", "ev", home_team))
 	away_team = int(cfg.get_value("ayar", "dep", away_team))
 	wins = int(cfg.get_value("rekor", "g", 0))
@@ -180,6 +201,9 @@ func save() -> void:
 	cfg.set_value("taktik", "anlayis", user_style)
 	cfg.set_value("taktik", "oto_degisiklik", auto_subs)
 	cfg.set_value("ayar", "yorum", commentary_voice)
+	cfg.set_value("ayar", "kol_duzeni", pad_layout)
+	cfg.set_value("ayar", "fps", fps_mode)
+	cfg.set_value("ayar", "oto_grafik", auto_quality)
 	# Lig/kupa maçı sırasında hızlı maç seçimleri bozulmasın (menü "pick" ile geri yükler)
 	var pk: Array = get_meta("pick") if has_meta("pick") else [home_team, away_team]
 	cfg.set_value("ayar", "ev", pk[0])
@@ -217,6 +241,9 @@ func _bind(action: String, events: Array, deadzone := 0.25) -> void:
 	for e in events:
 		InputMap.action_add_event(action, e)
 
+func setup_input() -> void:
+	_setup_input()
+
 func _setup_input() -> void:
 	_bind("move_left", [_key(KEY_A), _key(KEY_LEFT), _axis(JOY_AXIS_LEFT_X, -1.0), _btn(JOY_BUTTON_DPAD_LEFT)], 0.2)
 	_bind("move_right", [_key(KEY_D), _key(KEY_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0), _btn(JOY_BUTTON_DPAD_RIGHT)], 0.2)
@@ -224,8 +251,9 @@ func _setup_input() -> void:
 	_bind("move_down", [_key(KEY_S), _key(KEY_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0), _btn(JOY_BUTTON_DPAD_DOWN)], 0.2)
 	_bind("pass_ball", [_key(KEY_J), _btn(JOY_BUTTON_A)])
 	# Kol düzeni (sahip 2026-12-13): A pas / baskı, X şut / kayarak müdahale, B orta / kafa / ayakta müdahale, Y ara pas; A+X: faulsüz top kapma
-	_bind("shoot", [_key(KEY_K), _btn(JOY_BUTTON_X)])
-	_bind("lob", [_key(KEY_U), _btn(JOY_BUTTON_B)])
+	# KLASİK (PS/FIFA düzeni): B şut, X orta
+	_bind("shoot", [_key(KEY_K), _btn(JOY_BUTTON_X if pad_layout == 0 else JOY_BUTTON_B)])
+	_bind("lob", [_key(KEY_U), _btn(JOY_BUTTON_B if pad_layout == 0 else JOY_BUTTON_X)])
 	_bind("through_ball", [_key(KEY_I), _btn(JOY_BUTTON_Y)])
 	_bind("switch_player", [_key(KEY_Q), _btn(JOY_BUTTON_LEFT_SHOULDER)])
 	_bind("sprint", [_key(KEY_SHIFT), _btn(JOY_BUTTON_RIGHT_SHOULDER), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.3)
