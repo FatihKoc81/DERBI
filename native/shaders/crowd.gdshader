@@ -57,7 +57,7 @@ void fragment() {
 		d = min(d, arm);
 	}
 	if (d > 0.0) discard;
-	vec3 col = tint;
+	vec3 col = mix(vec3(dot(tint, vec3(0.33))), tint, 0.72) * (0.78 + 0.3 * fract(rnd * 31.7));
 	if (head < 0.0) {
 		col = skin;
 		col = mix(col, tint * 0.25 + vec3(0.04), step(0.97, m.y) * step(0.5, fract(rnd * 13.0)));

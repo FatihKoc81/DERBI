@@ -109,6 +109,16 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	blob.material_override = _blob_mat(0.42 if q == 0 else 0.26)
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(blob)
+	# Gece projektörleri: dört köşe direğinden düşen soluk, uzamış gölgeler (gerçek maç yayını görünümü).
+	if q >= 1 and Stadium.tod() == 2 and role != "_":
+		var fs := MeshInstance3D.new()
+		var fp := PlaneMesh.new()
+		fp.size = Vector2(7.0, 7.0)
+		fs.mesh = fp
+		fs.position.y = 0.011
+		fs.material_override = _flood_mat()
+		fs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(fs)
 	ring = MeshInstance3D.new()
 	var rp := PlaneMesh.new()
 	rp.size = Vector2(1.6, 1.6)
@@ -187,6 +197,33 @@ func set_kit(kit: Dictionary) -> void:
 
 func set_wet(w: float) -> void:
 	model.set_wet(w)
+
+static var _flood: ShaderMaterial
+
+static func _flood_mat() -> ShaderMaterial:
+	if _flood == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+varying vec2 o;
+void vertex() { o = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - MODEL_MATRIX[3].xz; }
+void fragment() {
+	float a = 0.0;
+	for (int i = 0; i < 4; i++) {
+		vec2 d = normalize(vec2(i < 2 ? 1.0 : -1.0, (i % 2) == 0 ? 1.0 : -1.0) * vec2(1.0, 0.62));
+		float al = dot(o, d);
+		float pe = o.x * d.y - o.y * d.x;
+		float w = 0.13 + max(al, 0.0) * 0.06;
+		a += exp(-pe * pe / (w * w)) * smoothstep(-0.1, 0.25, al) * (1.0 - smoothstep(0.6, 2.7, al)) * 0.2;
+	}
+	ALBEDO = vec3(0.0);
+	ALPHA = clamp(a, 0.0, 0.42);
+}
+"""
+		_flood = ShaderMaterial.new()
+		_flood.shader = sh
+	return _flood
 
 static func _blob_mat(strength: float) -> ShaderMaterial:
 	if not _blobs.has(strength):

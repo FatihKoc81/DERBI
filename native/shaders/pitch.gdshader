@@ -32,18 +32,20 @@ float box_outline(vec2 p, vec2 c, vec2 h, float aa) {
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec2 p = wp.xz;
-	float aa = max(fwidth(p.x), fwidth(p.y)) * 0.9 + 0.004;
+	float aa = max(fwidth(p.x), fwidth(p.y)) * 0.6 + 0.003;
 	vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
-	// biçme şeritleri
-	float sx = floor((p.x + half_x) / stripe_w);
-	float s = mod(sx, 2.0);
+	// biçme şeritleri: yumuşak geçiş, çim yatış yönüne göre bakışa bağlı parlaklık (yayında görülen açık/koyu şerit)
+	float u = (p.x + half_x) / stripe_w;
+	float s = mod(floor(u), 2.0);
+	float edge = smoothstep(0.0, 0.06, min(fract(u), 1.0 - fract(u)));
 	if (pattern > 0.5) {
 		float sz = floor((p.y + half_z) / stripe_w);
-		s = mod(sx + sz, 2.0);
+		s = mod(floor(u) + sz, 2.0);
 	}
-	float blade = (s > 0.5 ? 1.0 : -1.0) * vw.x;
-	vec3 col = mix(g1, g2, s);
-	col *= 0.95 + 0.1 * blade;
+	float dirs = s > 0.5 ? 1.0 : -1.0;
+	float blade = dirs * clamp(vw.x * 1.6, -1.0, 1.0);
+	vec3 col = mix(g1, g2, mix(0.5, s, edge));
+	col *= 1.0 + 0.08 * blade * edge;
 	float across = step(0.5, fract((p.y + half_z) / 10.0 * 0.5));
 	col *= 1.0 + (across - 0.5) * checker * (s > 0.5 ? -1.0 : 1.0);
 	// doku katmanları
@@ -58,6 +60,10 @@ void fragment() {
 	col = mix(col, col * vec3(0.9, 1.0, 1.08), smoothstep(0.5, 0.95, noise(p * 0.05 + 77.0)) * 0.3);
 	float near_k = 1.0 - smoothstep(0.015, 0.07, aa);
 	col *= 1.0 + (noise(p * 42.0) - 0.5) * 0.22 * near_k;
+	col *= 1.0 + (noise(vec2(p.x * 9.0, p.y * 95.0)) - 0.5) * 0.16 * near_k;
+	// doğal ton: hafif gri-sarı (neon yeşil değil)
+	float lum = dot(col, vec3(0.3, 0.59, 0.11));
+	col = mix(vec3(lum), col, 0.82) * vec3(1.02, 1.0, 0.94);
 	// aşınma: kale ağızları, penaltı noktaları, orta yuvarlak
 	float wm = 0.0;
 	for (int i = 0; i < 2; i++) {
@@ -103,9 +109,9 @@ void fragment() {
 		L = max(L, box_outline(ta, vec2(0.0), vec2(4.6, 1.0), aa) * step(half_z + 0.5, p.y) * 0.8);
 	}
 	L *= 0.88 + 0.12 * n3;
-	col = mix(col, vec3(0.8, 0.82, 0.78), L * 0.94);
+	col = mix(col, vec3(0.74, 0.76, 0.72) * (0.92 + 0.08 * n2), L * 0.86);
 	col *= 1.0 - wet * 0.22;
 	ALBEDO = col;
-	ROUGHNESS = mix(0.9, 0.42, wet) - L * 0.12;
-	SPECULAR = mix(0.07, 0.6, wet);
+	ROUGHNESS = mix(0.82, 0.42, wet) - L * 0.12;
+	SPECULAR = mix(0.12, 0.6, wet);
 }

@@ -489,7 +489,7 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	mmi.multimesh = mm
 	var cm := ShaderMaterial.new()
 	cm.shader = load("res://shaders/crowd.gdshader")
-	cm.set_shader_parameter("light_k", [1.0, 0.9, 0.85][tod()])
+	cm.set_shader_parameter("light_k", [0.9, 0.78, 0.55][tod()])
 	mmi.material_override = cm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mmi)

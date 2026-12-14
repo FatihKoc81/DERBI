@@ -130,6 +130,20 @@ vec3 shirt_col(vec2 uv) {
 	return mix(shirt_a, shirt_b, k);
 }
 
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash2(i), hash2(i + vec2(1, 0)), u.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), u.x), u.y);
+}
+
+// Kumaş: örgü + kıvrımlar + bel/koltuk altı kapanması (albedo çarpanı)
+float fabric(vec2 uv, float far) {
+	float weave = 1.0 + (sin(uv.x * 900.0) * sin(uv.y * 380.0)) * 0.035 * (1.0 - far);
+	float folds = 1.0 - 0.2 * smoothstep(0.35, 0.9, vnoise(vec2(uv.x * 18.0, uv.y * 4.0) + vec2(0.0, uv.x * 3.0)));
+	float waist = mix(0.72, 1.0, smoothstep(0.0, 0.16, uv.y));
+	float side = 1.0 - 0.14 * pow(abs(cos(uv.x * 6.2831853)), 6.0) * smoothstep(0.55, 0.85, uv.y);
+	return weave * folds * waist * side;
+}
+
 float g2(float x, float y) { return exp(-x * x - y * y); }
 
 vec3 face_col(vec2 uv, out float rough) {
@@ -186,7 +200,8 @@ void fragment() {
 		col = mix(col, num_o, nm.y);
 		col = mix(col, num_c, nm.x);
 		col = chest_marks(kuv, col);
-		rough = 0.68;
+		col *= fabric(kuv, clamp(fwidth(kuv.x) * 300.0, 0.0, 1.0));
+		rough = 0.72;
 	} else if (rg == 12) {
 		col = shirt_a;
 		rough = 0.68;
@@ -194,11 +209,11 @@ void fragment() {
 		col = trim;
 		rough = 0.6;
 	} else if (rg == 3) {
-		col = shorts_c;
-		rough = 0.62;
+		col = shorts_c * (0.86 + 0.14 * smoothstep(0.0, 0.3, kuv.y)) * (1.0 - 0.1 * smoothstep(0.4, 0.9, vnoise(kuv * vec2(14.0, 5.0))));
+		rough = 0.66;
 	} else if (rg == 4) {
-		col = socks_c;
-		rough = 0.8;
+		col = socks_c * (0.92 + 0.08 * sin(kuv.y * 260.0));
+		rough = 0.85;
 	} else if (rg == 5) {
 		col = band_c;
 		rough = 0.8;
@@ -209,10 +224,13 @@ void fragment() {
 	} else if (rg == 7) {
 		float fr = sin(kuv.x * 6.2831853);
 		float thr = fr > 0.0 ? mix(hairline.y, hairline.x, fr) : mix(hairline.y, hairline.z, -fr);
+		thr += (vnoise(vec2(kuv.x * 90.0, 0.0)) - 0.5) * 0.035;
 		if (kuv.y < thr) discard;
 		float fwh = fwidth(kuv.x) * 520.0;
 		float strand = mix(0.78 + 0.22 * sin(kuv.x * 520.0 + sin(kuv.y * 55.0) * 2.5), 0.9, smoothstep(0.5, 1.5, fwh));
 		col = hair_c * strand * (0.85 + 0.15 * smoothstep(thr, thr + 0.08, kuv.y));
+		col *= 0.8 + 0.4 * vnoise(vec2(kuv.x * 60.0, kuv.y * 8.0));
+		col += hair_c * 0.6 * smoothstep(0.82, 0.9, kuv.y) * (1.0 - smoothstep(0.9, 0.96, kuv.y)) * (0.5 + 0.5 * sin(kuv.x * 300.0));
 		rough = 0.62;
 		spec = 0.42;
 	} else if (rg == 8) {
@@ -223,10 +241,18 @@ void fragment() {
 	} else if (rg == 10) {
 		col = face_col(kuv, rough);
 	}
+	// Deri: hafif renk dalgalanması + ışık geçirgenliği (plastik görünmesin)
+	bool skin = rg == 10 || rg == 0 || (rg == 9 && long_sleeves < 0.5) || (rg == 8 && keeper < 0.5);
+	if (skin) {
+		col *= 0.93 + 0.1 * vnoise(kuv * vec2(40.0, 60.0));
+		BACKLIGHT = skin_c * vec3(0.55, 0.28, 0.2);
+		spec = 0.28;
+		rough = max(rough, 0.5);
+	}
 	ALBEDO = col;
 	ROUGHNESS = mix(rough, rough * 0.55, wet);
 	SPECULAR = spec;
-	RIM = 0.22 + glow * 0.5;
+	RIM = (skin ? 0.12 : 0.3) + glow * 0.5;
 	RIM_TINT = 0.55;
 	EMISSION = col * glow * 0.18;
 }

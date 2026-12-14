@@ -78,6 +78,13 @@
 - 2.6.1 (sahip: "gamepad bağlanınca butonlar kaybolsun"): `MatchHud.pad_mode` — kol bağlıyken ya da koldan herhangi bir tuş/eksen
   girişi gelince dokunmatik analog + tuşlar (duraklat dahil) gizlenir, basılı dokunuşlar bırakılır; ekrana dokunmak geri getirir, kol
   ayrılınca geri gelir. validate: `PAD HIDES TOUCH OK`.
+- 2.7.0 (sahip: "geliştir, çok daha gerçekçi olsun"): çim — yumuşak geçişli biçme şeritleri, bakış açısına bağlı çim yatışı,
+  yaprak düzeyinde ayrıntı, doygunluğu azaltılmış doğal ton, daha ince/mat çizgiler. Gece: her oyuncunun altında dört köşe projektöründen
+  düşen soluk uzamış gölgeler (`Footballer._flood_mat`, kalite ≥ ORTA). Yayın rengi daha az doygun (sat 0.94, kontrast 1.07); seyirci
+  renkleri sönük ve kişi başına parlaklık farkı, gece tribün daha karanlık. `player.gdshader` (2.1.0'da yazılan örgü/kıvrım/deri değişiklikleri
+  depoda yoktu, bu sürümde eklendi): forma örgüsü + kıvrımlar + bel/yan kapanması, şort/çorap dokusu, deri renk dalgalanması + BACKLIGHT
+  ışık geçirgenliği, saç çizgisi kırıklığı ve parlama bandı. Araç: `_real_shot.gd` (TOD=0/1/2). Not: validate `SLIDE X` ara sıra düşüyor (3'te 1).
+  Yapılmadı: yeni model geometrisi/yüzler, animasyon yakalama, stadyum çatısı/gerçek seyirci.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

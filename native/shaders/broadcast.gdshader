@@ -2,8 +2,8 @@ shader_type canvas_item;
 // Yayın görüntüsü rengi: hafif keskinleştirme, doygunluk/kontrast, sıcak ışık–soğuk gölge tonlaması, vinyet.
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float vignette = 0.32;
-uniform float contrast = 1.05;
-uniform float sat = 1.08;
+uniform float contrast = 1.07;
+uniform float sat = 0.94;
 uniform float sharpen = 0.35;
 
 void fragment() {
