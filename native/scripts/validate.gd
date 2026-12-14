@@ -41,6 +41,72 @@ func _pad_axis(a: int, v: float) -> void:
 	e.axis_value = v
 	Input.parse_input_event(e)
 
+## Pas denemesi için sahayı kurar: pasör topla, alıcı belirtilen yerde/hızda, diğerleri verilen yerlerde.
+func _pass_setup(m: Node, passer: Footballer, q: Footballer, ppos: Vector3, qpos: Vector3, qvel: Vector3, opp_pos: Array) -> void:
+	m.state = "play"
+	m.state_t = 10.0
+	m.shot_live = false
+	m.pass_target = null
+	m.offside_flag = null
+	m.kick_lock = 0.0
+	m.game_time = 300.0
+	var d: float = m.dir_of(passer.team)
+	var i := 0
+	for o in m.teams[1 - passer.team]:
+		o.vel = Vector3.ZERO
+		o.anim = "run"
+		o.stun = 0.0
+		o.position = opp_pos[i] if i < opp_pos.size() else Vector3(d * 46.0, 0, -32.0 + i * 6.4)
+		if o.role == "GK":
+			o.position = m.own_goal(o.team) + Vector3(-m.dir_of(o.team) * 1.0, 0, 0)
+		i += 1
+	var k := 0
+	for mt in m.teams[passer.team]:
+		if mt == passer or mt == q:
+			continue
+		mt.vel = Vector3.ZERO
+		mt.position = Vector3(-d * 30.0 + k * 3.0 * d, 0, -33.0 if k % 2 == 0 else 33.0)   # uzak kenarlarda
+		if mt.role == "GK":
+			mt.position = m.own_goal(mt.team) + Vector3(d * 1.0, 0, 0)
+		k += 1
+	passer.position = ppos
+	passer.vel = Vector3.ZERO
+	passer.anim = "run"
+	passer.stun = 0.0
+	passer.touch_cd = 0.0
+	q.position = qpos
+	q.vel = qvel
+	q.anim = "run"
+	q.stun = 0.0
+	q.touch_cd = 0.0
+	if qvel.length() > 0.1:
+		q.facing = atan2(qvel.x, qvel.z)
+		q.run_t = 3.0
+		q.run_cd = 0.0
+		q.run_goal = qpos + qvel.normalized() * 30.0
+	else:
+		q.run_t = 0.0
+	var to_q: Vector3 = q.position - passer.position
+	to_q.y = 0
+	passer.facing = atan2(to_q.x, to_q.z)
+	m.holder = passer
+	m.last_touch = passer
+	m.ball.position = passer.position + passer.forward() * 0.45 + Vector3(0, 0.14, 0)
+	m.ball.vel = Vector3.ZERO
+	m.ball.spin = Vector3.ZERO
+	if passer.team == m.human_team:
+		m._set_controlled(passer)
+
+## Pası atar ve sonucu izler: [alıcı aldı mı, süre, alış noktası, kim aldı]
+func _pass_watch(m: Node, q: Footballer, frames: int) -> Array:
+	for f in frames:
+		await physics_frame
+		if m.holder != null:
+			return [m.holder == q, f / 60.0, m.holder.position, "%s(%d %s)" % [m.holder.pname, m.holder.team, m.holder.role]]
+		if m.state != "play":
+			return [false, f / 60.0, q.position, "durum " + m.state]
+	return [false, frames / 60.0, q.position, "kimse"]
+
 func _run() -> void:
 	var gs = root.get_node("GameState")
 	gs.demo = true
@@ -211,6 +277,8 @@ func _run() -> void:
 	var states := {}
 	var holders := 0
 	var last_holder = null
+	var sim_runs := 0
+	var sim_run := {}
 	var frames := 0
 	var max_frames := int((HALF_REAL * 2.0 + 120.0) * 60.0)
 	while m.state != "fulltime" and frames < max_frames:
@@ -222,12 +290,22 @@ func _run() -> void:
 		if m.holder != last_holder and m.holder != null:
 			holders += 1
 			last_holder = m.holder
+		for q in m.players:
+			if q.run_t > 0.0 and not sim_run.get(q, false):
+				sim_runs += 1
+			sim_run[q] = q.run_t > 0.0
 		var b: Vector3 = m.ball.position
 		if is_nan(b.x) or is_nan(b.y) or absf(b.x) > 80 or absf(b.z) > 60 or b.y > 60:
 			_fail(["Top geçersiz konumda: %s (durum %s)" % [b, m.state]])
 			return
 	var st: Dictionary = m.stats
 	print("SIM: %d kare, skor %d-%d, şut %s, isabet %s, pas %s, faul %s, korner %s, top sahibi değişimi %d" % [frames, m.score[0], m.score[1], st.shots, st.on_target, st.passes, st.fouls, st.corners, holders])
+	var pok := [0, 0]
+	var ptot := [0, 0]
+	for q in m.players:
+		ptot[q.team] += q.ms.pas
+		pok[q.team] += q.ms.pas_ok
+	print("SIM PAS: isabet %d/%d ve %d/%d, savunma arkasına koşu %d" % [pok[0], ptot[0], pok[1], ptot[1], sim_runs])
 	print("DURUMLAR: ", states.keys())
 	var f := []
 	if m.state != "fulltime":
@@ -238,6 +316,10 @@ func _run() -> void:
 		f.append("Çok az pas: %s" % [st.passes])
 	if st.shots[0] + st.shots[1] < 2:
 		f.append("Çok az şut: %s" % [st.shots])
+	if sim_runs < 5:
+		f.append("YZ savunma arkasına koşu yapmıyor: %d" % sim_runs)
+	if ptot[0] + ptot[1] > 0 and float(pok[0] + pok[1]) / float(ptot[0] + ptot[1]) < 0.6:
+		f.append("Pas isabeti düşük: %s/%s" % [pok, ptot])
 	if holders < 30:
 		f.append("Top sahibi az değişti: %d" % holders)
 	if not (states.has("r_throw_in") or states.has("r_goal_kick") or states.has("r_corner") or states.has("r_free_kick") or states.has("goal") or st.on_target[0] + st.on_target[1] > 0):
@@ -487,9 +569,13 @@ func _run() -> void:
 	var me3 = h.controlled
 	me3.tackle_cd = 0.0
 	me3.stun = 0.0
+	me3.anim = "run"
 	h.holder = opp2
 	opp2.position = me3.position + me3.forward() * 3.0
 	opp2.stun = 0.5
+	h.ball.position = opp2.position + me3.forward() * 0.45 + Vector3(0, 0.11, 0)
+	h.ball.vel = Vector3.ZERO
+	h.pass_target = null
 	h.switch_cd = 5.0          # otomatik oyuncu değişimi testi bozmasın
 	_pad_button(JOY_BUTTON_X, true)
 	var slid := false
@@ -578,5 +664,150 @@ func _run() -> void:
 		_fail(["Analog + düğme aynı anda çalışmadı (%s, analog %.2f)" % [want, hud.touch_stick.length()]])
 		return
 	print("MULTITOUCH OK: " + want)
+	h.queue_free()
+	await process_frame
+	paused = false
+
+	# --- Pas motoru: kısa / orta / uzun, koşana pas, ara pas (hızlı, çapraz, savunma arkası), baskı altında, YZ alıcı
+	gs.demo = false
+	var pm2: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
+	root.add_child(pm2)
+	for i in 5:
+		await physics_frame
+	var ht: int = pm2.human_team
+	var dd: float = pm2.dir_of(ht)
+	var mates: Array = pm2.teams[ht]
+	var pas_p: Footballer = mates[6]
+	var rec: Footballer = mates[9]
+	var foes: Array = pm2.teams[1 - ht]
+	var line4 := [Vector3(dd * 14.0, 0, -15.0), Vector3(dd * 14.0, 0, -5.0), Vector3(dd * 14.0, 0, 5.0), Vector3(dd * 14.0, 0, 15.0)]
+	# [ad, tür, pasör, alıcı konumu, alıcı hızı, rakipler, şarj, en az başarı / 6]
+	var cases := [
+		["kısa pas 8 m", "pass_ball", Vector3(0, 0, 0), Vector3(dd * 6.0, 0, 5.0), Vector3.ZERO, [], 0.2, 6],
+		["orta pas 20 m", "pass_ball", Vector3(0, 0, 0), Vector3(dd * 17.0, 0, -10.0), Vector3.ZERO, [], 0.3, 6],
+		["uzun pas 36 m", "pass_ball", Vector3(-dd * 12.0, 0, 0), Vector3(dd * 22.0, 0, 9.0), Vector3.ZERO, [], 0.5, 6],
+		["havadan pas 30 m", "lob", Vector3(-dd * 10.0, 0, -5.0), Vector3(dd * 18.0, 0, 8.0), Vector3.ZERO, [], 0.5, 5],
+		["yana koşana pas", "pass_ball", Vector3(0, 0, 0), Vector3(dd * 12.0, 0, -10.0), Vector3(0, 0, 7.0), [], 0.3, 6],
+		["hızlı koşucuya ara pas", "through_ball", Vector3(-dd * 6.0, 0, 0), Vector3(dd * 6.0, 0, -6.0), Vector3(dd * 8.5, 0, 0), [], 0.4, 6],
+		["çapraz koşuya ara pas", "through_ball", Vector3(-dd * 4.0, 0, 8.0), Vector3(dd * 8.0, 0, 14.0), Vector3(dd * 6.0, 0, -5.0), [], 0.4, 6],
+		["savunma arkasına ara pas", "through_ball", Vector3(-dd * 6.0, 0, 0), Vector3(dd * 11.0, 0, -2.0), Vector3(dd * 8.0, 0, 0), line4, 0.5, 4],
+		["koşmayana ara pas", "through_ball", Vector3(0, 0, 0), Vector3(dd * 15.0, 0, 0), Vector3.ZERO, [], 0.2, 6],
+		["baskı altında pas", "pass_ball", Vector3(0, 0, 0), Vector3(dd * 14.0, 0, 8.0), Vector3.ZERO, [Vector3(1.4, 0, -0.6)], 0.3, 4],
+	]
+	var pfails := []
+	for cs in cases:
+		var okn := 0
+		var tsum := 0.0
+		var off_calls := 0
+		var adv := 0.0
+		var who := ""
+		for trial in 6:
+			_pass_setup(pm2, pas_p, rec, cs[2], cs[3], cs[4], cs[5])
+			await physics_frame
+			_pass_setup(pm2, pas_p, rec, cs[2], cs[3], cs[4], cs[5])
+			pm2.charge = cs[6]
+			pm2._pass_to(pas_p, rec, cs[1], cs[6])
+			var r: Array = await _pass_watch(pm2, rec, 300)
+			if pm2.state == "restart" and pm2.restart_kind == "free_kick":
+				off_calls += 1
+			if r[0]:
+				okn += 1
+				tsum += r[1]
+				adv += pm2.rel_x(ht, r[2].x) - pm2.rel_x(ht, cs[3].x)
+			else:
+				who = r[3]
+		var line := "PASS %s: %d/6, ort. süre %.2f s, alıcının ilerlemesi %.1f m%s" % [cs[0], okn, tsum / maxf(okn, 1), adv / maxf(okn, 1), ("" if who == "" else ", kaçan: " + who)]
+		print(line)
+		if okn < cs[7]:
+			pfails.append(line)
+		if cs[0] == "koşmayana ara pas" and okn > 0 and adv / okn > 9.0:
+			pfails.append("Koşmayan oyuncuya ara pas çok uzağa gitti (%.1f m)" % (adv / okn))
+		if cs[0] == "savunma arkasına ara pas" and off_calls > 1:
+			pfails.append("Ara pas sık ofsayt oldu (%d)" % off_calls)
+	# YZ alıcı: rakip takımın pası, YZ takım arkadaşı koşuda karşılar
+	var cpu_mates: Array = foes
+	var cpas: Footballer = cpu_mates[6]
+	var cr: Footballer = cpu_mates[9]
+	var cd: float = pm2.dir_of(1 - ht)
+	var cok := 0
+	for trial in 6:
+		var far := []
+		_pass_setup(pm2, cpas, cr, Vector3(-cd * 5.0, 0, 4.0), Vector3(cd * 10.0, 0, -6.0), Vector3(cd * 6.0, 0, 3.0), far)
+		await physics_frame
+		_pass_setup(pm2, cpas, cr, Vector3(-cd * 5.0, 0, 4.0), Vector3(cd * 10.0, 0, -6.0), Vector3(cd * 6.0, 0, 3.0), far)
+		pm2._pass_to(cpas, cr, "through_ball", 0.4)
+		var r2: Array = await _pass_watch(pm2, cr, 300)
+		if r2[0]:
+			cok += 1
+	print("PASS YZ alıcı ara pas: %d/6" % cok)
+	if cok < 4:
+		pfails.append("YZ alıcı ara pası alamadı: %d/6" % cok)
+	# Hedef seçimi: analog yönündeki oyuncu; analogsuz en yakına değil, pas yolu açık olana
+	_pass_setup(pm2, pas_p, rec, Vector3(0, 0, 0), Vector3(dd * 14.0, 0, 9.0), Vector3.ZERO, [Vector3(dd * 6.0, 0, -4.0)])
+	var other: Footballer = mates[7]
+	other.position = Vector3(dd * 6.0, 0, -6.0)
+	other.vel = Vector3.ZERO
+	var aim_l := Vector3(dd, 0, -1.2).normalized()
+	var pick_l: Dictionary = pm2._choose_pass(pas_p, aim_l, "pass_ball", true, 0.3)
+	var aim_r := Vector3(dd, 0, 0.9).normalized()
+	var pick_r: Dictionary = pm2._choose_pass(pas_p, aim_r, "pass_ball", true, 0.3)
+	var pick_n: Dictionary = pm2._choose_pass(pas_p, Vector3(dd, 0, 0), "pass_ball", false, 0.3)
+	print("PASS SEÇİM: sol analog → %s, sağ analog → %s, analogsuz → %s (yakın ama markajlı %s, açık %s)" % [pick_l.q.pname, pick_r.q.pname, pick_n.q.pname, other.pname, rec.pname])
+	if pick_l.q != other or pick_r.q != rec or pick_n.q != rec:
+		pfails.append("Pas hedefi seçimi yanlış")
+	if not pfails.is_empty():
+		_fail(pfails)
+		return
+	print("PASS ENGINE OK")
+	# Topsuz oyun: top bizdeyken koşu, pas isteme, ofsayt çizgisi
+	pm2.state = "play"
+	pm2.game_time = 300.0
+	for q in pm2.players:
+		q.position = pm2.formation_pos(q, true)
+		q.vel = Vector3.ZERO
+		q.run_t = 0.0
+		q.run_cd = 0.0
+	var was_run := {}
+	var runs := 0
+	var calls := 0
+	var offs := 0
+	var spread := 0.0
+	var nf := 0
+	for fr in 900:
+		if pm2.holder == null or pm2.holder.team != ht or pm2.state != "play":
+			# topu insanın orta sahasına geri ver (testin amacı topsuz koşular)
+			var hp: Footballer = mates[6]
+			pm2.state = "play"
+			pm2.holder = hp
+			pm2.pass_target = null
+			hp.position = Vector3(-dd * 5.0, 0, 0)
+			pm2.ball.position = hp.position + Vector3(0, 0.14, 0)
+			pm2._set_controlled(hp)
+		await physics_frame
+		var line_x: float = pm2.second_last_defender_x(1 - ht)
+		for q in mates:
+			if q.run_t > 0.0 and not was_run.get(q, false):
+				runs += 1
+			was_run[q] = q.run_t > 0.0
+			if q.wants_ball:
+				calls += 1
+			if q != pm2.holder and q.role != "GK" and q.run_t <= 0.0 and pm2.rel_x(ht, q.position.x) > line_x + 2.5 and pm2.rel_x(ht, q.position.x) > pm2.rel_x(ht, pm2.ball.position.x):
+				offs += 1
+		if fr % 30 == 0:
+			var near := 0.0
+			for q in mates:
+				if q != pm2.holder and q.role != "GK":
+					near += pm2.dist2d(q.position, pm2.ball.position)
+			spread += near / 9.0
+			nf += 1
+	print("OFFBALL: savunma arkasına koşu %d, pas isteme %d kare·oyuncu, ofsaytta bekleme %d kare·oyuncu, topa ort. uzaklık %.1f m" % [runs, calls, offs, spread / nf])
+	if calls == 0:
+		_fail(["Topsuz oyuncular pas istemedi"])
+		return
+	if offs > 900:
+		_fail(["Oyuncular sık sık ofsaytta bekliyor (%d)" % offs])
+		return
+	print("OFFBALL OK")
+	pm2.queue_free()
 	print("VALIDATION PASSED")
 	quit(0)

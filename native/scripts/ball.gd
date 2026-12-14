@@ -124,11 +124,17 @@ func roll_visual(delta: float) -> void:
 
 ## t saniye sonraki konumu kabaca tahmin eder (uçuş + yuvarlanma).
 func predict(t: float) -> Vector3:
+	var path := predict_path(t, 0.05)
+	return path[path.size() - 1]
+
+## 0, dt, 2dt … t anlarındaki tahmini konumlar (Ball.step ile aynı model).
+func predict_path(t: float, dt: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
 	var p := position
 	var v := vel
 	var sp := spin
-	var dt := 0.05
 	var n := int(t / dt)
+	out.append(p)
 	for i in n:
 		var s := v.length()
 		v += (Vector3(0, -G, 0) - v * (0.0105 * s) + sp.cross(v) * 0.0105) * dt
@@ -137,9 +143,11 @@ func predict(t: float) -> Vector3:
 		if p.y < R:
 			p.y = R
 			v.y = absf(v.y) * 0.5 if v.y < -1.2 else 0.0
+		if p.y <= R + 0.02 and absf(v.y) < 0.8:
 			var fl := Vector2(v.x, v.z).length()
 			if fl > 0.0:
 				var nf := maxf(0.0, fl - ((1.75 if wet else 2.4) + fl * 0.06) * dt)
 				v.x *= nf / fl
 				v.z *= nf / fl
-	return p
+		out.append(p)
+	return out

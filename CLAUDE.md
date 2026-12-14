@@ -50,6 +50,18 @@
   60 (varsayılan)/30 PİL/EKRAN HIZI (`apply_fps`, eskiden 120 Hz ekranda fizik 120), OTOMATİK GRAFİK (`_perf_check`: oyunun 8-28. sn
   ortalama FPS < 40 → kalite bir kademe iner, sonraki maçtan). validate: `MENU 2.3 OK`. Not: validate SIM'de "Çok az şut" önceki
   sürümde de ara sıra (şut [1, 0]) görülüyor.
+- 2.4.0 (sahip 2026-12-14: "pas verdiğimde arkadaşım pası alabilsin, ara pasa koşu yönünde yetişsin, oyuncular boş alana koşsun"): pas motoru
+  `match.gd`. Kök neden: pas sonrası alıcı insana geçip analog boşken duruyordu; hedef uçuş süresinden bağımsız sabit önden-alma (0.45 s);
+  ara pas yalnız hücum yönüne sabit 4-11 m; havadan pası alan arkadaş topa kafa vurup uzaklaştırıyordu. Yeni: `_plan_pass` (top fiziğiyle
+  `_roll_solve`/`_roll_time`/`_lob_solve`, alıcının hızıyla yinelemeli varış noktası, mesafeye göre şiddet), `_plan_through` (koşu yönü + yan
+  seçenekler, top/koşucu varış eşleşmesi, rakip yetişme payı, şiddet seçimi), `_pass_risk` (koridor: her rakibin çizgiye toptan önce yetişmesi),
+  `_choose_pass` (analog konisi → gevşek koni; risk, mesafe, ilerleme, boş alan, pas isteyen, ofsayt), `_receive_point`/`_receiver_move`
+  (alıcı topu karşılar, ara pasta koşusunu sürdürür; insan alıcı analog bırakılıp yeniden itilene dek otomatik, `recv_auto`), segment ile top
+  yakalama (hızlı top ayaktan geçmez), sert topta ilk kontrol hatası `_heavy_touch`, top yolu önbelleği `_ball_path` (Ball.predict_path), ofsayt
+  çizgisi kare önbelleği. Topsuz: `_support_run` (forvet son savunmacı omzunda + savunma arkasına zamanlı koşu `run_t`, kanat çizgiye açılır,
+  en yakın iki oyuncu pas istasyonu `_find_station`, diğerleri boş alan `_find_space`, kanattan ortada ceza sahası noktaları `_box_slots`, yığılma
+  cezası, ofsayt sınırı), pas isteyen insan takım arkadaşının başında sarı ▼ (`Footballer.set_call`). YZ top sürücü koşucuya ara pası önceler.
+  validate: `PASS ...` 10 senaryo + YZ alıcı + hedef seçimi (`PASS ENGINE OK`), `OFFBALL OK`, SIM'de pas isabeti ve koşu sayısı. Cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

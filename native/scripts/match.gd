@@ -52,6 +52,17 @@ var charging := ""
 var pressing := false
 var full_press := false
 var slide_wait := -1.0
+var recv_auto := false               # pas sonrası alıcı (insan) analog bırakılana dek topa kendisi yönelir
+var recv_free := false
+var pass_kind := ""
+var pass_pt := Vector3.ZERO
+const PASS_VMAX := 28.0
+const PASS_VMIN := 6.0
+const PATH_DT := 0.05
+var _path := PackedVector3Array()
+var _path_frame := -1
+var _line_frame := [-1, -1]
+var _line_val := [0.0, 0.0]
 
 var restart_kind := ""
 var restart_team := 0
@@ -297,7 +308,15 @@ func formation_pos(p: Footballer, kickoff := false) -> Vector3:
 	return Vector3(tx * d, 0, tz * d)
 
 func second_last_defender_x(def_team: int) -> float:
-	## Savunan takımın sondan ikinci oyuncusunun hücum eden takım açısından rel_x değeri.
+	## Savunan takımın sondan ikinci oyuncusunun hücum eden takım açısından rel_x değeri (kare başına önbellekli).
+	var f := Engine.get_physics_frames()
+	if _line_frame[def_team] == f:
+		return _line_val[def_team]
+	_line_frame[def_team] = f
+	_line_val[def_team] = _second_last_x(def_team)
+	return _line_val[def_team]
+
+func _second_last_x(def_team: int) -> float:
 	var att := 1 - def_team
 	var xs: Array = []
 	for q in teams[def_team]:
@@ -609,6 +628,22 @@ func _human_update(delta: float) -> void:
 		desire = flat(tgt - p.position).normalized()
 	elif desire.length() < 0.15 and not have:
 		desire = Vector3.ZERO
+	# Pas alıcısı: analog bırakılıp yeniden itilene dek topu kendisi karşılar (pası veren yönde basılı tutulan
+	# analog alıcıyı toptan uzaklaştırmasın).
+	var auto_recv := false
+	if not have and holder == null and pass_target == p and recv_auto and not pressing:
+		if stick.length() < 0.2:
+			recv_free = true
+		elif recv_free and stick.length() > 0.5:
+			recv_auto = false
+		if recv_auto:
+			var rp := _receive_point(p)
+			if rp.has("point"):
+				auto_recv = true
+				var to_r := flat(rp.point - p.position)
+				var Lr := to_r.length()
+				desire = to_r / Lr * clampf((Lr * 2.6 + 0.4) / max_speed(p, true), 0.0, 1.0) if Lr > 0.15 else Vector3.ZERO
+				sprint = sprint or rp.need > rp.t - 0.35 or Lr > 6.0
 	if p.busy():
 		desire = Vector3.ZERO
 	var spd := max_speed(p, sprint or full_press) * clampf(desire.length(), 0.0, 1.0)
@@ -624,6 +659,8 @@ func _human_update(delta: float) -> void:
 			_try_tackle(p, false, true)
 	if jockey:
 		p.turn_toward(flat(holder.position - p.position), 10.0, delta)
+	if auto_recv and dist2d(p.position, ball.position) < 12.0:
+		p.turn_toward(flat(ball.position - p.position), 7.0, delta)
 	if p.stamina < 1.0 or sprint:
 		p.stamina = clampf(p.stamina + (-0.07 if sprint and desire.length() > 0.3 else 0.03) * delta, 0.0, 1.0)
 	# Eylemler
@@ -724,36 +761,279 @@ func _manual_switch(stick: Vector3) -> void:
 func _human_pass(kind: String) -> void:
 	var p := controlled
 	var stick := _stick()
-	var aim := stick.normalized() if stick.length() > 0.3 else p.forward()
-	var target := _best_pass_target(p, aim, kind == "through_ball", stick.length() > 0.3)
-	if target == null:
-		var pw := 10.0 + charge * 14.0
+	var has_aim := stick.length() > 0.3
+	var aim := stick.normalized() if has_aim else p.forward()
+	var ch := clampf(charge, 0.0, 1.2)
+	var pick := _choose_pass(p, aim, kind, has_aim, ch)
+	if pick.is_empty():
+		var pw := 10.0 + ch * 14.0
 		_kick(p, aim * pw + Vector3.UP * (pw * 0.35 if kind == "lob" else 0.5), "pass")
 		return
-	_pass_to(p, target, kind, charge)
+	_pass_to(p, pick.q, kind, ch, pick.plan)
 
+## Eski arayüz (validate/araçlar): yalnız hedef oyuncuyu döndürür.
 func _best_pass_target(p: Footballer, aim: Vector3, through: bool, strict: bool) -> Footballer:
-	var best: Footballer = null
-	var bs := -INF
-	for q in teams[p.team]:
-		if q == p:
-			continue
-		var to := flat(q.position - p.position)
-		var dd: float = to.length()
-		if dd < 3.0 or dd > 55.0:
-			continue
-		var al := to.normalized().dot(aim)
-		if strict and al < 0.55:
-			continue
-		var sc: float = al * 3.0 - dd * 0.025 + _lane_safety(p.position, q.position, 1 - p.team) * 0.5
-		if through:
-			sc += clampf(rel_x(p.team, q.position.x - p.position.x), -5.0, 20.0) * 0.04
-		if q.role == "GK":
-			sc -= 1.5
-		if sc > bs:
-			bs = sc
-			best = q
+	var pick := _choose_pass(p, aim, "through_ball" if through else "pass_ball", strict, 0.4)
+	return pick.get("q", null)
+
+# ---------------------------------------------------------------- pas motoru
+## Pas hedefi seçimi: yön (analog), alıcının varış noktası, pas koridoru riski, mesafe, ilerleme, boş alan ve
+## pas isteyen koşucular birlikte puanlanır. Analog varsa önce o koni; kimse yoksa koni gevşetilir.
+func _choose_pass(p: Footballer, aim: Vector3, kind: String, strict: bool, ch: float, only_runners := false) -> Dictionary:
+	var res := {}
+	var line := second_last_defender_x(1 - p.team)
+	var brx := rel_x(p.team, ball.position.x)
+	for pass_i in 2:
+		var cone := (0.55 if pass_i == 0 else 0.2) if strict else -2.0
+		var bs := -INF
+		for q in teams[p.team]:
+			if q == p:
+				continue
+			if only_runners and not (q.wants_ball and q.run_t > 0.0):
+				continue
+			var raw: float = dist2d(q.position, p.position)
+			if raw < 3.0 or raw > 60.0:
+				continue
+			var to_q := flat(q.position - p.position).normalized()
+			if strict and to_q.dot(aim) < cone - 0.3:
+				continue
+			var plan := _plan_pass(p, q, kind, ch, aim if strict else Vector3.ZERO)
+			var to := flat(plan.point - p.position)
+			var dd := to.length()
+			var al := maxf(to.normalized().dot(aim) if dd > 0.5 else 1.0, to_q.dot(aim))
+			if strict and al < cone:
+				continue
+			var sc: float = al * (3.0 if strict else 0.8) - float(plan.risk) * 2.6 - dd * 0.018
+			sc += clampf(rel_x(p.team, plan.point.x - p.position.x), -10.0, 25.0) * (0.05 if kind == "through_ball" else 0.025)
+			sc += clampf(_space_at(plan.point, 1 - p.team), 0.0, 8.0) * 0.08
+			if q.wants_ball:
+				sc += 0.9 if kind == "through_ball" else 0.4
+			if not plan.reach:
+				sc -= 2.0
+			if q.role == "GK":
+				sc -= 2.0
+			var qrx := rel_x(q.team, q.position.x)
+			if qrx > 0.0 and qrx > brx and qrx > line + 0.4:
+				sc -= 1.6          # ofsayttaki oyuncu
+			if sc > bs:
+				bs = sc
+				res = {"q": q, "plan": plan, "score": sc}
+		if not res.is_empty() or not strict:
+			break
+	return res
+
+## Yerde yuvarlanan topun yavaşlaması (Ball.step ile aynı model: sürtünme + hava direnci).
+func _roll_decel(f: float) -> float:
+	return (1.75 if Ball.wet else 2.4) + f * 0.06 + 0.0105 * f * f
+
+## Topun dist metreye end_speed hızla varması için gereken ilk hız (x) ve süre (y): geriye doğru entegrasyon.
+func _roll_solve(dist: float, end_speed: float) -> Vector2:
+	var v := maxf(end_speed, 0.5)
+	var s := 0.0
+	var t := 0.0
+	var dt := 0.04
+	while s < dist and t < 6.0:
+		var vm := v + _roll_decel(v) * dt * 0.5
+		var step := vm * dt
+		if s + step > dist:
+			var h := (dist - s) / vm
+			v += _roll_decel(vm) * h
+			t += h
+			break
+		v += _roll_decel(vm) * dt
+		s += step
+		t += dt
+	return Vector2(v, t)
+
+## v0 ile atılan top dist metreye kaç saniyede (x), hangi hızla (y) varır; varamazsa x = INF.
+func _roll_time(v0: float, dist: float) -> Vector2:
+	var v := v0
+	var s := 0.0
+	var t := 0.0
+	var dt := 0.04
+	while s < dist:
+		var vm := v - _roll_decel(v) * dt * 0.5
+		if vm <= 0.05:
+			return Vector2(INF, 0.0)
+		if s + vm * dt > dist:
+			var h := (dist - s) / vm
+			return Vector2(t + h, maxf(v - _roll_decel(vm) * h, 0.0))
+		v -= _roll_decel(vm) * dt
+		s += vm * dt
+		t += dt
+		if t > 8.0:
+			return Vector2(INF, 0.0)
+	return Vector2(t, v)
+
+## Bir oyuncunun bir noktaya varış süresi: mevcut hızından hızlanma, dönüş kaybı ve tepki süresi.
+func _run_time(q: Footballer, pt: Vector3, react := 0.12, reach := 0.0) -> float:
+	var to := flat(pt - q.position)
+	var L := to.length()
+	if L <= reach + 0.05:
+		return 0.0
+	var dir := to / L
+	L -= reach
+	var vmax := max_speed(q, true)
+	var u := clampf(flat(q.vel).dot(dir), 0.0, vmax)
+	var A := 9.0
+	var ta := (vmax - u) / A
+	var da := (u + vmax) * 0.5 * ta
+	var t: float
+	if L <= da:
+		t = (-u + sqrt(u * u + 2.0 * A * L)) / A
+	else:
+		t = ta + (L - da) / vmax
+	return t + (1.0 - q.forward().dot(dir)) * 0.16 + react
+
+func _clamp_pitch(v: Vector3, m: float) -> Vector3:
+	return Vector3(clampf(v.x, -HX + m, HX - m), 0.0, clampf(v.z, -HZ + m, HZ - m))
+
+func _space_at(pt: Vector3, opp: int) -> float:
+	var best := INF
+	for o in teams[opp]:
+		best = minf(best, dist2d(o.position, pt))
 	return best
+
+## Pas planı: alıcının topu karşılayacağı nokta, ilk hız, uçuş süresi, koridor riski (0 güvenli … 1 kesilir).
+func _plan_pass(p: Footballer, q: Footballer, kind: String, ch: float, aim := Vector3.ZERO) -> Dictionary:
+	if kind == "through_ball":
+		return _plan_through(p, q, ch, aim)
+	var from := flat(ball.position)
+	var qp := flat(q.position)
+	var qv := flat(q.vel)
+	var pt := qp
+	var v0 := 0.0
+	var t := 0.0
+	for it in 3:
+		var d := dist2d(from, pt)
+		if kind == "lob":
+			var lv := _lob_solve(d)
+			v0 = lv.x
+			t = lv.y
+		else:
+			# Pas şiddeti mesafeye göre: kısa paslar yumuşak, uzunlar yeterince hızlı varır
+			var end := clampf(3.8 + d * 0.11, 4.5, 8.0) + ch * 1.0
+			var r := _roll_solve(d, end)
+			v0 = r.x
+			t = r.y
+			if v0 > PASS_VMAX:
+				v0 = PASS_VMAX
+				t = minf(_roll_time(v0, d).x, 4.0)
+		# Alıcı koşuyorsa topu önünde karşılar (uzun yolda tahmin biraz kısaltılır: alıcı zaten topa yönelir)
+		pt = _clamp_pitch(qp + qv * (minf(t, 1.6) * 0.85 if kind != "lob" else minf(t, 1.2) * 0.6), 1.2)
+	return {"point": pt, "v0": v0, "t": t, "risk": _pass_risk(p, from, pt, v0, t, kind), "reach": true, "kind": kind}
+
+## Ara pas: top, alıcının koşu yönündeki boş alana; topun ve alıcının varış süreleri eşlenir, rakiplerin
+## o noktaya yetişme süresi ölçülür. Koşmayan oyuncuya kısa ara pas.
+func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dictionary:
+	var from := flat(ball.position)
+	var qp := flat(q.position)
+	var qv := flat(q.vel)
+	var spd := qv.length()
+	var g := opp_goal(p.team)
+	var att := Vector3(dir_of(p.team), 0, 0)
+	if rel_x(p.team, q.position.x) > 26.0:
+		att = (att + flat(g - qp).normalized()).normalized()
+	var rd := att
+	if spd > 2.0:
+		var vd := qv / spd
+		if vd.dot(att) > -0.25:
+			rd = (vd * 0.7 + att * 0.3).normalized()       # yan / çapraz koşular dahil
+	if aim.length() > 0.1 and aim.dot(att) > -0.3:
+		rd = (rd * 0.65 + aim.normalized() * 0.35).normalized()
+	var vmax := max_speed(q, true)
+	var runf := clampf(maxf(qv.dot(rd), 0.0) / vmax, 0.0, 1.0)
+	var smax := 4.5 + runf * 9.0 + ch * 7.0
+	var best := {}
+	var bs := -INF
+	var s := 2.0
+	var side := Vector3(-rd.z, 0, rd.x)
+	while s <= smax + 0.01:
+		for lat in [0.0, -2.5, 2.5]:
+			var pt := _clamp_pitch(qp + rd * s + side * lat * clampf(s / 8.0, 0.0, 1.0), 2.2)
+			var dd := dist2d(from, pt)
+			var bdir := flat(pt - from).normalized()
+			var tr := _run_time(q, pt, 0.05, 0.5)
+			# Şiddet: topun varışı koşucunun varışıyla eşleşecek biçimde seçilir (uzak ara pas daha sert)
+			var v0 := 0.0
+			var tb := INF
+			var e0 := clampf(4.2 + 2.5 * bdir.dot(rd), 3.0, 7.0)
+			for end in [e0, e0 + 3.0, e0 + 6.0]:
+				var r := _roll_solve(dd, end)
+				var cv := r.x
+				var ct := r.y
+				if cv > PASS_VMAX:
+					cv = PASS_VMAX
+					ct = minf(_roll_time(cv, dd).x, 4.0)
+				if v0 == 0.0 or absf(ct - tr - 0.15) < absf(tb - tr - 0.15):
+					v0 = cv
+					tb = ct
+				if ct <= tr + 0.35:
+					break
+			var opp := INF
+			for o in teams[1 - p.team]:
+				opp = minf(opp, _run_time(o, pt, 0.3, 1.3 if o.role == "GK" else 0.7))
+			var arrive := maxf(tb, tr)
+			var lane := _pass_risk(p, from, pt, v0, tb, "pass_ball")
+			var sc := -absf(tb - tr - 0.15) * 2.5 + clampf(opp - arrive, -1.0, 1.0) * 2.0 + s * (0.04 + 0.06 * ch) - lane * 2.2 - absf(lat) * 0.08
+			if sc > bs:
+				bs = sc
+				best = {"point": pt, "v0": v0, "t": tb, "tr": tr, "margin": opp - arrive, "kind": "through_ball", "lane": lane}
+		s += 1.5
+	best["risk"] = maxf(float(best.lane), clampf(0.5 - float(best.margin) * 1.25, 0.0, 1.0))
+	best["reach"] = float(best.tr) < float(best.t) + 0.7
+	return best
+
+## Havadan pas: topun d metre ötede yere inmesi için gereken hız (x) ve uçuş süresi (y); hava direnciyle simülasyon.
+func _lob_solve(d: float) -> Vector2:
+	var ang := deg_to_rad(32.0 + clampf(d, 0, 50) * 0.2)
+	var sp := sqrt(9.81 * maxf(d, 1.0) / sin(2.0 * ang)) * (1.04 + d * 0.0016)
+	var t := 0.0
+	for it in 3:
+		var pv := Vector2(sp * cos(ang), sp * sin(ang))
+		var pos := Vector2(0, Ball.R)
+		var dt := 0.02
+		t = 0.0
+		while t < 5.0:
+			var sv := pv.length()
+			pv += (Vector2(0, -Ball.G) - pv * (0.0105 * sv)) * dt
+			pos += pv * dt
+			t += dt
+			if pos.y <= Ball.R and pv.y < 0.0:
+				break
+		if pos.x < 0.5:
+			break
+		sp *= clampf(sqrt(maxf(d, 1.0) / pos.x), 0.8, 1.25)
+	return Vector2(sp, t)
+
+## Pas koridoru: her rakibin top çizgisine (en yakın noktaya) topun oraya varmasından önce yetişip yetişemeyeceği.
+func _pass_risk(p: Footballer, from: Vector3, pt: Vector3, v0: float, t: float, kind: String) -> float:
+	var ab := flat(pt - from)
+	var D := ab.length()
+	if D < 0.5 or t <= 0.0:
+		return 0.0
+	var lob := kind == "lob"
+	var ve := maxf(2.0 * D / t - v0, 0.5)
+	var a := (v0 - ve) / t
+	var worst := 0.0
+	for o in teams[1 - p.team]:
+		var ao := flat(o.position - from)
+		var u := clampf(ao.dot(ab) / (D * D), 0.0, 1.0)
+		if lob and u > 0.12 and u < 0.82:
+			continue                    # top havada: araya giren yetişemez
+		var dperp := (ao - ab * u).length()
+		var s := u * D
+		var tb: float
+		if lob:
+			tb = t * u
+		elif a > 0.01:
+			tb = (v0 - sqrt(maxf(v0 * v0 - 2.0 * a * s, 0.0))) / a
+		else:
+			tb = s / maxf(v0, 0.1)
+		var reach := 1.4 if o.role == "GK" else 0.85
+		var td := maxf(0.0, dperp - reach) / (max_speed(o, true) * 0.9) + 0.28
+		worst = maxf(worst, clampf(0.5 - (td - tb) * 1.25, 0.0, 1.0))
+	return worst
 
 func _lane_safety(a: Vector3, b: Vector3, opp: int) -> float:
 	var ab := flat(b - a)
@@ -779,6 +1059,7 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 	last_touch = p
 	last_kicker = p
 	kick_lock = 0.28
+	_path_frame = -1
 	ball.vel = v
 	ball.spin = spin
 	ball.position.y = maxf(ball.position.y, Ball.R + 0.01)
@@ -797,13 +1078,10 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 	if kind != "shot":
 		shot_live = false
 
-func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float) -> void:
-	var lead := 0.45 if kind != "through_ball" else 1.05
-	var tgt := q.position + q.vel * lead
-	if kind == "through_ball":
-		tgt += Vector3(dir_of(p.team), 0, 0) * (4.0 + ch * 7.0)
-	tgt.x = clampf(tgt.x, -HX + 1.0, HX - 1.0)
-	tgt.z = clampf(tgt.z, -HZ + 1.0, HZ - 1.0)
+func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {}) -> void:
+	if plan.is_empty():
+		plan = _plan_pass(p, q, kind, ch)
+	var tgt: Vector3 = plan.point
 	var acc_err: float = (1.05 - p.stat("passing")) * 0.6 + (0.0 if p.team == human_team else float(diff.pass_err))
 	var to := flat(tgt - ball.position)
 	var d := to.length()
@@ -816,20 +1094,80 @@ func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float) -> void:
 	var v: Vector3
 	if kind == "lob":
 		var ang := deg_to_rad(32.0 + clampf(d, 0, 50) * 0.2)
-		var sp := sqrt(9.81 * d / sin(2.0 * ang)) * (1.04 + d * 0.0016) * sp_err
+		var sp := _lob_solve(d).x * sp_err
 		v = to.normalized() * sp * cos(ang) + Vector3.UP * sp * sin(ang)
 	else:
-		var end_speed := 6.5 if kind == "pass_ball" else 8.0
-		var sp := sqrt(end_speed * end_speed + 2.0 * (2.4 + 0.1 * 12.0) * d) * 0.98
-		sp = clampf(sp * sp_err, 8.0, 27.0)
+		var sp := clampf(float(plan.v0) * sp_err, PASS_VMIN, PASS_VMAX)
 		v = to.normalized() * sp + Vector3.UP * 0.6
 	stats.passes[p.team] += 1
 	p.ms.pas += 1
 	pass_target = q
+	pass_kind = kind
+	pass_pt = tgt
+	recv_auto = true
+	recv_free = false
+	q.run_t = 0.0
 	offside_flag = _check_offside(p, q)
 	_kick(p, v, "pass")
 	if p.team == human_team:
 		_set_controlled(q)
+
+## Pas alıcısının topu karşılayacağı nokta: topa doğru hareket ederek en erken yetişebildiği yer (ilk kontrol).
+## Ara pasta koşucu planlanan noktaya doğru koşusunu sürdürür (geri dönüp topu karşılamaz); normal pasta
+## topa en çok birkaç metre gelir (rakip pas yoluna girmişse en erken noktayı seçer).
+func _receive_point(q: Footballer) -> Dictionary:
+	var path := _ball_path()
+	var n := path.size()
+	var first := {}
+	var keep := 2.5 if pass_kind == "through_ball" else 4.0
+	var urgent := pass_kind != "through_ball" and _space_at(q.position, 1 - q.team) < 4.0
+	for k in range(1, n):
+		var bp := path[k]
+		if bp.y > 1.9:
+			continue
+		var t := k * PATH_DT
+		var need := _run_time(q, bp, 0.0, 0.1)
+		if need <= t:
+			var r := {"point": Vector3(bp.x, 0, bp.z), "t": t, "need": need}
+			if first.is_empty():
+				first = r
+				if urgent or pass_target != q:
+					return r
+			if dist2d(bp, pass_pt) < keep or rel_x(q.team, bp.x) > rel_x(q.team, pass_pt.x):
+				return r
+	if not first.is_empty():
+		return first
+	# Yetişemiyor: topun ilk yere ineceği / duracağı yere koşar
+	for k in range(1, n):
+		if path[k].y <= 1.8 and path[k - 1].y > path[k].y:
+			return {"point": Vector3(path[k].x, 0, path[k].z), "t": k * PATH_DT, "need": INF, "chase": true}
+	var last := path[n - 1]
+	return {"point": Vector3(last.x, 0, last.z), "t": (n - 1) * PATH_DT, "need": INF, "chase": true}
+
+## Topun önümüzdeki 3 sn'lik yolu (kare başına bir kez hesaplanır; vuruşta yenilenir).
+func _ball_path() -> PackedVector3Array:
+	var f := Engine.get_physics_frames()
+	if f != _path_frame:
+		_path_frame = f
+		_path = ball.predict_path(3.0, PATH_DT)
+	return _path
+
+func _receiver_move(q: Footballer, delta: float) -> bool:
+	## YZ alıcı: karşılama noktasına koşar, topa döner. Yetişemiyorsa false.
+	var rp := _receive_point(q)
+	var tgt: Vector3 = rp.point
+	var sprint: bool = rp.need > rp.t - 0.35 or dist2d(q.position, tgt) > 6.0
+	_move_to(q, tgt, sprint, delta)
+	if dist2d(q.position, ball.position) < 12.0:
+		q.turn_toward(flat(ball.position - q.position), 7.0, delta)
+	return true
+
+func _seg_dist2d(a: Vector3, b: Vector3, c: Vector3) -> float:
+	var ab := Vector2(b.x - a.x, b.z - a.z)
+	var ac := Vector2(c.x - a.x, c.z - a.z)
+	var L2 := ab.length_squared()
+	var u := clampf(ac.dot(ab) / L2, 0.0, 1.0) if L2 > 0.0001 else 0.0
+	return (ac - ab * u).length()
 
 func _check_offside(passer: Footballer, q: Footballer) -> Footballer:
 	if state == "restart" and restart_kind in ["throw_in", "corner", "goal_kick"]:
@@ -858,6 +1196,7 @@ func _cross(p: Footballer, stick: Vector3) -> void:
 		if sc > bs:
 			bs = sc
 			best = q
+	pass_kind = "cross"
 	if best:
 		pass_target = best
 		box_target = best.position + best.vel * 0.9
@@ -931,25 +1270,15 @@ func _ai_shoot(p: Footballer, power: float) -> void:
 	_shoot(p, power + rng.randf_range(-0.1, 0.15), aim, rng.randf() < 0.35, 1.0)
 
 func _ai_pass(p: Footballer, safe: bool) -> void:
-	var best: Footballer = null
-	var bs := -INF
-	for q in teams[p.team]:
-		if q == p:
-			continue
-		var dd: float = dist2d(p.position, q.position)
-		if dd < 4.0 or dd > 40.0:
-			continue
-		var prog := rel_x(p.team, q.position.x - p.position.x)
-		var sc: float = _lane_safety(p.position, q.position, 1 - p.team) * 0.9 + clampf(prog, -15, 25) * (0.05 if safe else 0.1) - dd * 0.02
-		if q.role == "GK":
-			sc -= 2.0
-		if sc > bs:
-			bs = sc
-			best = q
-	if best:
-		_pass_to(p, best, "pass_ball" if dist2d(p.position, best.position) < 28 else "lob", 0.4)
-	else:
+	var pick := _choose_pass(p, Vector3(dir_of(p.team), 0, 0), "pass_ball", false, 0.3 if safe else 0.5)
+	if pick.is_empty():
 		_kick(p, p.forward() * 14.0 + Vector3.UP * 4.0, "pass")
+		return
+	var q: Footballer = pick.q
+	if dist2d(p.position, q.position) < 28.0:
+		_pass_to(p, q, "pass_ball", 0.4, pick.plan)
+	else:
+		_pass_to(p, q, "lob", 0.4)
 
 func _ai_clear(p: Footballer) -> void:
 	var d := dir_of(p.team)
@@ -1393,9 +1722,10 @@ func _interceptor(team: int) -> Footballer:
 		if p.role == "GK" and not _in_own_box(p, ball.position):
 			continue
 		var sp := max_speed(p, true)
+		var path := _ball_path()
 		for k in range(0, 16):
 			var t := k * 0.15
-			var bp := ball.predict(t) if k > 0 else ball.position
+			var bp := path[mini(k * 3, path.size() - 1)]
 			if bp.y > 2.4:
 				continue
 			var need := maxf(0.0, dist2d(p.position, bp) - 0.6) / sp + 0.15
@@ -1412,9 +1742,16 @@ func _ai_update(delta: float) -> void:
 	var pressers := [null, null]
 	var covers := [null, null]
 	var chasers2 := [null, null]
+	var recv_ok := false
+	var supp: Array = []
 	if holder == null:
 		chasers[0] = _interceptor(0)
 		chasers[1] = _interceptor(1)
+		# Pas yolda: alıcı topa yetişebiliyorsa topa o gider (takım arkadaşı araya girip pası kesmez)
+		if pass_target != null and is_instance_valid(pass_target) and last_touch != null and last_touch.team == pass_target.team:
+			recv_ok = pass_target == controlled or _receive_point(pass_target).need != INF
+			if recv_ok:
+				chasers[pass_target.team] = pass_target
 		for tm in 2:
 			var bd2 := INF
 			for q in teams[tm]:
@@ -1438,12 +1775,15 @@ func _ai_update(delta: float) -> void:
 				covers[def] = q
 				break
 			k += 1
+		supp = _support_ranks(holder)
+		_box_slots(holder)
 	if human_team >= 0 and holder == null and chasers[human_team] != null and controlled != chasers[human_team]:
 		if last_touch == null or last_touch.team != human_team or pass_target == null:
 			_auto_switch()
 	elif human_team >= 0 and holder != null and holder.team != human_team:
 		_auto_switch()
 	for p in players:
+		p.wants_ball = false
 		if p == controlled and not (p.role == "GK" and (shot_live or p.anim == "dive")):
 			continue
 		if p.role == "GK" and p.anim == "dive":
@@ -1466,13 +1806,16 @@ func _ai_update(delta: float) -> void:
 					continue
 		var target := formation_pos(p)
 		var sprint := false
-		if holder == null and p == chasers[p.team]:
+		if holder == null and p == chasers[p.team] and not (recv_ok and pass_target == p):
 			var t := clampf(dist2d(p.position, ball.position) / max_speed(p, true), 0.0, 2.0)
 			target = ball.predict(t)
 			sprint = true
 		elif holder == null and pass_target == p:
 			target = ball.predict(0.5)
 			sprint = true
+			if recv_ok and _receiver_move(p, delta):
+				p.stance = PlayerModel.ST_NONE
+				continue
 		elif holder == null and p == chasers2[p.team]:
 			# İkinci adam: sahipsiz topa destek için yaklaşır (sekenleri toplar)
 			var t2 := clampf(dist2d(p.position, ball.position) / max_speed(p, true), 0.0, 2.0)
@@ -1508,8 +1851,8 @@ func _ai_update(delta: float) -> void:
 					target = target.lerp(holder.position.lerp(own_goal(p.team), 0.3), 0.3 * (1.0 - db / 16.0))
 				sprint = dist2d(p.position, target) > 10.0
 		elif holder != null and holder.team == p.team:
-			target = _support_run(p, target)
-			sprint = dist2d(p.position, target) > 6.0
+			target = _support_run(p, target, supp.find(p), delta)
+			sprint = p.run_t > 0.0 or dist2d(p.position, target) > 5.0
 		if p.team == human_team and second_press == p and (holder == null or holder.team == human_team):
 			second_press = null
 		var jk: bool = holder != null and holder.team != p.team and not sprint and dist2d(p.position, holder.position) < 2.6 and (p == pressers[p.team] or p == covers[p.team])
@@ -1517,6 +1860,12 @@ func _ai_update(delta: float) -> void:
 		_move_to(p, target, sprint, delta)
 		if jk:
 			p.turn_toward(flat(holder.position - p.position), 9.0, delta)
+
+	# Pas isteyen takım arkadaşları: top insandayken başlarında işaret
+	if human_team >= 0:
+		var show := holder != null and holder == controlled and state == "play"
+		for q in teams[human_team]:
+			q.set_call(show and q.wants_ball and q != controlled)
 
 func _nearest_attacker(p: Footballer) -> Footballer:
 	var best: Footballer = null
@@ -1530,26 +1879,181 @@ func _nearest_attacker(p: Footballer) -> Footballer:
 			best = o
 	return best
 
-func _support_run(p: Footballer, base: Vector3) -> Vector3:
+## Top sahibine en yakın iki saha oyuncusu: kısa pas / duvar pası istasyonu olurlar.
+func _support_ranks(h: Footballer) -> Array:
+	var arr: Array = []
+	for q in teams[h.team]:
+		if q != h and q.role != "GK" and q.run_t <= 0.0:
+			arr.append(q)
+	arr.sort_custom(func(a, b): return dist2d(a.position, h.position) < dist2d(b.position, h.position))
+	return arr.slice(0, 2)
+
+var _box := {}
+## Kanattan orta pozisyonu: ceza sahasına zamanlamalı koşu noktaları (ön direk, penaltı noktası, arka direk, ceza yayı).
+func _box_slots(h: Footballer) -> void:
+	_box.clear()
+	var bx := rel_x(h.team, h.position.x)
+	if bx < 22.0 or absf(h.position.z) < 13.0:
+		return
+	var d := dir_of(h.team)
+	var g := opp_goal(h.team)
+	var sz := signf(h.position.z)
+	var late := bx > 34.0          # top çizgiye yaklaştı: koşucular ceza sahasına girer
+	var depth := 0.0 if late else 5.0
+	var spots := [Vector3(g.x - d * (5.5 + depth), 0, sz * 2.5), Vector3(g.x - d * (7.0 + depth), 0, -sz * 4.0),
+		Vector3(g.x - d * (11.0 + depth), 0, 0.0), Vector3(g.x - d * 17.5, 0, -sz * 6.0)]
+	var cands: Array = []
+	for q in teams[h.team]:
+		if q != h and (q.role == "FWD" or (q.role == "MID" and q.slot.x > -22.0)):
+			cands.append(q)
+	for spot in spots:
+		var best: Footballer = null
+		var bd := INF
+		for q in cands:
+			if _box.has(q):
+				continue
+			var dd: float = dist2d(q.position, spot)
+			if dd < bd:
+				bd = dd
+				best = q
+		if best:
+			_box[best] = spot
+
+## Topsuz oyuncu: savunma arkasına koşu, kanat genişliği, pas istasyonu, ceza sahası koşuları, boş alan arayışı.
+## Ofsayt çizgisi gözetilir; oyuncular birbirinin koşu yolunu kapatmaz (ayrışma), dizilişin iskeleti korunur.
+func _support_run(p: Footballer, base: Vector3, rank: int, delta: float) -> Vector3:
 	var d := dir_of(p.team)
-	var t := base
 	var bx := rel_x(p.team, holder.position.x)
-	if p.role == "FWD":
-		var line := second_last_defender_x(1 - p.team)
-		var phase := sin(Time.get_ticks_msec() * 0.0007 + p.index * 1.7)
-		var rx := clampf(line - 0.6 + (phase * 4.0 if phase < 0 else 0.0), bx - 4.0, 50.0)
-		t.x = rx * d
-		if phase > 0.6 and rel_x(p.team, p.position.x) < line - 0.5:
-			t.x = (line - 0.3) * d
-	elif p.role == "MID":
-		t.x = clampf(rel_x(p.team, t.x), bx - 12.0, bx + 10.0) * d
-	# Kendini pas için aç: en yakın rakipten uzaklaş
+	var line := second_last_defender_x(1 - p.team)
+	var lim := maxf(line - 0.8, bx)
+	var prx := rel_x(p.team, p.position.x)
+	p.run_cd -= delta
+	# 1) Savunma arkasına koşu sürüyor
+	if p.run_t > 0.0:
+		p.run_t -= delta
+		if p.run_t <= 0.0 or prx > rel_x(p.team, p.run_goal.x) - 1.5 or bx > line:
+			p.run_t = 0.0
+			p.run_cd = rng.randf_range(3.5, 6.0)
+		else:
+			p.wants_ball = prx <= line + 0.3        # ofsayta düşünce pas istemez
+			return p.run_goal
+	# 2) Orta pozisyonu: ceza sahasına koşu
+	if _box.has(p):
+		var spot: Vector3 = _box[p]
+		p.wants_ball = dist2d(p.position, spot) < 3.0
+		return spot
+	var t := base
+	var wide := absf(p.slot.y) >= 17.0 and p.role != "DEF"
+	# 3) Koşu başlat: top sahibi rahat ve ileri bakabiliyor, oyuncu çizgide (ofsaytta değil), arkada alan var
+	if p.run_cd <= 0.0 and p.role != "DEF" and (p.role == "FWD" or wide or p.slot.x > -12.0):
+		var room := line < 42.0 and line > bx + 4.0
+		var ready := prx <= line + 0.2 and prx > line - (18.0 if p.role == "FWD" else 10.0)
+		var calm := _nearest_opp_dist(holder) > 1.7 and holder.role != "GK" and bx > -25.0
+		var rate := (1.2 if p.role == "FWD" else 0.35) * (1.4 if styles[p.team] == "counter" else 1.0)
+		if room and ready and calm and _runners(p.team) < 2 and rng.randf() < rate * delta:
+			p.run_t = rng.randf_range(2.0, 2.8)
+			var gx := minf(line + rng.randf_range(9.0, 15.0), 45.0)
+			var gz: float
+			if wide:
+				gz = p.position.z * 0.6                                # kanattan içeri çapraz koşu
+			else:
+				var side := -signf(p.position.z) if absf(p.position.z) > 4.0 else (1.0 if rng.randf() < 0.5 else -1.0)
+				gz = p.position.z + side * rng.randf_range(2.0, 8.0)   # çapraz / yan koşu
+			p.run_goal = _clamp_pitch(Vector3(gx * d, 0, gz), 3.0)
+			p.wants_ball = true
+			return p.run_goal
+	# 4) Kanat oyuncusu çizgiye açılır (top kendi kanadında ve yakınsa içeri pas seçeneği olur)
+	if wide:
+		var sz := signf(p.slot.y * d) if p.slot.y != 0.0 else 1.0
+		var near_wing := signf(holder.position.z) == sz and absf(holder.position.z) > 12.0 and dist2d(holder.position, p.position) < 22.0
+		t.z = sz * (HZ - (9.0 if near_wing else 3.5))
+		t.x = clampf(bx + (6.0 if p.role == "FWD" else 3.0), -30.0, 46.0) * d
+	# Forvet son savunmacının omzunda bekler (topun en çok 25 m önünde): koşuya hazır, ofsayta düşmeden
+	if p.role == "FWD" and not wide and rank < 0:
+		t.x = maxf(rel_x(p.team, t.x), minf(lim - 1.5, bx + 25.0)) * d
+	# 5) Pas istasyonu: en yakın iki oyuncu açık pas yolunda, uygun mesafede (biri duvar pası için yakın)
+	if rank >= 0:
+		p.space_t -= delta
+		if p.space_t <= 0.0 or p.space_pt == Vector3.ZERO:
+			p.space_t = rng.randf_range(0.35, 0.5)
+			p.space_pt = _find_station(p, rank, lim)
+		t = p.space_pt
+	elif p.role != "DEF":
+		# 6) Diğerleri: dizilişteki yerine yakın en boş alan (birkaç adayda periyodik arama)
+		p.space_t -= delta
+		if p.space_t <= 0.0:
+			p.space_t = rng.randf_range(0.5, 0.8)
+			p.space_pt = _find_space(p, t, lim) - t
+		t += p.space_pt
+	# Ofsayt: koşu dışında çizginin gerisinde kal
+	if rel_x(p.team, t.x) > lim:
+		t.x = lim * d
+	# Kendini pas için aç: dibindeki rakipten uzaklaş
 	var o := _nearest_attacker(p)
-	if o and dist2d(o.position, p.position) < 4.0:
-		t += flat(p.position - o.position).normalized() * 3.0
-	t.x = clampf(t.x, -HX + 1.5, HX - 1.5)
-	t.z = clampf(t.z, -HZ + 1.5, HZ - 1.5)
+	if o and dist2d(o.position, p.position) < 3.5:
+		t += flat(p.position - o.position).normalized() * 2.5
+	t = _clamp_pitch(t, 1.5)
+	var ln := _lane_safety(holder.position, p.position, 1 - p.team)
+	var dh := dist2d(p.position, holder.position)
+	p.wants_ball = p.wants_ball or (ln > 2.2 and dh > 6.0 and dh < 28.0 and _space_at(p.position, 1 - p.team) > 3.5 and rank >= 0)
 	return t
+
+func _runners(team: int) -> int:
+	var n := 0
+	for q in teams[team]:
+		if q.run_t > 0.0:
+			n += 1
+	return n
+
+func _mate_crowd(p: Footballer, c: Vector3) -> float:
+	## Takım arkadaşlarına yakınlık cezası (yığılma ve koşu yolu kapatma olmasın).
+	var pen := 0.0
+	for m in teams[p.team]:
+		if m == p or m == holder:
+			continue
+		var dm: float = dist2d(m.position, c)
+		if dm < 7.0:
+			pen += (7.0 - dm) * 0.3
+	return pen
+
+func _find_station(p: Footballer, rank: int, lim: float) -> Vector3:
+	var h := holder
+	var d := dir_of(p.team)
+	var r := 9.0 if rank == 0 else 14.0
+	var best := p.position
+	var bs := -INF
+	var fpos := formation_pos(p)
+	for deg in [-150.0, -110.0, -70.0, -40.0, -15.0, 15.0, 40.0, 70.0, 110.0, 150.0]:
+		var dirv := Vector3(d, 0, 0).rotated(Vector3.UP, deg_to_rad(deg))
+		var c := _clamp_pitch(h.position + dirv * r, 2.0)
+		if rel_x(p.team, c.x) > lim:
+			continue
+		var sc := clampf(_lane_safety(h.position, c, 1 - p.team), 0.0, 4.0) * 0.6
+		sc += clampf(_space_at(c, 1 - p.team), 0.0, 8.0) * 0.2
+		sc += clampf(rel_x(p.team, c.x - h.position.x), -10.0, 14.0) * (0.03 if rank == 0 else 0.06)
+		sc -= _mate_crowd(p, c)
+		sc -= dist2d(p.position, c) * 0.06
+		sc -= dist2d(fpos, c) * 0.03                       # taktik iskelet
+		if sc > bs:
+			bs = sc
+			best = c
+	return best
+
+func _find_space(p: Footballer, base: Vector3, lim: float) -> Vector3:
+	var best := base
+	var bs := -INF
+	for off in [Vector3.ZERO, Vector3(0, 0, 5), Vector3(0, 0, -5), Vector3(4, 0, 0), Vector3(-4, 0, 0)]:
+		var c := _clamp_pitch(base + off, 2.0)
+		if rel_x(p.team, c.x) > lim and off != Vector3.ZERO:
+			continue
+		var sc := clampf(_lane_safety(holder.position, c, 1 - p.team), 0.0, 4.0) * 0.4
+		sc += clampf(_space_at(c, 1 - p.team), 0.0, 8.0) * 0.15
+		sc -= _mate_crowd(p, c)
+		sc -= off.length() * 0.08
+		if sc > bs:
+			bs = sc
+			best = c
+	return best
 
 func _carrier_ai(p: Footballer, delta: float) -> void:
 	p.think_t -= delta
@@ -1606,26 +2110,40 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 		return
 	var pass_chance := (0.07 if pressure > 4.5 else 0.22) + (0.5 if pressure < 2.2 else 0.0) + (0.1 if rel_x(p.team, p.position.x) < -10.0 else 0.0) - (0.1 if dist_g < 32.0 else 0.0)
 	pass_chance += {"possession": 0.1, "counter": 0.04}.get(sty, 0.0)
-	if rng.randf() < pass_chance:
-		var best: Footballer = null
-		var bs := 0.6 if pressure > 2.6 else -INF
-		for q in teams[p.team]:
-			if q == p or q.role == "GK":
-				continue
-			var dd: float = dist2d(p.position, q.position)
-			if dd < 5.0 or dd > 38.0:
-				continue
-			var prog := rel_x(p.team, q.position.x - p.position.x)
-			var sc: float = _lane_safety(p.position, q.position, 1 - p.team) * 0.7 + clampf(prog, -12.0, 28.0) * 0.06 - dd * 0.015
-			if _nearest_opp_dist(q) < 2.0:
-				sc -= 0.8
-			if sc > bs:
-				bs = sc
-				best = q
-		if best:
-			var through := best.role == "FWD" and rng.randf() < (0.7 if sty == "counter" else 0.45) and rel_x(p.team, best.position.x) > 10.0
-			var kind := "through_ball" if through else ("lob" if _lane_safety(p.position, best.position, 1 - p.team) < 0.8 and dist2d(p.position, best.position) > 18.0 else "pass_ball")
-			_pass_to(p, best, kind, 0.4)
+	var want_pass := rng.randf() < pass_chance
+	if want_pass or _runner_ready(p):
+		var aim := Vector3(d, 0, 0)
+		# Savunma arkasına koşan (ofsaytta olmayan) takım arkadaşına ara pas
+		var thr := _choose_pass(p, aim, "through_ball", false, 0.4, true)
+		if not thr.is_empty() and float(thr.plan.risk) < 0.45 and rng.randf() < (0.85 if sty == "counter" else 0.65):
+			_pass_to(p, thr.q, "through_ball", 0.4, thr.plan)
+			return
+		if not want_pass:
+			return
+		var pick := _choose_pass(p, aim, "pass_ball", false, 0.3)
+		if pick.is_empty():
+			return
+		var need := 0.0 if pressure > 2.6 else -INF
+		if pressure > 4.5 and dist_g < 32.0:
+			need = 0.6
+		if float(pick.score) < need:
+			return
+		var q: Footballer = pick.q
+		var kind := "pass_ball"
+		var plan: Dictionary = pick.plan
+		if float(plan.risk) > 0.5 and dist2d(p.position, q.position) > 16.0:
+			var lp := _plan_pass(p, q, "lob", 0.4)
+			if float(lp.risk) < float(plan.risk):
+				kind = "lob"
+				plan = lp
+		_pass_to(p, q, kind, 0.4, plan)
+
+## Takım arkadaşı koşuya yeni çıktı ve hâlâ ofsayt çizgisinin gerisinde: pası geciktirmeden değerlendir.
+func _runner_ready(p: Footballer) -> bool:
+	for q in teams[p.team]:
+		if q != p and q.run_t > 1.4 and q.wants_ball:
+			return true
+	return false
 
 func _keeper_ai(k: Footballer, delta: float) -> void:
 	var g := own_goal(k.team)
@@ -1805,6 +2323,7 @@ func _ball_update(delta: float) -> void:
 		ball.roll_visual(delta)
 		_steal_checks()
 		return
+	var prev := ball.position
 	ball.step(delta)
 	_frame_collisions()
 	_blocks()
@@ -1816,9 +2335,11 @@ func _ball_update(delta: float) -> void:
 			continue
 		if p == last_kicker and kick_lock > 0.0:
 			continue
-		var d: float = dist2d(p.position, ball.position)
-		var reach := 0.75 if p.role != "GK" else (1.3 if _in_own_box(p, ball.position) else 0.75)
-		var hmax := 1.0 if p.role != "GK" else (2.5 if _in_own_box(p, ball.position) else 1.0)
+		# Bu karedeki top yolu (hızlı top oyuncunun yanından tek karede geçip gitmesin)
+		var d: float = _seg_dist2d(prev, ball.position, p.position)
+		var recv := p == pass_target and p.role != "GK"
+		var reach := (1.0 if recv else 0.75) if p.role != "GK" else (1.3 if _in_own_box(p, ball.position) else 0.75)
+		var hmax := (2.3 if recv and pass_kind != "cross" else (1.5 if recv else 1.0)) if p.role != "GK" else (2.5 if _in_own_box(p, ball.position) else 1.0)
 		if d < reach and ball.position.y < hmax:
 			var sp := ball.vel.length()
 			var ctrl := p.stat("passing") * 0.5 + 0.5
@@ -1828,7 +2349,10 @@ func _ball_update(delta: float) -> void:
 				else:
 					_gain(p)
 				return
+			if recv and _heavy_touch(p, sp, ctrl):
+				return
 			if sp < 13.0 + ctrl * 8.0 or p == pass_target or rng.randf() < ctrl * 0.4:
+				ball.position = Vector3(p.position.x, ball.position.y, p.position.z) + flat(ball.position - p.position).limit_length(0.6)
 				_gain(p)
 				sfx.play("soft", -14)
 				return
@@ -1838,13 +2362,32 @@ func _ball_update(delta: float) -> void:
 				p.touch_cd = 0.4
 				shot_live = false
 				return
-		elif d < 0.9 and ball.position.y >= 1.2 and ball.position.y < 2.5 and (p == pass_target or p.team != (last_touch.team if last_touch else -1)) and p.role != "GK":
+		elif d < 0.9 and ball.position.y >= 1.2 and ball.position.y < 2.5 and not (recv and pass_kind != "cross") and (p == pass_target or p.team != (last_touch.team if last_touch else -1)) and p.role != "GK":
 			if p.team == human_team and p == controlled:
 				_header(p)
 			elif p.team != human_team or p != controlled:
 				_header(p)
 			p.touch_cd = 0.5
 			return
+
+## İlk kontrol: çok sert gelen top (oyuncunun kontrol yeteneğine ve baskıya göre) ayaktan biraz sekebilir;
+## alıcı topu kovalamaya devam eder. Planlı paslar yumuşak vardığı için çoğu temiz kontrol edilir.
+func _heavy_touch(p: Footballer, sp: float, ctrl: float) -> bool:
+	var limit := 15.0 + ctrl * 9.0
+	var chance := clampf((sp - limit) / 14.0, 0.0, 0.5)
+	if _nearest_opp_dist(p) < 1.8:
+		chance += 0.06 * (1.2 - ctrl)
+	if p.team == human_team:
+		chance *= 0.7
+	if chance <= 0.0 or rng.randf() >= chance:
+		return false
+	var dirv := (flat(ball.vel).normalized() * 0.6 + p.forward() * 0.4).normalized()
+	ball.vel = dirv * rng.randf_range(2.5, 4.5) + Vector3.UP * 0.8
+	last_touch = p
+	p.touch_cd = 0.3
+	_path_frame = -1
+	sfx.play("soft", -12)
+	return true
 
 func _steal_checks() -> void:
 	# Hareket halindeki top sahibine çok yakın rakip omuz omuza mücadelede topu kapabilir.

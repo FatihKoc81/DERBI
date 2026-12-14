@@ -44,6 +44,14 @@ var pos_label := ""
 var overall := 70
 var assist_from: Footballer = null
 var assist_t := -100.0
+# Topsuz oyun (YZ): savunma arkasına koşu, pas istasyonu, pas isteme
+var run_t := 0.0                  # >0: savunma arkasına koşuda
+var run_goal := Vector3.ZERO
+var run_cd := 0.0
+var space_t := 0.0                # boş alan aramasının yenilenme sayacı
+var space_pt := Vector3.ZERO
+var wants_ball := false           # pas istiyor (insan takımında başında işaret)
+var call_lbl: Label3D = null
 var ms := {}                      # maç istatistiği: pas, pas_ok, sut, isabet, kapma, kurtaris, faul
 var _kit: Dictionary = {}
 var look: Dictionary = {}
@@ -237,6 +245,23 @@ static func _marker() -> Mesh:
 func set_controlled(on: bool) -> void:
 	ring.visible = on
 	marker.visible = on
+
+func set_call(on: bool) -> void:
+	if on and call_lbl == null:
+		call_lbl = Label3D.new()
+		call_lbl.text = "▼"
+		call_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		call_lbl.fixed_size = true
+		call_lbl.pixel_size = 0.0003
+		call_lbl.font_size = 34
+		call_lbl.modulate = Color(1.0, 0.86, 0.2)
+		call_lbl.outline_size = 8
+		call_lbl.outline_modulate = Color(0, 0, 0, 0.7)
+		call_lbl.no_depth_test = true
+		call_lbl.position.y = 2.25
+		add_child(call_lbl)
+	if call_lbl:
+		call_lbl.visible = on
 
 func forward() -> Vector3:
 	return Vector3(sin(facing), 0.0, cos(facing))
