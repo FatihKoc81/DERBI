@@ -384,6 +384,59 @@ func banner(text: String, t: float) -> void:
 	else:
 		banner_lbl.scale = Vector2.ONE
 
+## Devre arası: armalı skor ve iki takımın karşılaştırma çubukları (rows: [ad, ev, dep, metin_ev, metin_dep]).
+var half_panel: Control
+func halftime_show(title: String, names: Array, score: Array, rows: Array) -> void:
+	halftime_hide()
+	half_panel = Control.new()
+	half_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	half_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	half_panel.offset_left = -430
+	half_panel.offset_right = 430
+	half_panel.offset_top = -330
+	half_panel.offset_bottom = 330
+	root.add_child(half_panel)
+	half_panel.modulate.a = 0.0
+	create_tween().tween_property(half_panel, "modulate:a", 1.0, 0.35)
+	var hp := half_panel
+	hp.draw.connect(func():
+		var f := ThemeDB.fallback_font
+		var w := hp.size.x
+		UiArt.glass(hp, Rect2(Vector2.ZERO, hp.size), 22, Color(0.04, 0.08, 0.18, 0.93), Color(0.01, 0.02, 0.06, 0.95), Color(0.45, 0.65, 1.0, 0.45))
+		hp.draw_rect(Rect2(0, 0, w, 6), Color(0.95, 0.75, 0.15))
+		hp.draw_string(f, Vector2(0, 54), title, HORIZONTAL_ALIGNMENT_CENTER, w, 30, Color(1, 0.85, 0.35))
+		UiArt.crest(hp, Vector2(120, 130), 80, _tidx[0], false)
+		UiArt.crest(hp, Vector2(w - 120, 130), 80, _tidx[1], false)
+		hp.draw_string(f, Vector2(0, 150), "%d  -  %d" % [score[0], score[1]], HORIZONTAL_ALIGNMENT_CENTER, w, 64, Color.WHITE)
+		hp.draw_string(f, Vector2(30, 205), str(names[0]), HORIZONTAL_ALIGNMENT_LEFT, 360, 22, Color(0.8, 0.88, 1.0))
+		hp.draw_string(f, Vector2(w - 390, 205), str(names[1]), HORIZONTAL_ALIGNMENT_RIGHT, 360, 22, Color(0.8, 0.88, 1.0))
+		var ca: Color = _kit_col(0)
+		var cb: Color = _kit_col(1)
+		for i in rows.size():
+			var r: Array = rows[i]
+			var y := 250.0 + i * 62.0
+			hp.draw_string(f, Vector2(0, y + 20), str(r[0]).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.75, 0.82, 0.95))
+			hp.draw_string(f, Vector2(40, y + 22), str(r[3]), HORIZONTAL_ALIGNMENT_LEFT, 120, 26, Color.WHITE)
+			hp.draw_string(f, Vector2(w - 160, y + 22), str(r[4]), HORIZONTAL_ALIGNMENT_RIGHT, 120, 26, Color.WHITE)
+			var tot := maxf(float(r[1]) + float(r[2]), 0.001)
+			var bw := w - 80.0
+			var fa := float(r[1]) / tot if float(r[1]) + float(r[2]) > 0.0 else 0.5
+			hp.draw_rect(Rect2(40, y + 34, bw, 10), Color(1, 1, 1, 0.08))
+			hp.draw_rect(Rect2(40, y + 34, bw * fa - 2, 10), ca)
+			hp.draw_rect(Rect2(40 + bw * fa + 2, y + 34, bw * (1.0 - fa) - 2, 10), cb)
+		hp.draw_string(f, Vector2(0, hp.size.y - 22), "İkinci yarı birazdan  •  PAS / A: geç", HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(1, 1, 1, 0.55)))
+
+func _kit_col(side: int) -> Color:
+	var c: Color = match_node.team_data[side].get("shirt", Color(0.3, 0.5, 1.0)) if match_node else Color(0.3, 0.5, 1.0)
+	if c.get_luminance() < 0.12:
+		c = c.lightened(0.45)
+	return c
+
+func halftime_hide() -> void:
+	if half_panel and is_instance_valid(half_panel):
+		half_panel.queue_free()
+	half_panel = null
+
 func goal_banner(team_short: String, scorer: String, minute: int) -> void:
 	banner("GOOOL!  %s\n%s  %d'" % [team_short, scorer, minute], 3.0)
 

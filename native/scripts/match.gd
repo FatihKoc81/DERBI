@@ -264,6 +264,12 @@ func max_speed(p: Footballer, sprint: bool) -> float:
 	return s * ai_factor(p)
 
 # ---------------------------------------------------------------- yerleşim
+## Oyun planı kaydırıcısı (-1..1): yalnız insan takımında; CPU takımı 0 (kulüp anlayışı `styles` ile).
+func tac(team: int, k: String) -> float:
+	if team != human_team or human_team < 0:
+		return 0.0
+	return (float(GS.tac.get(k, 50)) - 50.0) / 50.0
+
 func formation_pos(p: Footballer, kickoff := false) -> Vector3:
 	var d := dir_of(p.team)
 	var sx := p.slot.x
@@ -287,6 +293,7 @@ func formation_pos(p: Footballer, kickoff := false) -> Vector3:
 		def_line = clampf(bx - 17.0 + lshift, -46.0, 10.0)
 	else:
 		def_line = clampf(bx - 22.0, -45.0, 14.0)
+	def_line += tac(p.team, "hat") * (6.0 if not poss else 4.0)
 	var compress := 1.0 if poss else 0.82
 	var tx: float = sx
 	if p.role != "GK":
@@ -298,6 +305,7 @@ func formation_pos(p: Footballer, kickoff := false) -> Vector3:
 	tx = clampf(tx, -HX + 2.0, HX - 3.0)
 	# Yanal kayma: top hangi kanattaysa takım o tarafa yığılır
 	var width := (1.0 if poss else 0.7) + (0.1 if st == "wing" and poss else 0.0) - (0.05 if st == "counter" and opp_poss else 0.0)
+	width *= 1.0 + tac(p.team, "genislik") * (0.16 if poss else 0.1)
 	var side := 0.3 if poss else 0.5
 	var tz := sz * width + ball.position.z * d * side
 	tz = clampf(tz, -HZ + 2.5, HZ - 2.5)
@@ -1825,7 +1833,7 @@ func _ai_update(delta: float) -> void:
 			if p == pressers[p.team] or p == second_press:
 				var g := own_goal(p.team)
 				target = holder.position + holder.vel * 0.3 + flat(g - holder.position).normalized() * 1.1
-				sprint = dist2d(p.position, holder.position) > 4.5
+				sprint = dist2d(p.position, holder.position) > 4.5 - 1.6 * tac(p.team, "baski")
 				if not sprint and dist2d(p.position, holder.position) < 3.2:
 					target = p.position.lerp(target, 0.85)
 				if dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and rng.randf() < delta / float(diff.react if p.team != human_team else 0.4) * 0.55:
@@ -1836,7 +1844,7 @@ func _ai_update(delta: float) -> void:
 						_try_tackle(p, false)
 			elif p == covers[p.team]:
 				var g2 := own_goal(p.team)
-				target = holder.position.lerp(g2, 0.25)
+				target = holder.position.lerp(g2, clampf(0.25 - 0.14 * tac(p.team, "baski"), 0.1, 0.38))
 				if styles[p.team] == "press" and rel_x(p.team, holder.position.x) < 25.0:
 					target = holder.position.lerp(g2, 0.08)
 					sprint = dist2d(p.position, holder.position) > 6.0
@@ -1949,8 +1957,9 @@ func _support_run(p: Footballer, base: Vector3, rank: int, delta: float) -> Vect
 		var room := line < 42.0 and line > bx + 4.0
 		var ready := prx <= line + 0.2 and prx > line - (18.0 if p.role == "FWD" else 10.0)
 		var calm := _nearest_opp_dist(holder) > 1.7 and holder.role != "GK" and bx > -25.0
-		var rate := (1.2 if p.role == "FWD" else 0.35) * (1.4 if styles[p.team] == "counter" else 1.0)
-		if room and ready and calm and _runners(p.team) < 2 and rng.randf() < rate * delta:
+		var att_k := tac(p.team, "katilim")
+		var rate := (1.2 if p.role == "FWD" else 0.35) * (1.4 if styles[p.team] == "counter" else 1.0) * (1.0 + 0.6 * att_k)
+		if room and ready and calm and _runners(p.team) < (3 if att_k > 0.4 else 2) and rng.randf() < rate * delta:
 			p.run_t = rng.randf_range(2.0, 2.8)
 			var gx := minf(line + rng.randf_range(9.0, 15.0), 45.0)
 			var gz: float
@@ -2612,7 +2621,8 @@ func _physics_process(delta: float) -> void:
 		"halftime", "fulltime", "et_break":
 			_idle_players(delta)
 			_camera(delta)
-			if state == "halftime" and state_t > 3.5:
+			if state == "halftime" and (state_t > 7.0 or (state_t > 1.2 and Input.is_action_just_pressed("pass_ball"))):
+				hud.halftime_hide()
 				_start_half(half + 1)
 			elif state == "et_break" and state_t > 3.0:
 				if half >= 4:
@@ -2795,7 +2805,8 @@ func _end_half() -> void:
 	if half == 1:
 		state = "halftime"
 		state_t = 0.0
-		hud.banner("İLK YARI SONA ERDİ", 3.0)
+		hud.banner("", 0.0)
+		hud.halftime_show("İLK YARI SONA ERDİ", [team_data[0].name, team_data[1].name], score, _stat_rows())
 		commentary("İlk yarı sona erdi. %s %d, %s %d." % [team_data[0].name, score[0], team_data[1].name, score[1]], true)
 	elif half == 2 and draw and match_kind == "cup":
 		state = "et_break"
@@ -2813,6 +2824,16 @@ func _end_half() -> void:
 		commentary("Kazanan penaltılarla belli olacak!", true)
 	else:
 		_finish()
+
+func _stat_rows() -> Array:
+	var total: float = stats.poss[0] + stats.poss[1]
+	var pa := roundi(stats.poss[0] / maxf(total, 0.01) * 100.0) if total > 0.0 else 50
+	return [["Topla oynama", pa, 100 - pa, "%%%d" % pa, "%%%d" % (100 - pa)],
+		["Şut", stats.shots[0], stats.shots[1], str(stats.shots[0]), str(stats.shots[1])],
+		["İsabetli şut", stats.on_target[0], stats.on_target[1], str(stats.on_target[0]), str(stats.on_target[1])],
+		["Pas", stats.passes[0], stats.passes[1], str(stats.passes[0]), str(stats.passes[1])],
+		["Korner", stats.corners[0], stats.corners[1], str(stats.corners[0]), str(stats.corners[1])],
+		["Faul", stats.fouls[0], stats.fouls[1], str(stats.fouls[0]), str(stats.fouls[1])]]
 
 func _finish(pens := []) -> void:
 	state = "fulltime"

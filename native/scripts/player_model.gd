@@ -126,6 +126,15 @@ func set_look(l: Dictionary) -> void:
 	mat.set_shader_parameter("hairline", HAIRLINES[hair_style])
 	var h := float(l.get("height", 1.0))
 	scale = Vector3(h, h, h)
+	# Vücut yapısı: -1 ince … +1 iri (omuz/göğüs genişliği, kol ve uyluk kalınlığı)
+	var bd := clampf(float(l.get("build", 0.0)), -1.0, 1.0)
+	var sb := 1.0 + 0.06 * bd
+	var tb := 1.0 + (0.05 if bd > 0.0 else 0.04) * bd
+	skel.set_bone_pose_scale(B_SPINE, Vector3(sb, 1.0, 1.0 + 0.04 * bd))
+	skel.set_bone_pose_scale(B_NECK, Vector3(1.0 / sb, 1.0, 1.0 / (1.0 + 0.04 * bd)))
+	for T in [B_THIGH_L, B_THIGH_R]:
+		skel.set_bone_pose_scale(T, Vector3(tb, 1.0, tb))
+		skel.set_bone_pose_scale(T + 1, Vector3(1.0 / tb, 1.0, 1.0 / tb))
 
 func set_number(n: int) -> void:
 	mat.set_shader_parameter("number", n)
@@ -342,6 +351,9 @@ static func _build_body(st: SurfaceTool, segs_t: int, segs_l: int, segs_h: int) 
 		for p in hand:
 			rings.append([Vector3(x0 - sd * 0.004, p[0], -0.006), p[1], p[2], R_HANDS, hd, hd, 0.0, 0.0])
 		_loft(st, rings, maxi(segs_l - 2, 6), 2.0, 0, false, true)
+		# Başparmak (avucun önünde) ve parmak boğumu çıkıntısı
+		_ellipsoid(st, Vector3(x0 - sd * 0.01, 0.872, 0.034), Vector3(0.011, 0.03, 0.012), 6, R_HANDS, hd, Vector2(0.0, 0.0))
+		_ellipsoid(st, Vector3(x0 + sd * 0.004, 0.842, -0.004), Vector3(0.016, 0.014, 0.038), 6, R_HANDS, hd, Vector2(0.0, 0.0))
 	# --- Bacaklar
 	for sd: float in [1.0, -1.0]:
 		var th := B_THIGH_L if sd > 0 else B_THIGH_R

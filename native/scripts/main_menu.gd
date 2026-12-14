@@ -1256,20 +1256,56 @@ func _tactic_team() -> int:
 func _build_tactics() -> void:
 	var pg := _page("tactics")
 	var vb := VBoxContainer.new()
-	vb.position = Vector2(120, 300)
-	vb.add_theme_constant_override("separation", 14)
+	vb.position = Vector2(120, 232)
+	vb.add_theme_constant_override("separation", 10)
 	pg.add_child(vb)
 	for k in ["dizilis", "anlayis", "oto"]:
 		var key: String = k
-		var b := _button(vb, "", func(): _cycle_tactic(key), 700)
+		var b := _button(vb, "", func(): _cycle_tactic(key), 700, 64, 30)
 		tactic_btns[key] = b
 		if not pg.has_meta("first"):
 			pg.set_meta("first", b)
-	_button(vb, "GERİ", func(): GS.save(); show_page("main"), 700)
-	var help := _label(vb, "Diziliş ve oyun anlayışı senin takımına uygulanır;\nmaç içinde DURAKLAT menüsünden de değişir.", 24, Color(1, 1, 1, 0.7))
-	help.position.y += 6
+	# Oyun planı kaydırıcıları: maç motorunda insan takımının blok yüksekliği, baskısı, genişliği ve koşuları
+	var sp := PanelContainer.new()
+	sp.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.07, 0.16, 0.86), 16, Color(0.5, 0.7, 1.0, 0.3), 2))
+	vb.add_child(sp)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 2)
+	sp.add_child(sv)
+	for k in GS.TAC_KEYS:
+		var key: String = k
+		var row := HBoxContainer.new()
+		row.custom_minimum_size = Vector2(700, 48)
+		sv.add_child(row)
+		var nl := _label(row, "  " + str(GS.TAC_NAMES[key]), 24, Color(0.85, 0.92, 1.0))
+		nl.custom_minimum_size = Vector2(250, 0)
+		nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var sl := HSlider.new()
+		sl.min_value = 0
+		sl.max_value = 100
+		sl.step = 5
+		sl.value = GS.tac[key]
+		sl.custom_minimum_size = Vector2(320, 40)
+		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sl.focus_mode = Control.FOCUS_ALL
+		for st in [["slider", Color(1, 1, 1, 0.16)], ["grabber_area", Color(0.25, 0.6, 1.0)], ["grabber_area_highlight", Color(1.0, 0.8, 0.2)]]:
+			var sbx := _sb(st[1], 5)
+			sbx.content_margin_top = 5
+			sbx.content_margin_bottom = 5
+			sl.add_theme_stylebox_override(st[0], sbx)
+		row.add_child(sl)
+		var vl := _label(row, "", 22, Color(1, 0.85, 0.35))
+		vl.custom_minimum_size = Vector2(120, 0)
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		vl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		vl.text = GS.tac_word(key)
+		sl.value_changed.connect(func(v: float):
+			GS.tac[key] = int(v)
+			vl.text = GS.tac_word(key))
+		tactic_btns["sl_" + key] = sl
+	_button(vb, "GERİ", func(): GS.save(); show_page("main"), 700, 64, 30)
 	var rb := Control.new()
-	rb.custom_minimum_size = Vector2(700, 230)
+	rb.custom_minimum_size = Vector2(700, 190)
 	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(rb)
 	rb.draw.connect(func():
@@ -1278,10 +1314,10 @@ func _build_tactics() -> void:
 		var lr := line_ratings(sq)
 		var f := ThemeDB.fallback_font
 		UiArt.glass(rb, Rect2(Vector2.ZERO, rb.size), 18, Color(0.05, 0.1, 0.22, 0.88), Color(0.02, 0.04, 0.1, 0.9), Color(0.5, 0.7, 1.0, 0.3))
-		rb.draw_string(f, Vector2(24, 44), "%s  (%s)" % [_user_form(ti), _style_name(ti)], HORIZONTAL_ALIGNMENT_LEFT, 660, 30, Color.WHITE)
+		rb.draw_string(f, Vector2(24, 40), "%s  (%s)" % [_user_form(ti), _style_name(ti)], HORIZONTAL_ALIGNMENT_LEFT, 660, 30, Color.WHITE)
 		var nm := ["Hücum", "Orta Saha", "Savunma"]
 		for i in 3:
-			var y := 84 + i * 48
+			var y := 66 + i * 40
 			rb.draw_string(f, Vector2(24, y + 16), nm[i], HORIZONTAL_ALIGNMENT_LEFT, 200, 22, Color(0.8, 0.88, 1.0))
 			rb.draw_string(f, Vector2(600, y + 16), str(lr[i]), HORIZONTAL_ALIGNMENT_RIGHT, 76, 24, Color.WHITE)
 			rb.draw_rect(Rect2(24, y + 26, 652, 8), Color(1, 1, 1, 0.1))
@@ -1326,7 +1362,8 @@ func _cycle_tactic(k: String) -> void:
 
 func _refresh_tactics() -> void:
 	for k in tactic_btns:
-		tactic_btns[k].text = _tactic_text(k)
+		if tactic_btns[k] is Button:
+			tactic_btns[k].text = _tactic_text(k)
 	if pitch_view:
 		(pitch_view.get_meta("title") as Label).text = "İLK 11  •  " + str(Teams.get_team(_tactic_team()).name).to_upper()
 		pitch_view.queue_redraw()

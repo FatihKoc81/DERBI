@@ -530,6 +530,35 @@ func _run() -> void:
 			_fail(["Kol düzeni yanlış: %s" % pair[0]])
 			return
 	print("PAD LAYOUT OK")
+	# Oyun planı kaydırıcıları: savunma hattı / genişlik insan takımının yerleşimini değiştirir, CPU takımını değil
+	var gst = root.get_node("GameState")
+	var tq = null
+	for q in h.teams[h.human_team]:
+		if q.role == "DEF" and absf(q.slot.y) > 10.0:
+			tq = q
+			break
+	var cq = h.teams[1 - h.human_team][3]
+	var tac_old: Dictionary = gst.tac.duplicate()
+	gst.tac.hat = 0
+	gst.tac.genislik = 0
+	var lo: Vector3 = h.formation_pos(tq)
+	var clo: Vector3 = h.formation_pos(cq)
+	gst.tac.hat = 100
+	gst.tac.genislik = 100
+	var hi: Vector3 = h.formation_pos(tq)
+	var chi: Vector3 = h.formation_pos(cq)
+	gst.tac = tac_old
+	var fwd: float = (hi.x - lo.x) * h.dir_of(h.human_team)
+	if fwd < 3.0 or absf(hi.z) <= absf(lo.z) or clo.distance_to(chi) > 0.01:
+		_fail(["Taktik kaydırıcı etkisiz: ileri %.1f m, genişlik %.1f → %.1f, CPU fark %.2f" % [fwd, absf(lo.z), absf(hi.z), clo.distance_to(chi)]])
+		return
+	print("TACTICS SLIDERS OK: hat +%.1f m, genişlik %.1f → %.1f m" % [fwd, absf(lo.z), absf(hi.z)])
+	h.hud.halftime_show("TEST", ["A", "B"], [1, 0], h._stat_rows())
+	if h.hud.half_panel == null or h._stat_rows().size() != 6:
+		_fail(["Devre arası paneli yok"])
+		return
+	h.hud.halftime_hide()
+	print("HALFTIME PANEL OK")
 	# A + X: tam güç baskı — rakip top sahibine koşar
 	var opp = null
 	for q in h.teams[1 - h.human_team]:

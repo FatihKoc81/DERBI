@@ -62,6 +62,13 @@
   en yakın iki oyuncu pas istasyonu `_find_station`, diğerleri boş alan `_find_space`, kanattan ortada ceza sahası noktaları `_box_slots`, yığılma
   cezası, ofsayt sınırı), pas isteyen insan takım arkadaşının başında sarı ▼ (`Footballer.set_call`). YZ top sürücü koşucuya ara pası önceler.
   validate: `PASS ...` 10 senaryo + YZ alıcı + hedef seçimi (`PASS ENGINE OK`), `OFFBALL OK`, SIM'de pas isabeti ve koşu sayısı. Cihazda denenmedi.
+- 2.5.0 (sahip 2026-12-14: "AAA görsel ve oynanış yenileme", 4 tasarım görseli; bu sürümde yapılanlar): model — ellere başparmak ve boğum,
+  vücut yapısı `look.build` (-1 ince … +1 iri; addan türetilir, rng sırası/kadrolar değişmez; DEF/GK iri, MID ince eğilimli) omurga/uyluk
+  kemik ölçeğiyle (boyun/baldır ters ölçek). TAKTİK sayfasında oyun planı kaydırıcıları `GS.tac` (SAVUNMA HATTI, BASKI, GENİŞLİK, HÜCUMA
+  KATILIM; 0-100, `[taktik]` kaydı) → `Match.tac(team,k)` yalnız insan takımında: savunma çizgisi ±6 m, yanal genişlik ±%16, baskı
+  adamının depar mesafesi ve örtücünün topa yakınlığı, koşu sıklığı ±%60 (+3. koşucu). Devre arası paneli `MatchHud.halftime_show`
+  (armalar, skor, 6 karşılaştırma çubuğu; 7 sn ya da PAS/A ile geçilir). validate: `TACTICS SLIDERS OK`, `HALFTIME PANEL OK`.
+  Araç: `_half_shot.gd`. Yapılmadı: yeni animasyon seti, tünel çıkışı, transfer sistemi, yüz/forma dikiş ayrıntısı.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

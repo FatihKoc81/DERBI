@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 16
-const VERSION_NAME := "2.4.0"
+const VERSION_CODE := 17
+const VERSION_NAME := "2.5.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -21,6 +21,16 @@ var match_kind := "friendly"   # friendly, league, cup (kupada beraberlik → uz
 var user_formation := ""       # boş: kulübün dizilişi
 var user_style := ""           # boş: kulübün oyun anlayışı
 var auto_subs := true          # insan takımında da otomatik oyuncu değişikliği
+# Oyun planı (0..100, 50 = kulübün varsayılanı): maç motoru `Match.tac` ile okur
+const TAC_KEYS := ["hat", "baski", "genislik", "katilim"]
+const TAC_NAMES := {"hat": "SAVUNMA HATTI", "baski": "BASKI", "genislik": "GENİŞLİK", "katilim": "HÜCUMA KATILIM"}
+var tac := {"hat": 50, "baski": 50, "genislik": 50, "katilim": 50}
+
+func tac_word(k: String) -> String:
+	var v: int = tac[k]
+	var w: Array = {"hat": ["DERİN", "ORTA", "YÜKSEK"], "baski": ["BEKLE", "DENGELİ", "ÖNDE BAS"],
+		"genislik": ["DAR", "DENGELİ", "GENİŞ"], "katilim": ["TEMKİNLİ", "DENGELİ", "CESUR"]}[k]
+	return "%s %d" % [w[0 if v < 40 else (2 if v > 60 else 1)], v]
 var home_team := 0
 var away_team := 1
 var demo := false                 # iki takım da bilgisayar (doğrulama / vitrin)
@@ -164,6 +174,8 @@ func _load() -> void:
 	user_formation = str(cfg.get_value("taktik", "dizilis", user_formation))
 	user_style = str(cfg.get_value("taktik", "anlayis", user_style))
 	auto_subs = bool(cfg.get_value("taktik", "oto_degisiklik", auto_subs))
+	for k in TAC_KEYS:
+		tac[k] = clampi(int(cfg.get_value("taktik", k, 50)), 0, 100)
 	commentary_voice = bool(cfg.get_value("ayar", "yorum", commentary_voice))
 	pad_layout = clampi(int(cfg.get_value("ayar", "kol_duzeni", pad_layout)), 0, PAD_LAYOUTS.size() - 1)
 	fps_mode = clampi(int(cfg.get_value("ayar", "fps", fps_mode)), 0, FPS_NAMES.size() - 1)
@@ -200,6 +212,8 @@ func save() -> void:
 	cfg.set_value("taktik", "dizilis", user_formation)
 	cfg.set_value("taktik", "anlayis", user_style)
 	cfg.set_value("taktik", "oto_degisiklik", auto_subs)
+	for k in TAC_KEYS:
+		cfg.set_value("taktik", k, tac[k])
 	cfg.set_value("ayar", "yorum", commentary_voice)
 	cfg.set_value("ayar", "kol_duzeni", pad_layout)
 	cfg.set_value("ayar", "fps", fps_mode)
