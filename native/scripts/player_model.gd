@@ -28,15 +28,15 @@ const BONE_NAMES := ["root", "hips", "spine", "chest", "neck", "head", "uarm_l",
 	"thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"]
 const BONE_PARENT := [-1, 0, 1, 2, 3, 4, 3, 6, 7, 3, 9, 10, 1, 12, 13, 1, 15, 16]
 const BONE_OFS := [
-	Vector3(0, 0, 0), Vector3(0, 0.98, 0), Vector3(0, 0.11, 0), Vector3(0, 0.19, 0), Vector3(0, 0.23, 0), Vector3(0, 0.09, 0.01),
-	Vector3(0.205, 0.18, -0.01), Vector3(0, -0.29, 0), Vector3(0, -0.26, 0),
-	Vector3(-0.205, 0.18, -0.01), Vector3(0, -0.29, 0), Vector3(0, -0.26, 0),
-	Vector3(0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.41, 0),
-	Vector3(-0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.41, 0),
+	Vector3(0, 0, 0), Vector3(0, 1.02, 0), Vector3(0, 0.11, 0), Vector3(0, 0.19, 0), Vector3(0, 0.23, 0), Vector3(0, 0.09, 0.01),
+	Vector3(0.205, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
+	Vector3(-0.205, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
+	Vector3(0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.445, 0),
+	Vector3(-0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.445, 0),
 ]
 const L_THIGH := 0.43
-const L_SHIN := 0.41
-const LEG := 0.84
+const L_SHIN := 0.445
+const LEG := 0.875
 
 # Bölge kimlikleri (şaderdeki ile aynı)
 const R_SKIN := 0
@@ -55,20 +55,19 @@ const R_SLEEVE := 12
 const SKINS := [Color(0.96, 0.8, 0.66), Color(0.88, 0.69, 0.53), Color(0.78, 0.57, 0.41), Color(0.62, 0.43, 0.29), Color(0.45, 0.3, 0.2), Color(0.3, 0.2, 0.13)]
 const HAIR_COLORS := [Color(0.04, 0.035, 0.03), Color(0.16, 0.1, 0.06), Color(0.33, 0.21, 0.11), Color(0.62, 0.47, 0.26), Color(0.42, 0.18, 0.08), Color(0.5, 0.5, 0.5)]
 const HAIR_STYLES := 6          # 0 kısa, 1 kazıtılmış, 2 hacimli, 3 kıvırcık, 4 uzun, 5 kel
-const HAIRLINES := [Vector3(0.77, 0.47, 0.27), Vector3(0.77, 0.47, 0.27), Vector3(0.79, 0.47, 0.27), Vector3(0.76, 0.44, 0.22), Vector3(0.78, 0.3, -0.4), Vector3(2, 2, 2)]
 
 const ST_NONE := 0
 const ST_JOCKEY := 1
 const ST_GK := 2
 const ST_HOLD := 3
 
-static var _meshes := {}
 static var _skin: Skin
 static var _shader: Shader
-static var _vc := 0
 
 var skel: Skeleton3D
 var mesh_inst: MeshInstance3D
+var hair_inst: MeshInstance3D
+var variant := 0
 var mat: ShaderMaterial
 var hair_style := 0
 var hip_off := Vector3.ZERO
@@ -87,15 +86,19 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 		skel.set_bone_rest(i, Transform3D(Basis(), BONE_OFS[i]))
 	skel.reset_bone_poses()
 	add_child(skel)
-	mesh_inst = MeshInstance3D.new()
-	mesh_inst.mesh = get_mesh(hair_style, lod)
-	mesh_inst.skin = get_skin()
-	mesh_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	skel.add_child(mesh_inst)
-	mesh_inst.skeleton = NodePath("..")
+	variant = variant_for(look)
 	mat = ShaderMaterial.new()
 	mat.shader = get_shader()
-	mesh_inst.material_override = mat
+	mesh_inst = _part(_res("res://assets/players/body_%d_%d.res" % [variant, mini(lod, 1)]), shadows)
+	if hair_style < 5:
+		hair_inst = _part(_res("res://assets/players/hair_%d_%d.res" % [variant, hair_style]), shadows)
+	mat.set_shader_parameter("skin_tex", _res(SKIN_TEX[VARIANT_TEX[variant]]))
+	mat.set_shader_parameter("skin_avg", SKIN_AVG[VARIANT_TEX[variant]])
+	mat.set_shader_parameter("hair_tex", _res(HAIR_TEX[mini(hair_style, 4)]))
+	mat.set_shader_parameter("brow_tex", _res("res://assets/players/tex/brow.png"))
+	mat.set_shader_parameter("lash_tex", _res("res://assets/players/tex/lash.png"))
+	mat.set_shader_parameter("eye_tex", _res("res://assets/players/tex/eye_dark.png" if variant == 3 or variant == 4 else "res://assets/players/tex/eye_brown.png"))
+	mat.set_shader_parameter("boot_tex", _res("res://assets/players/tex/boot.jpg"))
 	_r.resize(B_COUNT)
 	set_kit(kit)
 	set_look(look)
@@ -123,7 +126,6 @@ func set_look(l: Dictionary) -> void:
 	mat.set_shader_parameter("skin_c", SKINS[clampi(int(l.get("skin", 1)), 0, SKINS.size() - 1)])
 	mat.set_shader_parameter("hair_c", HAIR_COLORS[clampi(int(l.get("hair_color", 0)), 0, HAIR_COLORS.size() - 1)])
 	mat.set_shader_parameter("beard", float(l.get("beard", 0.0)))
-	mat.set_shader_parameter("hairline", HAIRLINES[hair_style])
 	var h := float(l.get("height", 1.0))
 	scale = Vector3(h, h, h)
 	# Vücut yapısı: -1 ince … +1 iri (omuz/göğüs genişliği, kol ve uyluk kalınlığı)
@@ -167,251 +169,36 @@ static func get_skin() -> Skin:
 			_skin.add_bind(i, Transform3D(Basis(), -global_rest(i)))
 	return _skin
 
-# ------------------------------------------------------------------ ağ üretimi
-static func get_mesh(style: int, lod: int) -> ArrayMesh:
-	var key := "%d_%d" % [style, lod]
-	if _meshes.has(key):
-		return _meshes[key]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_vc = 0
-	var hi := lod == 0
-	_build_body(st, 20 if hi else 12, 12 if hi else 8, 18 if hi else 12)
-	_build_hair(st, style, 18 if hi else 12)
-	st.generate_normals()
-	var m := st.commit()
-	_meshes[key] = m
-	return m
+# ------------------------------------------------------------------ ağ (CC0 MakeHuman verisinden üretilmiş, assets/players)
+# Varyantlar: 0-1 Avrupalı, 2 Akdenizli, 3-4 Afrikalı, 5 Doğu Asyalı (yüz/vücut hatları farklı).
+const VARIANT_TEX := [0, 1, 0, 2, 2, 3]
+const SKIN_TEX := ["res://assets/players/tex/skin_caucasian_male.jpg", "res://assets/players/tex/skin_caucasian_male2.jpg",
+	"res://assets/players/tex/skin_african_male.jpg", "res://assets/players/tex/skin_asian_male.jpg"]
+const SKIN_AVG := [Vector3(0.879, 0.661, 0.539), Vector3(0.783, 0.61, 0.505), Vector3(0.342, 0.221, 0.161), Vector3(0.783, 0.61, 0.51)]
+const HAIR_TEX := ["res://assets/players/tex/hair_short02.png", "res://assets/players/tex/hair_short04.png",
+	"res://assets/players/tex/hair_short01.png", "res://assets/players/tex/hair_afro01.png", "res://assets/players/tex/hair_short03.png"]
+static var _cache := {}
 
-static func _vert(st: SurfaceTool, p: Vector3, region: int, uv: Vector2, b0: int, b1: int, w1: float) -> void:
-	st.set_color(Color(float(region) / 16.0, 0.0, 0.0))
-	st.set_uv(uv)
-	st.set_bones(PackedInt32Array([b0, b1, 0, 0]))
-	st.set_weights(PackedFloat32Array([1.0 - w1, w1, 0.0, 0.0]))
-	st.add_vertex(p)
-	_vc += 1
+static func _res(path: String) -> Resource:
+	if not _cache.has(path):
+		_cache[path] = load(path)
+	return _cache[path]
 
-static func _tri(st: SurfaceTool, a: int, b: int, c: int, flip: bool) -> void:
-	st.add_index(a)
-	if flip:
-		st.add_index(c)
-		st.add_index(b)
-	else:
-		st.add_index(b)
-		st.add_index(c)
+static func variant_for(look: Dictionary) -> int:
+	var sk := clampi(int(look.get("skin", 1)), 0, 5)
+	var f := int(look.get("face", absi(int(look.get("hair_color", 0)) * 7 + int(look.get("hair_style", 0)) * 3 + sk)))
+	var opts: Array = [[0, 1, 5], [0, 1, 5, 2], [2, 1, 2], [2, 2, 4], [3, 4], [3, 4]][sk]
+	return opts[absi(f) % opts.size()]
 
-static func _rp(a: float, b: float, th: float, n: float) -> Vector2:
-	var c := cos(th)
-	var s := sin(th)
-	var e := 2.0 / n
-	return Vector2(a * signf(c) * pow(absf(c), e), b * signf(s) * pow(absf(s), e))
-
-## rings: [merkez, a, b, bölge, kemik0, kemik1, ağırlık1, v]. axis 0: halkalar XZ düzleminde (dik uzuv),
-## axis 1: XY düzleminde (ileri uzanan krampon). Sarım yönü parametrelemeden gelir (Godot: dıştan saat yönü),
-## böylece düz halka basamakları (yaka, etek) da doğru yüze bakar.
-static func _loft(st: SurfaceTool, rings: Array, segs: int, n: float, axis: int, cap0: bool, cap1: bool) -> void:
-	var start := _vc
-	var row := segs + 1
-	var c0: Vector3 = rings[0][0]
-	var c1: Vector3 = rings[rings.size() - 1][0]
-	var desc := (c1.y < c0.y) if axis == 0 else (c1.z < c0.z)
-	var flip := (axis == 1) != desc
-	for R in rings:
-		var c: Vector3 = R[0]
-		for j in row:
-			var th := TAU * float(j) / float(segs)
-			var q := _rp(R[1], R[2], th, n)
-			var p := c + (Vector3(q.x, 0.0, q.y) if axis == 0 else Vector3(q.x, q.y, 0.0))
-			_vert(st, p, R[3], Vector2(float(j) / float(segs), R[7]), R[4], R[5], R[6])
-	for ri in rings.size() - 1:
-		for j in segs:
-			var i0 := start + ri * row + j
-			_tri(st, i0, i0 + 1, i0 + row, flip)
-			_tri(st, i0 + 1, i0 + row + 1, i0 + row, flip)
-	for k in 2:
-		if (k == 0 and not cap0) or (k == 1 and not cap1):
-			continue
-		var ri := 0 if k == 0 else rings.size() - 1
-		var R: Array = rings[ri]
-		var nb: Array = rings[1] if k == 0 else rings[rings.size() - 2]
-		var c: Vector3 = R[0]
-		var tip: Vector3 = c + (c - (nb[0] as Vector3)).normalized() * minf(R[1], R[2]) * 0.35
-		var ci := _vc
-		_vert(st, tip, R[3], Vector2(0.5, R[7]), R[4], R[5], R[6])
-		for j in segs:
-			var a := start + ri * row + j
-			if k == 0:
-				_tri(st, ci, a + 1, a, flip)
-			else:
-				_tri(st, ci, a, a + 1, flip)
-
-static func _ellipsoid(st: SurfaceTool, c: Vector3, rad: Vector3, segs: int, region: int, bone: int, uv: Vector2) -> void:
-	var rings := []
-	var nr := 5
-	for i in nr + 1:
-		var f := -1.0 + 2.0 * float(i) / float(nr)
-		var k := sqrt(maxf(0.0, 1.0 - f * f))
-		rings.append([c + Vector3(0, rad.y * f * 0.96, 0), maxf(rad.x * k, 0.0015), maxf(rad.z * k, 0.0015), region, bone, bone, 0.0, uv.y])
-	_loft(st, rings, segs, 2.0, 0, true, true)
-
-static func _torso_w(y: float) -> Array:
-	if y < 0.95:
-		return [B_HIPS, B_HIPS, 0.0]
-	if y < 1.08:
-		return [B_HIPS, B_SPINE, (y - 0.95) / 0.13]
-	if y < 1.2:
-		return [B_SPINE, B_SPINE, 0.0]
-	if y < 1.32:
-		return [B_SPINE, B_CHEST, (y - 1.2) / 0.12]
-	if y < 1.53:
-		return [B_CHEST, B_CHEST, 0.0]
-	return [B_CHEST, B_NECK, 0.4]
-
-static func _build_body(st: SurfaceTool, segs_t: int, segs_l: int, segs_h: int) -> void:
-	# --- Gövde + şort üstü + yaka
-	var prof := [
-		[0.835, 0.132, 0.092, -0.004, R_SHORTS],
-		[0.88, 0.164, 0.11, -0.008, R_SHORTS],
-		[0.93, 0.176, 0.117, -0.01, R_SHORTS],
-		[0.985, 0.166, 0.111, -0.008, R_SHORTS],
-		[1.005, 0.163, 0.109, -0.008, R_SHORTS],
-		[1.005, 0.171, 0.117, -0.006, R_SHIRT],
-		[1.025, 0.171, 0.117, -0.006, R_SHIRT],
-		[1.09, 0.156, 0.11, 0.0, R_SHIRT],
-		[1.18, 0.163, 0.116, 0.006, R_SHIRT],
-		[1.27, 0.184, 0.13, 0.016, R_SHIRT],
-		[1.35, 0.198, 0.134, 0.014, R_SHIRT],
-		[1.42, 0.198, 0.124, 0.006, R_SHIRT],
-		[1.447, 0.198, 0.114, 0.0, R_SHIRT],
-		[1.472, 0.178, 0.1, -0.004, R_SHIRT],
-		[1.503, 0.13, 0.082, -0.006, R_SHIRT],
-		[1.518, 0.072, 0.066, 0.0, R_TRIM],
-		[1.545, 0.063, 0.059, 0.004, R_TRIM],
-	]
-	var rings := []
-	for p in prof:
-		var w := _torso_w(p[0])
-		rings.append([Vector3(0, p[0], p[3]), p[1], p[2], p[4], w[0], w[1], w[2], (float(p[0]) - 1.005) / 0.54])
-	_loft(st, rings, segs_t, 2.6, 0, true, false)
-	# --- Boyun
-	var neck := [
-		[1.46, 0.06, 0.062, 0.0, B_CHEST, B_NECK, 0.3],
-		[1.505, 0.07, 0.068, 0.0, B_CHEST, B_NECK, 0.5],
-		[1.535, 0.061, 0.06, 0.004, B_NECK, B_NECK, 0.0],
-		[1.575, 0.054, 0.055, 0.008, B_NECK, B_HEAD, 0.3],
-		[1.62, 0.05, 0.05, 0.012, B_NECK, B_HEAD, 0.8],
-	]
-	rings = []
-	for p in neck:
-		rings.append([Vector3(0, p[0], p[3]), p[1], p[2], R_SKIN, p[4], p[5], p[6], 0.0])
-	_loft(st, rings, segs_l, 2.0, 0, false, false)
-	# --- Kafa
-	var head := [
-		[1.578, 0.03, 0.026, 0.058], [1.592, 0.05, 0.046, 0.05], [1.615, 0.066, 0.068, 0.034], [1.645, 0.076, 0.086, 0.02],
-		[1.68, 0.082, 0.098, 0.012], [1.715, 0.086, 0.103, 0.006], [1.75, 0.087, 0.104, 0.0], [1.785, 0.081, 0.097, -0.004],
-		[1.81, 0.066, 0.08, -0.008], [1.828, 0.04, 0.05, -0.01], [1.836, 0.012, 0.016, -0.01],
-	]
-	rings = []
-	for p in head:
-		rings.append([Vector3(0, p[0], p[3]), p[1], p[2], R_FACE, B_HEAD, B_HEAD, 0.0, (float(p[0]) - 1.575) / 0.262])
-	_loft(st, rings, segs_h, 2.2, 0, true, true)
-	# Burun ve kulaklar (yüz bölgesi; UV yüz özelliklerinin dışında)
-	_ellipsoid(st, Vector3(0, 1.684, 0.106), Vector3(0.012, 0.022, 0.016), 8, R_SKIN, B_HEAD, Vector2(0.25, 0.42))
-	for sd: float in [-1.0, 1.0]:
-		_ellipsoid(st, Vector3(sd * 0.086, 1.695, 0.0), Vector3(0.011, 0.026, 0.018), 8, R_SKIN, B_HEAD, Vector2(0.0, 0.46))
-	# --- Kollar ve eller
-	for sd: float in [1.0, -1.0]:
-		var ua := B_UARM_L if sd > 0 else B_UARM_R
-		var fa := ua + 1
-		var hd := ua + 2
-		var x0 := 0.212 * sd
-		var arm := [
-			[1.5, 0.024, 0.026, R_SLEEVE, B_CHEST, ua, 0.35, -0.01],
-			[1.488, 0.044, 0.046, R_SLEEVE, B_CHEST, ua, 0.5, -0.006],
-			[1.458, 0.056, 0.056, R_SLEEVE, B_CHEST, ua, 0.8, 0.0],
-			[1.4, 0.064, 0.063, R_SLEEVE, ua, ua, 0.0, 0.004],
-			[1.335, 0.063, 0.062, R_SLEEVE, ua, ua, 0.0, 0.004],
-			[1.312, 0.064, 0.063, R_TRIM, ua, ua, 0.0, 0.004],
-			[1.29, 0.064, 0.063, R_TRIM, ua, ua, 0.0, 0.004],
-			[1.29, 0.055, 0.057, R_ARMS, ua, ua, 0.0, 0.003],
-			[1.23, 0.054, 0.056, R_ARMS, ua, ua, 0.0, 0.002],
-			[1.19, 0.045, 0.047, R_ARMS, ua, fa, 0.3, 0.002],
-			[1.16, 0.042, 0.044, R_ARMS, ua, fa, 0.7, 0.002],
-			[1.12, 0.05, 0.051, R_ARMS, fa, fa, 0.0, 0.002],
-			[1.04, 0.043, 0.044, R_ARMS, fa, fa, 0.0, 0.002],
-			[0.95, 0.029, 0.026, R_ARMS, fa, fa, 0.0, 0.002],
-			[0.92, 0.028, 0.024, R_ARMS, fa, hd, 0.5, 0.002],
-		]
-		rings = []
-		for p in arm:
-			rings.append([Vector3(x0 + sd * float(p[7]), p[0], -0.01), p[1], p[2], p[3], p[4], p[5], p[6], 0.0])
-		_loft(st, rings, segs_l, 2.0, 0, true, true)
-		var hand := [[0.93, 0.022, 0.03], [0.885, 0.021, 0.042], [0.835, 0.019, 0.043], [0.785, 0.017, 0.037], [0.757, 0.013, 0.022]]
-		rings = []
-		for p in hand:
-			rings.append([Vector3(x0 - sd * 0.004, p[0], -0.006), p[1], p[2], R_HANDS, hd, hd, 0.0, 0.0])
-		_loft(st, rings, maxi(segs_l - 2, 6), 2.0, 0, false, true)
-		# Başparmak (avucun önünde) ve parmak boğumu çıkıntısı
-		_ellipsoid(st, Vector3(x0 - sd * 0.01, 0.872, 0.034), Vector3(0.011, 0.03, 0.012), 6, R_HANDS, hd, Vector2(0.0, 0.0))
-		_ellipsoid(st, Vector3(x0 + sd * 0.004, 0.842, -0.004), Vector3(0.016, 0.014, 0.038), 6, R_HANDS, hd, Vector2(0.0, 0.0))
-	# --- Bacaklar
-	for sd: float in [1.0, -1.0]:
-		var th := B_THIGH_L if sd > 0 else B_THIGH_R
-		var sh := th + 1
-		var ft := th + 2
-		var leg := [
-			[0.985, 0.088, 0.092, 0.0, R_SHORTS, B_HIPS, th, 0.4],
-			[0.9, 0.096, 0.1, 0.0, R_SHORTS, th, th, 0.0],
-			[0.8, 0.1, 0.104, 0.0, R_SHORTS, th, th, 0.0],
-			[0.745, 0.101, 0.105, 0.0, R_SHORTS, th, th, 0.0],
-			[0.73, 0.1, 0.104, 0.0, R_SHORTS, th, th, 0.0],
-			[0.73, 0.079, 0.082, 0.0, R_SKIN, th, th, 0.0],
-			[0.66, 0.075, 0.08, 0.004, R_SKIN, th, th, 0.0],
-			[0.58, 0.064, 0.068, 0.004, R_SKIN, th, th, 0.0],
-			[0.52, 0.05, 0.054, 0.004, R_SKIN, th, sh, 0.2],
-			[0.48, 0.048, 0.052, 0.006, R_SKIN, th, sh, 0.5],
-			[0.455, 0.049, 0.052, 0.004, R_BAND, th, sh, 0.8],
-			[0.43, 0.051, 0.054, 0.002, R_BAND, sh, sh, 0.0],
-			[0.41, 0.051, 0.055, 0.0, R_SOCKS, sh, sh, 0.0],
-			[0.35, 0.056, 0.066, -0.01, R_SOCKS, sh, sh, 0.0],
-			[0.27, 0.046, 0.052, -0.005, R_SOCKS, sh, sh, 0.0],
-			[0.18, 0.036, 0.038, 0.0, R_SOCKS, sh, sh, 0.0],
-			[0.11, 0.032, 0.034, 0.0, R_SOCKS, sh, ft, 0.3],
-			[0.07, 0.034, 0.04, 0.0, R_SOCKS, sh, ft, 0.7],
-		]
-		rings = []
-		for p in leg:
-			var x := 0.095 * sd - sd * 0.006 * clampf((0.73 - float(p[0])) / 0.3, 0.0, 1.0)
-			rings.append([Vector3(x, p[0], p[3]), p[1], p[2], p[4], p[5], p[6], p[7], 0.0])
-		_loft(st, rings, segs_l + 2, 2.0, 0, true, false)
-		# Krampon (ileri eksenli)
-		var boot := [[-0.075, 0.022, 0.028, 0.045], [-0.06, 0.036, 0.042, 0.05], [-0.02, 0.043, 0.048, 0.055], [0.04, 0.046, 0.042, 0.048],
-			[0.1, 0.048, 0.032, 0.038], [0.16, 0.044, 0.024, 0.03], [0.2, 0.032, 0.018, 0.024], [0.222, 0.012, 0.01, 0.02]]
-		rings = []
-		for p in boot:
-			rings.append([Vector3(0.089 * sd, p[3], p[0]), p[1], p[2], R_BOOTS, ft, ft, 0.0, 0.0])
-		_loft(st, rings, segs_l, 2.3, 1, true, true)
-
-static func _build_hair(st: SurfaceTool, style: int, segs: int) -> void:
-	if style == 5:
-		return
-	var k: float = [1.045, 1.018, 1.06, 1.2, 1.06][style]
-	var top_add: float = [0.012, 0.002, 0.045, 0.05, 0.016][style]
-	var head := [
-		[1.615, 0.066, 0.068, 0.034], [1.645, 0.076, 0.086, 0.02], [1.68, 0.082, 0.098, 0.012], [1.715, 0.086, 0.103, 0.006],
-		[1.75, 0.087, 0.104, 0.0], [1.785, 0.081, 0.097, -0.004], [1.81, 0.066, 0.08, -0.008], [1.828, 0.04, 0.05, -0.01], [1.838, 0.012, 0.016, -0.01],
-	]
-	var rings := []
-	if style == 4:
-		rings.append([Vector3(0, 1.53, -0.03), 0.07, 0.075, R_HAIR, B_HEAD, B_HEAD, 0.0, -0.17])
-		rings.append([Vector3(0, 1.575, -0.02), 0.088, 0.096, R_HAIR, B_HEAD, B_HEAD, 0.0, 0.0])
-	for p in head:
-		var y: float = p[0]
-		var f := clampf((y - 1.615) / 0.223, 0.0, 1.0)
-		var kk: float = k * (1.0 + (0.06 if style == 3 else 0.0) * sin(f * PI))
-		var zo: float = float(p[3]) - 0.005 + (0.012 * f if style == 2 else 0.0)
-		rings.append([Vector3(0, y + top_add * f * f, zo), float(p[1]) * kk + 0.002, float(p[2]) * kk + 0.003, R_HAIR, B_HEAD, B_HEAD, 0.0, (y - 1.575) / 0.262])
-	_loft(st, rings, segs, 2.2, 0, false, true)
+func _part(m: Mesh, shadows: bool) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.skin = get_skin()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	skel.add_child(mi)
+	mi.skeleton = NodePath("..")
+	mi.material_override = mat
+	return mi
 
 # ------------------------------------------------------------------ poz
 static func _env(k: float, fin: float, fout: float) -> float:

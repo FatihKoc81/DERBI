@@ -85,6 +85,16 @@
   depoda yoktu, bu sürümde eklendi): forma örgüsü + kıvrımlar + bel/yan kapanması, şort/çorap dokusu, deri renk dalgalanması + BACKLIGHT
   ışık geçirgenliği, saç çizgisi kırıklığı ve parlama bandı. Araç: `_real_shot.gd` (TOD=0/1/2). Not: validate `SLIDE X` ara sıra düşüyor (3'te 1).
   Yapılmadı: yeni model geometrisi/yüzler, animasyon yakalama, stadyum çatısı/gerçek seyirci.
+- 2.8.0 (sahip 2026-12-14: "PES ve FIFA gibi olsun", AAA dönüşüm metni; önce oyuncu modelleri): oyuncular artık gerçek insan ağı.
+  Kaynak npm `ara3d-data@1.3.0` (CC0, MakeHuman tabanlı temel ağ + hedefler + vekiller + deri dokuları; paketin kodu çalıştırılmadı).
+  `tools/players/` (Python) atletik genç erkek gövdesi kurar, 6 yüz/vücut varyantı (Avrupalı ×2, Akdenizli, Afrikalı ×2, Doğu Asyalı),
+  vücut vekili male_generic (LOD0) / male1591 (LOD1) + gözler + kaş + kirpik + krampon + 5 saç (short01-04, afro01) üretir,
+  MH ağırlıklarını oyunun 18 kemiğine toplar ve A-pozdan dinlenme pozuna taşır; `_import_players.gd` → `assets/players/*.res`.
+  İskelet MH oranlarına uyduruldu: kalça 1.02, omuz ofseti 0.13, ön kol 0.27, baldır 0.445 (`L_SHIN`, `LEG` 0.875); prosedürel animasyonlar aynı.
+  `player.gdshader`: forma bölgeleri dinlenme konumundan (CUSTOM0) — yaka halkası, kol ucu, şort paçası, tozluk; numara/arma
+  silindirik koordinatla; deri dokusu `skin_c`'ye göre tonlanır; saç/kaş/kirpik alfa kesme. `PlayerModel.variant_for` ten + `look.face`
+  (addan, `teams.gd`). Godot saat yönü ön yüz: üçgenler ters çevrildi (ilk denemede yüzün içi görünüyordu). Araç: `_face_shot.gd` (ROT).
+  Başsız doğrulamada sahte sunucu "mesh_get_surface_count m is null" yazar (yalnız dummy renderer). Cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

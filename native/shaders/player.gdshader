@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_back;
-// Futbolcu: bölge kimliği COLOR.r içinde (×16). UV: gövde/kafa için açı (0 sol, .25 ön, .5 sağ, .75 arka) ve yükseklik.
+// Futbolcu (2.8.0): CC0 MakeHuman tabanlı ağ. COLOR.r = parça (×16: 0 gövde, 6 krampon, 7 saç, 13 kaş, 14 göz, 15 kirpik),
+// COLOR.g/b/a = kol/kafa/bacak ağırlığı, CUSTOM0.xyz = dinlenme pozundaki konum (forma bölgeleri buna göre çizilir), UV = doku.
 
 uniform vec3 shirt_a : source_color = vec3(0.1, 0.2, 0.7);
 uniform vec3 shirt_b : source_color = vec3(1.0);
@@ -21,16 +22,34 @@ uniform float long_sleeves = 0.0;
 uniform float keeper = 0.0;
 uniform float beard = 0.0;
 uniform int number = 10;
-uniform vec3 hairline = vec3(0.77, 0.47, 0.26);   // ön, yan, ense eşikleri (kafa yüksekliği 0..1)
 uniform float wet = 0.0;
 uniform float glow = 0.0;
+uniform sampler2D skin_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec3 skin_avg = vec3(0.85, 0.65, 0.53);
+uniform sampler2D hair_tex : filter_linear_mipmap, repeat_disable;
+uniform float hair_avg = 0.25;
+uniform sampler2D brow_tex : filter_linear_mipmap, repeat_disable;
+uniform sampler2D lash_tex : filter_linear_mipmap, repeat_disable;
+uniform sampler2D eye_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D boot_tex : filter_linear_mipmap;
 
-varying float region;
+const float WAIST = 0.95;
+const float HEM = 0.71;
+const float BAND = 0.48;
+const float SOCK = 0.455;
+const float SLEEVE = 1.28;
+const float HAND = 0.925;
+
+varying float part;
+varying vec4 wc;
+varying vec3 rp;
 varying vec2 kuv;
 
 void vertex() {
-	region = COLOR.r * 16.0;
-	kuv = UV;
+	part = COLOR.r * 16.0;
+	wc = COLOR;
+	rp = CUSTOM0.xyz;
+	kuv = vec2(fract(atan(rp.z - 0.025, rp.x) / 6.2831853 + 1.0), (rp.y - 0.98) / 0.54);
 }
 
 float sd_box(vec2 p, vec2 b) {
@@ -144,115 +163,107 @@ float fabric(vec2 uv, float far) {
 	return weave * folds * waist * side;
 }
 
-float g2(float x, float y) { return exp(-x * x - y * y); }
 
-vec3 face_col(vec2 uv, out float rough) {
-	vec3 c = skin_c;
-	rough = 0.55;
-	float fx = (0.25 - uv.x) * 6.2831853 * 0.098;   // yüzde yatay metre
-	float my = uv.y * 0.262;                          // çeneden yukarı metre
-	float ax = abs(fx);
-	if (ax > 0.1) return c;
-	float fw = fwidth(my) * 220.0;
-	float detail = 1.0 - smoothstep(0.4, 1.2, fw);    // uzakta ince çizgileri çizme (titreşmesin)
-	// yumuşak gölgeler: göz çukuru, burun altı, elmacık
-	c *= 1.0 - 0.2 * g2((ax - 0.034) / 0.026, (my - 0.124) / 0.017);
-	c *= 1.0 - 0.16 * g2(ax / 0.017, (my - 0.083) / 0.007);
-	c *= 1.0 - 0.1 * g2(ax / 0.03, (my - 0.03) / 0.012);
-	c = mix(c, c * vec3(1.05, 0.9, 0.88), 0.45 * g2((ax - 0.047) / 0.02, (my - 0.094) / 0.018));
-	// sakal / kirli sakal
-	if (beard > 0.0) {
-		float jaw = 1.0 - smoothstep(0.068, 0.086, my - ax * 0.22);
-		float side = smoothstep(0.045, 0.075, ax) * (1.0 - smoothstep(0.112, 0.128, my));
-		float stache = (1.0 - smoothstep(0.004, 0.008, abs(my - 0.066))) * (1.0 - smoothstep(0.02, 0.028, ax));
-		float lips = (1.0 - smoothstep(0.006, 0.01, abs(my - 0.052))) * (1.0 - smoothstep(0.016, 0.024, ax));
-		float b = clamp(max(max(jaw, side), stache) - lips, 0.0, 1.0);
-		float grain = mix(1.0, 0.65 + 0.35 * hash2(floor(vec2(fx, my) * 1400.0)), detail);
-		c = mix(c, hair_c * 1.1, b * clamp(beard, 0.0, 1.0) * 0.72 * grain);
-		rough = mix(rough, 0.8, b * beard);
-	}
-	if (detail > 0.0) {
-		float brow = (1.0 - smoothstep(0.0034, 0.0052, abs(my - 0.14 + ax * 0.09 - (ax - 0.034) * (ax - 0.034) * 4.0))) * (1.0 - smoothstep(0.013, 0.02, abs(ax - 0.034)));
-		c = mix(c, hair_c * 0.85, brow * detail * 0.9);
-		float e = length(vec2((ax - 0.034) / 0.0145, (my - 0.121) / 0.0058));
-		float eye = 1.0 - smoothstep(0.82, 1.0, e);
-		c = mix(c, mix(vec3(0.8, 0.78, 0.74), skin_c, 0.12), eye * detail);
-		float iris = 1.0 - smoothstep(0.0038, 0.005, length(vec2(ax - 0.034, (my - 0.1205) * 0.9)));
-		c = mix(c, vec3(0.1, 0.07, 0.05), iris * eye * detail);
-		float lid = (1.0 - smoothstep(0.0012, 0.0024, abs(my - 0.121 - 0.0052 * sqrt(max(0.0, 1.0 - pow((ax - 0.034) / 0.0145, 2.0)))))) * (1.0 - smoothstep(0.013, 0.016, abs(ax - 0.034)));
-		c = mix(c, vec3(0.08, 0.05, 0.04), lid * detail * 0.85);
-		float mline = (1.0 - smoothstep(0.0012, 0.0026, abs(my - 0.056 - ax * ax * 2.5))) * (1.0 - smoothstep(0.016, 0.022, ax));
-		float lower = (1.0 - smoothstep(0.003, 0.005, abs(my - 0.0505))) * (1.0 - smoothstep(0.012, 0.018, ax));
-		c = mix(c, c * vec3(0.86, 0.68, 0.66), lower * detail);
-		c = mix(c, skin_c * vec3(0.45, 0.3, 0.28), mline * detail);
-	}
-	return c;
+// Sakal / kirli sakal (dinlenme pozunda yüz koordinatları)
+float beard_mask(vec3 p) {
+	if (beard <= 0.0 || p.z < 0.0) return 0.0;
+	float ax = abs(p.x);
+	float lower = 1.0 - smoothstep(1.612, 1.62, p.y);
+	float chin = smoothstep(1.52, 1.545, p.y + p.z * 0.25);
+	float side = smoothstep(0.035, 0.06, ax) * (1.0 - smoothstep(1.67, 1.685, p.y)) * smoothstep(1.56, 1.58, p.y);
+	float stache = (1.0 - smoothstep(0.004, 0.007, abs(p.y - 1.616))) * (1.0 - smoothstep(0.024, 0.03, ax));
+	float lips = (1.0 - smoothstep(0.005, 0.009, abs(p.y - 1.6))) * (1.0 - smoothstep(0.02, 0.026, ax));
+	float front = smoothstep(0.0, 0.05, p.z);
+	return clamp(max(max(lower * chin, side * smoothstep(-0.01, 0.03, p.z)), stache) - lips, 0.0, 1.0) * front;
 }
 
 void fragment() {
-	int rg = int(region + 0.5);
+	int pt = int(part + 0.5);
 	vec3 col = skin_c;
-	float rough = 0.55;
+	float rough = 0.5;
 	float spec = 0.35;
-	if (rg == 1) {
-		col = shirt_col(kuv);
-		vec2 nm = number_mask(kuv);
-		col = mix(col, num_o, nm.y);
-		col = mix(col, num_c, nm.x);
-		col = chest_marks(kuv, col);
-		col *= fabric(kuv, clamp(fwidth(kuv.x) * 300.0, 0.0, 1.0));
-		rough = 0.72;
-	} else if (rg == 12) {
-		col = shirt_a;
-		rough = 0.68;
-	} else if (rg == 2) {
-		col = trim;
+	bool skin = false;
+	if (pt == 7) {
+		vec4 h = texture(hair_tex, UV);
+		if (h.a < 0.45) discard;
+		col = hair_c * clamp(h.r / hair_avg, 0.35, 1.8);
 		rough = 0.6;
-	} else if (rg == 3) {
-		col = shorts_c * (0.86 + 0.14 * smoothstep(0.0, 0.3, kuv.y)) * (1.0 - 0.1 * smoothstep(0.4, 0.9, vnoise(kuv * vec2(14.0, 5.0))));
-		rough = 0.66;
-	} else if (rg == 4) {
-		col = socks_c * (0.92 + 0.08 * sin(kuv.y * 260.0));
-		rough = 0.85;
-	} else if (rg == 5) {
-		col = band_c;
+		spec = 0.4;
+	} else if (pt == 13) {
+		vec4 h = texture(brow_tex, UV);
+		if (h.a < 0.4) discard;
+		col = hair_c * 0.75;
 		rough = 0.8;
-	} else if (rg == 6) {
-		col = boots_c;
-		rough = 0.28;
-		spec = 0.65;
-	} else if (rg == 7) {
-		float fr = sin(kuv.x * 6.2831853);
-		float thr = fr > 0.0 ? mix(hairline.y, hairline.x, fr) : mix(hairline.y, hairline.z, -fr);
-		thr += (vnoise(vec2(kuv.x * 90.0, 0.0)) - 0.5) * 0.035;
-		if (kuv.y < thr) discard;
-		float fwh = fwidth(kuv.x) * 520.0;
-		float strand = mix(0.78 + 0.22 * sin(kuv.x * 520.0 + sin(kuv.y * 55.0) * 2.5), 0.9, smoothstep(0.5, 1.5, fwh));
-		col = hair_c * strand * (0.85 + 0.15 * smoothstep(thr, thr + 0.08, kuv.y));
-		col *= 0.8 + 0.4 * vnoise(vec2(kuv.x * 60.0, kuv.y * 8.0));
-		col += hair_c * 0.6 * smoothstep(0.82, 0.9, kuv.y) * (1.0 - smoothstep(0.9, 0.96, kuv.y)) * (0.5 + 0.5 * sin(kuv.x * 300.0));
-		rough = 0.62;
-		spec = 0.42;
-	} else if (rg == 8) {
-		col = mix(skin_c, gloves_c, keeper);
-	} else if (rg == 9) {
-		col = mix(skin_c, shirt_a, long_sleeves);
-		rough = mix(0.55, 0.68, long_sleeves);
-	} else if (rg == 10) {
-		col = face_col(kuv, rough);
+	} else if (pt == 15) {
+		vec4 h = texture(lash_tex, UV);
+		if (h.a < 0.4) discard;
+		col = vec3(0.03, 0.025, 0.02);
+	} else if (pt == 14) {
+		col = texture(eye_tex, UV).rgb;
+		rough = 0.22;
+		spec = 0.4;
+	} else if (pt == 6) {
+		float d = texture(boot_tex, UV).r;
+		col = boots_c * (0.55 + 0.9 * d);
+		if (rp.y < 0.012) col = mix(col, vec3(0.85), 0.35);
+		rough = 0.3;
+		spec = 0.6;
+	} else {
+		vec3 sk = skin_c * mix(vec3(1.0), clamp(texture(skin_tex, UV).rgb / skin_avg, vec3(0.3), vec3(1.6)), 0.7);
+		col = sk;
+		skin = true;
+		float armw = wc.g;
+		float headw = wc.b;
+		if (armw > 0.5) {
+			float se = mix(SLEEVE, HAND + 0.03, long_sleeves);
+			if (rp.y > se + 0.018 || (long_sleeves > 0.5 && rp.y > se)) {
+				col = shirt_a * (0.95 + 0.05 * vnoise(rp.xy * 300.0));
+				rough = 0.7; skin = false;
+			} else if (rp.y > se) {
+				col = trim; rough = 0.6; skin = false;
+			} else if (rp.y < HAND && keeper > 0.5) {
+				col = gloves_c; rough = 0.7; skin = false;
+			}
+		} else if (headw > 0.5) {
+			float b = beard_mask(rp);
+			float grain = 0.6 + 0.4 * hash2(floor(rp.xy * 3000.0));
+			col = mix(col, hair_c * 1.1, b * clamp(beard, 0.0, 1.0) * 0.75 * grain);
+			rough = mix(rough, 0.8, b * beard);
+		} else {
+			float back = clamp(-rp.z / 0.09, 0.0, 1.0);
+			float nr = length(vec2(rp.x, rp.z - 0.005));
+			float collar = mix(1.45, 1.52, back);
+			if (nr < 0.094 && rp.y > collar) {
+			} else if (nr < 0.106 && rp.y > collar - 0.012) {
+				col = trim; rough = 0.6; skin = false;
+			} else if (rp.y > WAIST) {
+				col = shirt_col(kuv);
+				vec2 nm = number_mask(kuv);
+				col = mix(col, num_o, nm.y);
+				col = mix(col, num_c, nm.x);
+				col = chest_marks(kuv, col);
+				col *= fabric(kuv, clamp(fwidth(kuv.x) * 300.0, 0.0, 1.0));
+				rough = 0.72; skin = false;
+			} else if (rp.y > HEM) {
+				col = shorts_c * (0.86 + 0.14 * smoothstep(0.71, 0.8, rp.y)) * (1.0 - 0.1 * smoothstep(0.4, 0.9, vnoise(rp.xy * vec2(60.0, 20.0))));
+				rough = 0.66; skin = false;
+			} else if (rp.y > BAND) {
+			} else if (rp.y > SOCK) {
+				col = band_c; rough = 0.8; skin = false;
+			} else {
+				col = socks_c * (0.92 + 0.08 * sin(rp.y * 480.0));
+				rough = 0.85; skin = false;
+			}
+		}
 	}
-	// Deri: hafif renk dalgalanması + ışık geçirgenliği (plastik görünmesin)
-	bool skin = rg == 10 || rg == 0 || (rg == 9 && long_sleeves < 0.5) || (rg == 8 && keeper < 0.5);
 	if (skin) {
-		col *= 0.93 + 0.1 * vnoise(kuv * vec2(40.0, 60.0));
-		BACKLIGHT = skin_c * vec3(0.55, 0.28, 0.2);
-		spec = 0.28;
-		rough = max(rough, 0.5);
+		BACKLIGHT = skin_c * vec3(0.5, 0.25, 0.18);
+		spec = 0.3;
 	}
 	ALBEDO = col;
 	ROUGHNESS = mix(rough, rough * 0.55, wet);
 	SPECULAR = spec;
-	RIM = (skin ? 0.12 : 0.3) + glow * 0.5;
+	RIM = (skin ? 0.1 : 0.25) + glow * 0.5;
 	RIM_TINT = 0.55;
 	EMISSION = col * glow * 0.18;
 }

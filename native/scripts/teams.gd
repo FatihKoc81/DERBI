@@ -232,6 +232,7 @@ static func _player(rng: RandomNumberGenerator, team: Dictionary, role: String, 
 		"beard": [0.0, 0.0, 0.0, 0.45, 0.85][rng.randi() % 5], "height": rng.randf_range(0.95, 1.05) + (0.03 if role == "GK" else 0.0)}
 	# Vücut yapısı addan türetilir (rng sırası, yani mevcut kadrolar değişmez)
 	look["build"] = clampf(float(absi(hash(nm + str(number))) % 1000) / 500.0 - 1.0 + (0.25 if role == "DEF" or role == "GK" else 0.0) - (0.2 if role == "MID" else 0.0), -1.0, 1.0)
+	look["face"] = absi(hash(nm + "yuz")) % 997
 	if look.hair_style == 5 and rng.randf() < 0.5:
 		look.hair_style = 0
 	return {"name": nm, "role": role, "pos": pos, "number": number, "stats": st, "overall": overall(role, st),
