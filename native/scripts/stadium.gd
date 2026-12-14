@@ -588,7 +588,11 @@ static func _boards(root: Node3D, out: Dictionary) -> void:
 		g.box(sg[0], sg[1])
 		var mat := ShaderMaterial.new()
 		mat.shader = load("res://shaders/board.gdshader")
-		var c: Array = AD_COLS[i % AD_COLS.size()]
+		var own := i % 2 == 0
+		var c: Array = AD_COLS[(i / 2) % AD_COLS.size()]
+		if own:
+			# Yayın tarzı: her iki panoda bir DERBİ (lacivert-mavi / lacivert-kırmızı)
+			c = [Color(0.02, 0.04, 0.16), Color(0.1, 0.3, 0.95) if i % 4 == 0 else Color(0.85, 0.08, 0.16)]
 		mat.set_shader_parameter("c1", c[0])
 		mat.set_shader_parameter("c2", c[1])
 		mat.set_shader_parameter("bright", 1.25 if tod() == 0 else 1.8)
@@ -596,7 +600,7 @@ static func _boards(root: Node3D, out: Dictionary) -> void:
 		mats.append(mat)
 		var face: Vector3 = sg[2]
 		var lbl := Label3D.new()
-		lbl.text = SPONSORS[i % SPONSORS.size()]
+		lbl.text = "DERBİ" if own else SPONSORS[(i / 2) % SPONSORS.size()]
 		lbl.font_size = 110
 		lbl.pixel_size = 0.0058
 		lbl.outline_size = 0

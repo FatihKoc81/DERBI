@@ -77,7 +77,7 @@ func _action_button(parent: Control, text: String, cb: Callable, pos: Vector2, s
 	b.custom_minimum_size = size
 	b.text = "     " + text
 	b.add_theme_font_size_override("font_size", 38 if size.y >= 90 else 32)
-	var base: Color = {"yellow": Color(1.0, 0.76, 0.08), "blue": Color(0.1, 0.45, 1.0), "dark": Color(0.04, 0.07, 0.14, 0.9)}[kind]
+	var base: Color = {"yellow": Color(1.0, 0.76, 0.08), "blue": Color(0.1, 0.45, 1.0), "green": Color(0.16, 0.68, 0.14), "dark": Color(0.04, 0.07, 0.14, 0.9)}[kind]
 	var fc := Color(0.08, 0.06, 0.02) if kind == "yellow" else Color.WHITE
 	for st in ["font_color", "font_focus_color", "font_hover_color", "font_pressed_color"]:
 		b.add_theme_color_override(st, fc)
@@ -142,11 +142,11 @@ func _ready() -> void:
 	ui.add_child(shade)
 	# Üst bant: büyük DERBİ logosu (ana sayfa ortada), diğer sayfalarda sol üstte küçük logo
 	logo_big = TextureRect.new()
-	logo_big.texture = load("res://assets/logo.png")
+	logo_big.texture = load("res://assets/logo_cut.png")
 	logo_big.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo_big.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo_big.position = Vector2(760, 0)
-	logo_big.size = Vector2(400, 400)
+	logo_big.position = Vector2(700, 0)
+	logo_big.size = Vector2(520, 500)
 	logo_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(logo_big)
 	logo_small = logo_big.duplicate()
@@ -591,7 +591,7 @@ func _build_teams() -> void:
 		if GS.match_kind == "penalties":
 			_start_quick()
 		else:
-			show_page("plan"), Vector2(560, 850), Vector2(520, 100), "yellow", "pad_a")
+			show_page("plan"), Vector2(560, 850), Vector2(520, 100), "green", "pad_a")
 	var back := _action_button(pg, "GERİ", func(): show_page("main"), Vector2(1110, 850), Vector2(250, 100), "dark", "pad_b")
 	pg.set_meta("first", start)
 	start.focus_neighbor_right = start.get_path_to(back)
@@ -830,7 +830,7 @@ func _build_plan() -> void:
 					var rr: Dictionary = row
 					var pp := pos
 					fr.draw.connect(func(): _draw_form_row(fr, tix, rr, pp))
-	var go := _action_button(pg, "BAŞLAT", func(): _start_quick(), Vector2(640, 940), Vector2(360, 92), "blue", "pad_a")
+	var go := _action_button(pg, "BAŞLAT", func(): _start_quick(), Vector2(640, 940), Vector2(360, 92), "green", "pad_a")
 	var back := _action_button(pg, "GERİ", func(): show_page("teams"), Vector2(1030, 940), Vector2(250, 92), "dark", "pad_b")
 	go.focus_neighbor_right = go.get_path_to(back)
 	back.focus_neighbor_left = back.get_path_to(go)
@@ -1254,58 +1254,25 @@ func _tactic_team() -> int:
 	return GS.home_team
 
 func _build_tactics() -> void:
+	# TAKTİK & DİZİLİŞ: solda seçimler + hat güçleri, ortada perspektif saha (numaralı formalar), sağda oyun planı kaydırıcıları.
 	var pg := _page("tactics")
+	var title := _label(pg, "TAKTİK & DİZİLİŞ", 44)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.position = Vector2(0, 28)
+	title.size = Vector2(1920, 60)
 	var vb := VBoxContainer.new()
-	vb.position = Vector2(120, 232)
-	vb.add_theme_constant_override("separation", 10)
+	vb.position = Vector2(70, 150)
+	vb.add_theme_constant_override("separation", 12)
 	pg.add_child(vb)
 	for k in ["dizilis", "anlayis", "oto"]:
 		var key: String = k
-		var b := _button(vb, "", func(): _cycle_tactic(key), 700, 64, 30)
+		var b := _button(vb, "", func(): _cycle_tactic(key), 400, 76, 24)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tactic_btns[key] = b
 		if not pg.has_meta("first"):
 			pg.set_meta("first", b)
-	# Oyun planı kaydırıcıları: maç motorunda insan takımının blok yüksekliği, baskısı, genişliği ve koşuları
-	var sp := PanelContainer.new()
-	sp.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.07, 0.16, 0.86), 16, Color(0.5, 0.7, 1.0, 0.3), 2))
-	vb.add_child(sp)
-	var sv := VBoxContainer.new()
-	sv.add_theme_constant_override("separation", 2)
-	sp.add_child(sv)
-	for k in GS.TAC_KEYS:
-		var key: String = k
-		var row := HBoxContainer.new()
-		row.custom_minimum_size = Vector2(700, 48)
-		sv.add_child(row)
-		var nl := _label(row, "  " + str(GS.TAC_NAMES[key]), 24, Color(0.85, 0.92, 1.0))
-		nl.custom_minimum_size = Vector2(250, 0)
-		nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		var sl := HSlider.new()
-		sl.min_value = 0
-		sl.max_value = 100
-		sl.step = 5
-		sl.value = GS.tac[key]
-		sl.custom_minimum_size = Vector2(320, 40)
-		sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sl.focus_mode = Control.FOCUS_ALL
-		for st in [["slider", Color(1, 1, 1, 0.16)], ["grabber_area", Color(0.25, 0.6, 1.0)], ["grabber_area_highlight", Color(1.0, 0.8, 0.2)]]:
-			var sbx := _sb(st[1], 5)
-			sbx.content_margin_top = 5
-			sbx.content_margin_bottom = 5
-			sl.add_theme_stylebox_override(st[0], sbx)
-		row.add_child(sl)
-		var vl := _label(row, "", 22, Color(1, 0.85, 0.35))
-		vl.custom_minimum_size = Vector2(120, 0)
-		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		vl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		vl.text = GS.tac_word(key)
-		sl.value_changed.connect(func(v: float):
-			GS.tac[key] = int(v)
-			vl.text = GS.tac_word(key))
-		tactic_btns["sl_" + key] = sl
-	_button(vb, "GERİ", func(): GS.save(); show_page("main"), 700, 64, 30)
 	var rb := Control.new()
-	rb.custom_minimum_size = Vector2(700, 190)
+	rb.custom_minimum_size = Vector2(400, 300)
 	rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(rb)
 	rb.draw.connect(func():
@@ -1314,35 +1281,86 @@ func _build_tactics() -> void:
 		var lr := line_ratings(sq)
 		var f := ThemeDB.fallback_font
 		UiArt.glass(rb, Rect2(Vector2.ZERO, rb.size), 18, Color(0.05, 0.1, 0.22, 0.88), Color(0.02, 0.04, 0.1, 0.9), Color(0.5, 0.7, 1.0, 0.3))
-		rb.draw_string(f, Vector2(24, 40), "%s  (%s)" % [_user_form(ti), _style_name(ti)], HORIZONTAL_ALIGNMENT_LEFT, 660, 30, Color.WHITE)
+		rb.draw_string(f, Vector2(22, 46), "TAKIM GÜCÜ", HORIZONTAL_ALIGNMENT_LEFT, 360, 24, Color(1, 0.85, 0.35))
 		var nm := ["Hücum", "Orta Saha", "Savunma"]
 		for i in 3:
-			var y := 66 + i * 40
-			rb.draw_string(f, Vector2(24, y + 16), nm[i], HORIZONTAL_ALIGNMENT_LEFT, 200, 22, Color(0.8, 0.88, 1.0))
-			rb.draw_string(f, Vector2(600, y + 16), str(lr[i]), HORIZONTAL_ALIGNMENT_RIGHT, 76, 24, Color.WHITE)
-			rb.draw_rect(Rect2(24, y + 26, 652, 8), Color(1, 1, 1, 0.1))
-			rb.draw_rect(Rect2(24, y + 26, 652 * clampf((lr[i] - 50) / 49.0, 0.05, 1.0), 8), Color(0.25, 0.6, 1.0)))
+			var y := 84 + i * 66
+			rb.draw_string(f, Vector2(22, y + 16), nm[i], HORIZONTAL_ALIGNMENT_LEFT, 200, 24, Color(0.85, 0.9, 1.0))
+			rb.draw_string(f, Vector2(290, y + 16), str(lr[i]), HORIZONTAL_ALIGNMENT_RIGHT, 88, 28, Color.WHITE)
+			rb.draw_rect(Rect2(22, y + 30, 356, 8), Color(1, 1, 1, 0.1))
+			rb.draw_rect(Rect2(22, y + 30, 356 * clampf((lr[i] - 50) / 49.0, 0.05, 1.0), 8), Color(0.25, 0.6, 1.0)))
 	pg.set_meta("bars", rb)
-	var pp := _panel(pg, Vector2(1000, 250), Vector2(760, 780))
-	var pv := VBoxContainer.new()
-	pp.add_child(pv)
-	var tl := _label(pv, "", 28, Color(1, 0.85, 0.3))
+	# Orta: saha
+	var pp := Control.new()
+	pp.position = Vector2(500, 130)
+	pp.size = Vector2(900, 790)
+	pp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pg.add_child(pp)
+	pp.draw.connect(func(): UiArt.glass(pp, Rect2(Vector2.ZERO, pp.size), 22, Color(0.04, 0.09, 0.2, 0.9), Color(0.01, 0.03, 0.08, 0.92), Color(0.5, 0.7, 1.0, 0.35)))
+	var tl := _label(pp, "", 28, Color(1, 0.85, 0.3))
 	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tl.position = Vector2(0, 14)
+	tl.size = Vector2(900, 40)
 	pitch_view = Control.new()
-	pitch_view.custom_minimum_size = Vector2(716, 700)
-	pv.add_child(pitch_view)
+	pitch_view.position = Vector2(20, 64)
+	pitch_view.size = Vector2(860, 710)
+	pitch_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pp.add_child(pitch_view)
 	pitch_view.set_meta("title", tl)
 	pitch_view.draw.connect(_draw_pitch)
+	# Sağ: oyun planı
+	var sp := PanelContainer.new()
+	sp.position = Vector2(1430, 130)
+	sp.custom_minimum_size = Vector2(420, 790)
+	var spb := _sb(Color(0.03, 0.07, 0.16, 0.9), 22, Color(0.5, 0.7, 1.0, 0.35), 2)
+	spb.set_content_margin_all(22)
+	sp.add_theme_stylebox_override("panel", spb)
+	pg.add_child(sp)
+	var sv := VBoxContainer.new()
+	sv.add_theme_constant_override("separation", 6)
+	sp.add_child(sv)
+	_label(sv, "OYUN PLANI", 28, Color(1, 0.85, 0.35))
+	for k in GS.TAC_KEYS:
+		var key: String = k
+		var row := HBoxContainer.new()
+		sv.add_child(row)
+		var nl := _label(row, str(GS.TAC_NAMES[key]), 22, Color(0.85, 0.92, 1.0))
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var vl := _label(row, GS.tac_word(key), 22, Color(1, 0.85, 0.35))
+		var sl := HSlider.new()
+		sl.min_value = 0
+		sl.max_value = 100
+		sl.step = 5
+		sl.value = GS.tac[key]
+		sl.custom_minimum_size = Vector2(370, 44)
+		sl.focus_mode = Control.FOCUS_ALL
+		for st in [["slider", Color(1, 1, 1, 0.16)], ["grabber_area", Color(0.25, 0.6, 1.0)], ["grabber_area_highlight", Color(1.0, 0.8, 0.2)]]:
+			var sbx := _sb(st[1], 5)
+			sbx.content_margin_top = 5
+			sbx.content_margin_bottom = 5
+			sl.add_theme_stylebox_override(st[0], sbx)
+		sv.add_child(sl)
+		sl.value_changed.connect(func(v: float):
+			GS.tac[key] = int(v)
+			vl.text = GS.tac_word(key))
+		tactic_btns["sl_" + key] = sl
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(0, 26)
+		sv.add_child(gap)
+	var help := _label(sv, "Plan yalnız senin takımına uygulanır;\nmaçta DURAKLAT menüsünden\ndiziliş de değişir.", 19, Color(1, 1, 1, 0.6))
+	help.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_action_button(pg, "KAYDET", func(): GS.save(); show_page("main"), Vector2(640, 950), Vector2(360, 88), "green", "pad_a")
+	_action_button(pg, "GERİ", func(): GS.save(); show_page("main"), Vector2(1030, 950), Vector2(250, 88), "dark", "pad_b")
 
 func _tactic_text(k: String) -> String:
 	var tm := Teams.get_team(_tactic_team())
 	match k:
 		"dizilis":
-			return "DİZİLİŞ: " + (GS.user_formation if GS.user_formation != "" else "KULÜBÜN (%s)" % tm.formation)
+			return "  DİZİLİŞ:  " + (GS.user_formation if GS.user_formation != "" else "%s (kulüp)" % tm.formation)
 		"anlayis":
-			return "OYUN: " + (str(Teams.STYLES[GS.user_style]).to_upper() if GS.user_style != "" else "KULÜBÜN (%s)" % str(Teams.STYLES.get(tm.style, "Dengeli")).to_upper())
+			return "  TARZ:  " + (str(Teams.STYLES[GS.user_style]) if GS.user_style != "" else "%s (kulüp)" % str(Teams.STYLES.get(tm.style, "Dengeli")))
 		"oto":
-			return "OTOMATİK DEĞİŞİKLİK: " + ("AÇIK" if GS.auto_subs else "KAPALI")
+			return "  OTO DEĞİŞİKLİK:  " + ("AÇIK" if GS.auto_subs else "KAPALI")
 	return k
 
 func _cycle_tactic(k: String) -> void:
@@ -1365,13 +1383,61 @@ func _refresh_tactics() -> void:
 		if tactic_btns[k] is Button:
 			tactic_btns[k].text = _tactic_text(k)
 	if pitch_view:
-		(pitch_view.get_meta("title") as Label).text = "İLK 11  •  " + str(Teams.get_team(_tactic_team()).name).to_upper()
+		(pitch_view.get_meta("title") as Label).text = "%s  •  %s" % [str(Teams.get_team(_tactic_team()).name).to_upper(), _user_form(_tactic_team())]
 		pitch_view.queue_redraw()
 		(pages["tactics"].get_meta("bars") as Control).queue_redraw()
 
 func _draw_pitch() -> void:
 	var ti := _tactic_team()
-	_draw_formation(pitch_view, Teams.squad(ti, GS.user_formation), Teams.kit_for(ti, false))
+	_draw_formation_persp(pitch_view, Teams.squad(ti, GS.user_formation), Teams.kit_for(ti, false))
+
+## Perspektif yarı saha: u 0..1 enine, v 0 (orta çizgi, uzak) .. 1 (kendi kalen, yakın).
+func _persp(c: Control, u: float, v: float) -> Vector2:
+	var w := c.size.x
+	var h := c.size.y
+	var top_w := w * 0.62
+	var y := h * 0.04 + (h * 0.92) * (v * (0.82 + 0.18 * v))
+	var ww := lerpf(top_w, w * 0.98, v)
+	return Vector2(w * 0.5 + (u - 0.5) * ww, y)
+
+func _draw_formation_persp(c: Control, sq: Array, kit: Dictionary) -> void:
+	for i in 10:
+		var v0 := i / 10.0
+		var v1 := (i + 1) / 10.0
+		c.draw_colored_polygon(PackedVector2Array([_persp(c, 0, v0), _persp(c, 1, v0), _persp(c, 1, v1), _persp(c, 0, v1)]),
+			Color(0.16, 0.5, 0.19) if i % 2 == 0 else Color(0.13, 0.43, 0.16))
+	var lc := Color(1, 1, 1, 0.6)
+	c.draw_polyline(PackedVector2Array([_persp(c, 0, 0), _persp(c, 1, 0), _persp(c, 1, 1), _persp(c, 0, 1), _persp(c, 0, 0)]), lc, 3.0)
+	var arc := PackedVector2Array()
+	for k in 25:
+		var an := PI * k / 24.0
+		arc.append(_persp(c, 0.5 + cos(an) * 0.15, sin(an) * 0.2))
+	c.draw_polyline(arc, lc, 3.0)
+	c.draw_polyline(PackedVector2Array([_persp(c, 0.2, 1), _persp(c, 0.2, 0.8), _persp(c, 0.8, 0.8), _persp(c, 0.8, 1)]), lc, 3.0)
+	c.draw_polyline(PackedVector2Array([_persp(c, 0.37, 1), _persp(c, 0.37, 0.93), _persp(c, 0.63, 0.93), _persp(c, 0.63, 1)]), lc, 2.0)
+	var font := ThemeDB.fallback_font
+	var order := range(11)
+	order.sort_custom(func(a, b): return float(sq[a].slot.x) > float(sq[b].slot.x))
+	for i in order:
+		var p: Dictionary = sq[i]
+		var sl: Vector2 = p.slot
+		var u := 0.5 + sl.y / 62.0
+		var v := clampf(1.0 - 0.07 - (sl.x + 50.0) / 46.0 * 0.8, 0.04, 0.97)
+		var pos := _persp(c, u, v)
+		var sc := lerpf(0.24, 0.34, v)
+		var k: Dictionary = kit if p.role != "GK" else {"shirt": Color(0.95, 0.8, 0.1), "shirt2": Color(0.8, 0.6, 0.05), "pattern": 0, "trim": Color.BLACK, "shorts": Color(0.1, 0.1, 0.1)}
+		c.draw_circle(pos + Vector2(0, 6), 40 * sc / 0.3, Color(0, 0, 0, 0.25))
+		c.draw_set_transform(pos, 0.0, Vector2(sc, sc))
+		_draw_kit_at(c, Vector2(0, -44), k)
+		c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var num := str(int(p.number))
+		var nc: Color = Color.BLACK if (k.get("shirt", Color.WHITE) as Color).get_luminance() > 0.55 else Color.WHITE
+		c.draw_string_outline(font, pos + Vector2(-40, 12.0 * sc), num, HORIZONTAL_ALIGNMENT_CENTER, 80, int(30 * sc / 0.3), 5, Color(0, 0, 0, 0.4) if nc == Color.WHITE else Color(1, 1, 1, 0.4))
+		c.draw_string(font, pos + Vector2(-40, 12.0 * sc), num, HORIZONTAL_ALIGNMENT_CENTER, 80, int(30 * sc / 0.3), nc)
+		var parts := str(p.name).split(" ")
+		var lbl := "%s %d" % [parts[parts.size() - 1], int(p.overall)]
+		c.draw_string_outline(font, pos + Vector2(-80, 34 * sc / 0.3), lbl, HORIZONTAL_ALIGNMENT_CENTER, 160, 19, 5, Color(0, 0, 0, 0.85))
+		c.draw_string(font, pos + Vector2(-80, 34 * sc / 0.3), lbl, HORIZONTAL_ALIGNMENT_CENTER, 160, 19, Color.WHITE)
 
 # ---------------------------------------------------------------- ayarlar
 func _setting_text(k: String) -> String:
@@ -1479,34 +1545,29 @@ func _start(demo: bool, save_picks := true) -> void:
 	get_tree().change_scene_to_file("res://scenes/Match.tscn")
 
 func _build_heroes() -> void:
-	# Ana sayfa ve takım seçiminde iki takımın yıldız oyuncusu (prosedürel 3B model, kollar bağlı), kenar ışıklı.
+	# Ana sayfa ve takım seçiminde iki takımın yıldızı: kollarını bağlamış gerçekçi figür (2B, forma maskesi takım rengine boyanır).
 	hero_root = Node3D.new()
 	add_child(hero_root)
+	var sh: Shader = load("res://shaders/hero_tint.gdshader")
 	for i in 2:
-		var m := PlayerModel.new()
-		hero_root.add_child(m)
-		m.build({}, {}, 0, true)
-		heroes.append(m)
-	var key := SpotLight3D.new()
-	key.position = Vector3(0, 4.0, Stadium.HZ + 2.5)
-	key.rotation_degrees = Vector3(-62, 0, 0)
-	key.spot_range = 9.0
-	key.spot_angle = 55.0
-	key.light_energy = 2.2
-	key.light_color = Color(1.0, 0.95, 0.88)
-	hero_root.add_child(key)
-	for sx in [-1.0, 1.0]:
-		var rim := OmniLight3D.new()
-		rim.position = Vector3(sx * 3.2, 2.2, Stadium.HZ - 3.0)
-		rim.omni_range = 4.5
-		rim.light_energy = 2.4
-		rim.light_color = Color(0.45, 0.65, 1.0) if sx < 0 else Color(1.0, 0.35, 0.3)
-		hero_root.add_child(rim)
+		var tr := TextureRect.new()
+		tr.texture = load("res://assets/hero_home.png" if i == 0 else "res://assets/hero_away.png")
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var mt := ShaderMaterial.new()
+		mt.shader = sh
+		mt.set_shader_parameter("fade_left", 0.0 if i == 0 else 0.07)
+		mt.set_shader_parameter("mask_tex", load("res://assets/hero_home_mask.png" if i == 0 else "res://assets/hero_away_mask.png"))
+		tr.material = mt
+		ui.add_child(tr)
+		ui.move_child(tr, 1)
+		heroes.append(tr)
 	var attr := CameraAttributesPractical.new()
 	attr.dof_blur_far_enabled = true
-	attr.dof_blur_far_distance = 9.0
-	attr.dof_blur_far_transition = 14.0
-	attr.dof_blur_amount = 0.06
+	attr.dof_blur_far_distance = 6.0
+	attr.dof_blur_far_transition = 10.0
+	attr.dof_blur_amount = 0.14
 	cam.attributes = attr
 
 func _star_player(ti: int) -> Dictionary:
@@ -1524,20 +1585,22 @@ func _update_heroes() -> void:
 	hero_root.visible = show
 	if cam.attributes:
 		(cam.attributes as CameraAttributesPractical).dof_blur_far_enabled = show and GS.quality >= 1
-	if not show:
-		return
-	var tis := [GS.home_team, GS.away_team]
 	var kits := [Teams.kit_for(GS.home_team, false), Teams.match_kit(GS.home_team, GS.away_team)]
 	for i in 2:
-		var m: PlayerModel = heroes[i]
-		var key := "%d_%s" % [tis[i], str(kits[i].shirt)]
-		if m.get_meta("key", "") == key:
+		var tr: TextureRect = heroes[i]
+		tr.visible = show
+		if not show:
 			continue
-		m.set_meta("key", key)
-		var pl := _star_player(tis[i])
-		m.set_kit(kits[i])
-		m.set_look(pl.look)
-		m.set_number(int(pl.number))
+		var ts: Vector2 = tr.texture.get_size()
+		var h := 1000.0 if cur_page == "main" else 1020.0
+		var sz := Vector2(ts.x * h / ts.y, h)
+		tr.size = sz
+		var cx := (520.0 if cur_page == "main" else 175.0)
+		if i == 0:
+			tr.position = Vector2(cx - sz.x * 0.52, 1080.0 - h + (40.0 if cur_page == "main" else 70.0))
+		else:
+			tr.position = Vector2(1920.0 - cx - sz.x * 0.45, 1080.0 - h + (40.0 if cur_page == "main" else 70.0))
+		(tr.material as ShaderMaterial).set_shader_parameter("target", kits[i].get("shirt", Color(0.1, 0.3, 0.9)))
 
 func _process(delta: float) -> void:
 	t += delta
@@ -1547,12 +1610,6 @@ func _process(delta: float) -> void:
 		cam.fov = 42
 		cam.position = Vector3(sin(t * 0.13) * 0.2, 0.92 + sin(t * 0.21) * 0.03, z0)
 		cam.look_at(Vector3(sin(t * 0.07) * 1.5, 5.2, Stadium.HZ - 30.0), Vector3.UP)
-		for i in 2:
-			var m: PlayerModel = heroes[i]
-			var sx := -1.0 if i == 0 else 1.0
-			m.position = Vector3(sx * 1.5, -0.05, Stadium.HZ + 0.95)
-			m.rotation.y = -sx * 0.38
-			m.pose("arms_crossed", t + i * 1.3, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2(-sx * 0.12 + sin(t * 0.3 + i) * 0.05, 0), 0)
 	else:
 		cam.fov = 50
 		var a := t * 0.06

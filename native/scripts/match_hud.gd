@@ -128,15 +128,30 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	live_badge.offset_top = 28
 	live_badge.offset_bottom = 96
 	root.add_child(live_badge)
+	live_badge.offset_left = -1000
+	live_badge.offset_right = -140
+	live_badge.offset_top = 24
+	live_badge.offset_bottom = 88
 	live_badge.draw.connect(func():
 		var f := ThemeDB.fallback_font
 		var w := live_badge.size.x
-		live_badge.draw_string_outline(f, Vector2(0, 34), "DERBİ", HORIZONTAL_ALIGNMENT_RIGHT, w, 34, 6, Color(0, 0, 0, 0.6))
-		live_badge.draw_string(f, Vector2(0, 34), "DERBİ", HORIZONTAL_ALIGNMENT_RIGHT, w, 34, Color.WHITE)
-		var rr := Rect2(w - 112, 42, 112, 24)
-		live_badge.draw_rect(rr, Color(0.85, 0.1, 0.18))
-		live_badge.draw_string(f, Vector2(rr.position.x, 61), "CANLI HD", HORIZONTAL_ALIGNMENT_CENTER, 112, 18, Color.WHITE)
-		live_badge.draw_circle(Vector2(w - 124, 54), 6, Color(1, 0.2, 0.25, 0.5 + 0.5 * absf(sin(Time.get_ticks_msec() * 0.003)))))
+		var h := 56.0
+		var mk: String = str(match_node.match_kind) if match_node else "friendly"
+		var comp: String = {"league": "DERBİ LİGİ", "cup": "DERBİ KUPASI", "penalties": "PENALTILAR"}.get(mk, "HAZIRLIK MAÇI")
+		var hn: String = str(match_node.team_data[0].get("name", "")) if match_node else ""
+		var an: String = str(match_node.team_data[1].get("name", "")) if match_node else ""
+		var pts := PackedVector2Array([Vector2(18, 0), Vector2(w, 0), Vector2(w - 18, h), Vector2(0, h)])
+		live_badge.draw_colored_polygon(pts, Color(0.03, 0.04, 0.12, 0.88))
+		live_badge.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(0.55, 0.35, 1.0, 0.7), 2.0, true)
+		live_badge.draw_rect(Rect2(18, h - 4, w - 36, 4), Color(0.45, 0.25, 0.95, 0.9))
+		UiArt.icon(live_badge, "league", Vector2(46, h * 0.5), 34)
+		live_badge.draw_string(f, Vector2(74, 37), comp, HORIZONTAL_ALIGNMENT_LEFT, 210, 24, Color.WHITE)
+		live_badge.draw_line(Vector2(290, 12), Vector2(290, h - 12), Color(1, 1, 1, 0.35), 2.0)
+		live_badge.draw_string(f, Vector2(304, 37), "%s  vs  %s" % [hn, an], HORIZONTAL_ALIGNMENT_LEFT, w - 304 - 160, 21, Color(0.9, 0.92, 1.0))
+		var rr := Rect2(w - 128, 12, 104, 32)
+		live_badge.draw_colored_polygon(PackedVector2Array([rr.position + Vector2(8, 0), rr.position + Vector2(rr.size.x, 0), rr.end - Vector2(8, 0), rr.position + Vector2(0, rr.size.y)]), Color(0.88, 0.08, 0.16))
+		live_badge.draw_string(f, Vector2(rr.position.x, 37), "CANLI", HORIZONTAL_ALIGNMENT_CENTER, rr.size.x, 22, Color.WHITE)
+		live_badge.draw_circle(Vector2(w - 140, 28), 5, Color(1, 0.2, 0.25, 0.5 + 0.5 * absf(sin(Time.get_ticks_msec() * 0.003)))))
 	# Uzatma: saatin yanında "+3:12" ve dördüncü hakem tabelası "+4"
 	extra_lbl = _label(root, "", 28, Color(1, 1, 1))
 	extra_lbl.position = Vector2(36 + 150 + 70 * 2 + 104 * 2 + 54 * 2 + 18 + 140, 40)
@@ -209,6 +224,13 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	tag_pw.size = Vector2(0, 6)
 	tag_pw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tag.add_child(tag_pw)
+	var tri := Control.new()
+	tri.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tri.position = Vector2(100, 52)
+	tag.add_child(tri)
+	tri.draw.connect(func():
+		tri.draw_colored_polygon(PackedVector2Array([Vector2(-14, 0), Vector2(14, 0), Vector2(0, 20)]), Color(0.2, 0.95, 0.45))
+		tri.draw_polyline(PackedVector2Array([Vector2(-14, 0), Vector2(14, 0), Vector2(0, 20), Vector2(-14, 0)]), Color(0, 0.25, 0.1), 2.0, true))
 	# Radar (alt orta)
 	radar = Control.new()
 	radar.anchor_left = 0.5
@@ -556,11 +578,11 @@ func _update_tag(m, c: Footballer) -> void:
 			var sp: Vector2 = cam.unproject_position(wp)
 			# Görünür alan -> tuval koordinatı (canvas_items ölçeklemesi)
 			sp = vp.get_final_transform().affine_inverse() * sp if vp.get_final_transform() != Transform2D.IDENTITY else sp
-			tag.position = sp - Vector2(100, 50)
+			tag.position = sp - Vector2(100, 66)
 	tag.visible = show
 	if not show:
 		return
-	tag_name.text = c.pname.get_slice(" ", c.pname.get_slice_count(" ") - 1) if c.pname.contains(" ") else c.pname
+	tag_name.text = ("%s. %s" % [c.pname.left(1), c.pname.get_slice(" ", c.pname.get_slice_count(" ") - 1)]) if c.pname.contains(" ") else c.pname
 	var st := clampf(c.stamina, 0.0, 1.0)
 	tag_st.size.x = 88.0 * st
 	tag_st.color = Color(0.25, 0.9, 0.45) if st > 0.5 else (Color(1.0, 0.8, 0.15) if st > 0.25 else Color(1.0, 0.3, 0.2))
@@ -730,11 +752,49 @@ func shootout_update(hist: Array, _td: Array) -> void:
 const TOUCH_DEFS := [
 	["shoot", "shoot", "ŞUT", "KAYARAK\nMÜDAHALE", Vector2(-430, -470), 92, Color(0.95, 0.3, 0.25)],
 	["pass_ball", "switch_player", "PAS", "DEĞİŞ", Vector2(-505, -240), 92, Color(0.25, 0.55, 1.0)],
-	["through_ball", "pass_ball", "ARA", "BASIN", Vector2(-205, -580), 92, Color(0.95, 0.75, 0.2)],
+	["through_ball", "pass_ball", "ARA PAS", "BASIN", Vector2(-205, -580), 92, Color(0.95, 0.75, 0.2)],
 	["sprint", "sprint", "KOŞU &\nTEKNİK", "KOŞU", Vector2(-215, -260), 118, Color(0.25, 0.85, 0.4)],
 	["lob", "lob", "ORTA", "KAFA", Vector2(-640, -430), 60, Color(0.8, 0.8, 0.85)],
 ]
 var _btn_act := {}
+
+## Dokunmatik düğme simgeleri (vektör): şut topu, pas, ara pas nişangâhı, koşan adam, orta oku.
+func _btn_icon(c: Control, k: String, s: float) -> void:
+	var w := Color(1, 1, 1, 0.95)
+	var lw := maxf(3.0, s * 0.11)
+	match k:
+		"shoot":
+			c.draw_circle(Vector2.ZERO, s * 0.55, w)
+			var pent := PackedVector2Array()
+			for i in 5:
+				pent.append(Vector2.from_angle(-PI / 2 + i * TAU / 5) * s * 0.22)
+			c.draw_colored_polygon(pent, Color(0.15, 0.05, 0.05))
+			for i in 5:
+				var a := Vector2.from_angle(-PI / 2 + i * TAU / 5)
+				c.draw_line(a * s * 0.22, a * s * 0.5, Color(0.15, 0.05, 0.05), lw * 0.6)
+		"pass_ball":
+			c.draw_circle(Vector2(s * 0.42, s * 0.1), s * 0.2, w)
+			c.draw_arc(Vector2(-s * 0.05, s * 0.45), s * 0.55, -PI * 0.95, -PI * 0.35, 12, w, lw, true)
+			c.draw_colored_polygon(PackedVector2Array([Vector2(s * 0.26, -s * 0.12), Vector2(s * 0.02, -s * 0.2), Vector2(s * 0.14, s * 0.06)]), w)
+			c.draw_line(Vector2(-s * 0.6, s * 0.25), Vector2(-s * 0.25, s * 0.25), w, lw, true)
+		"through_ball":
+			c.draw_arc(Vector2.ZERO, s * 0.42, 0, TAU, 28, w, lw, true)
+			for a in 4:
+				var v := Vector2.from_angle(a * PI / 2)
+				c.draw_line(v * s * 0.25, v * s * 0.62, w, lw, true)
+			c.draw_circle(Vector2.ZERO, lw * 0.9, w)
+		"sprint":
+			c.draw_circle(Vector2(s * 0.18, -s * 0.5), s * 0.13, w)
+			c.draw_polyline(PackedVector2Array([Vector2(s * 0.08, -s * 0.32), Vector2(-s * 0.08, s * 0.08)]), w, lw * 1.3, true)
+			c.draw_polyline(PackedVector2Array([Vector2(-s * 0.08, s * 0.08), Vector2(s * 0.2, s * 0.3), Vector2(s * 0.12, s * 0.6)]), w, lw, true)
+			c.draw_polyline(PackedVector2Array([Vector2(-s * 0.08, s * 0.08), Vector2(-s * 0.3, s * 0.35), Vector2(-s * 0.55, s * 0.32)]), w, lw, true)
+			c.draw_polyline(PackedVector2Array([Vector2(-s * 0.35, -s * 0.12), Vector2(-s * 0.05, -s * 0.25), Vector2(s * 0.3, -s * 0.05)]), w, lw, true)
+			for i in 3:
+				c.draw_line(Vector2(-s * 0.95, -s * 0.2 + i * s * 0.2), Vector2(-s * 0.62, -s * 0.2 + i * s * 0.2), Color(1, 1, 1, 0.55), lw * 0.7)
+		"lob":
+			c.draw_arc(Vector2(0, s * 0.35), s * 0.6, -PI * 0.92, -PI * 0.12, 16, w, lw, true)
+			var tip := Vector2(s * 0.56, s * 0.13)
+			c.draw_colored_polygon(PackedVector2Array([tip + Vector2(s * 0.12, s * 0.12), tip + Vector2(-s * 0.2, s * 0.05), tip + Vector2(s * 0.05, -s * 0.22)]), w)
 
 func _round_sb(r: int, ring: Color, fill_a: float) -> StyleBoxFlat:
 	# Parlak, renkli yuvarlak düğme (konsol oyunlarının dokunmatik düzeni gibi)
@@ -757,6 +817,18 @@ func _build_touch() -> void:
 	_stick_base.size = Vector2(240, 240)
 	_stick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(_stick_base)
+	var arrows := Control.new()
+	arrows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arrows.size = Vector2(240, 240)
+	_stick_base.add_child(arrows)
+	arrows.draw.connect(func():
+		var cc := Vector2(120, 120)
+		for a in 4:
+			var v := Vector2.from_angle(a * PI / 2)
+			var p := v.orthogonal()
+			var tip := cc + v * 108
+			arrows.draw_colored_polygon(PackedVector2Array([tip, tip - v * 16 + p * 12, tip - v * 16 - p * 12]), Color(0.8, 0.9, 1.0, 0.75))
+		arrows.draw_arc(cc, 112, 0, TAU, 48, Color(0.3, 0.9, 1.0, 0.35), 3.0, true))
 	_knob = Panel.new()
 	var ks := _sb(Color(0.72, 0.75, 0.8, 0.95), 77, Color(0.95, 0.96, 0.98), 5)
 	ks.corner_detail = 16
@@ -791,6 +863,16 @@ func _build_touch() -> void:
 		b.add_theme_constant_override("outline_size", 4)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.set_meta("ring", col)
+		for stn in ["normal", "hover", "pressed"]:
+			(b.get_theme_stylebox(stn) as StyleBoxFlat).content_margin_top = r * 0.62
+		b.add_theme_font_size_override("font_size", 30 if r >= 110 else (28 if r >= 90 else 22))
+		var ic := Control.new()
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ic.position = Vector2(r, r * (0.55 if r < 110 else 0.5))
+		b.add_child(ic)
+		var ik: String = d[0]
+		var isz := r * 0.38
+		ic.draw.connect(func(): _btn_icon(ic, ik, isz))
 		touch_root.add_child(b)
 		b.pivot_offset = Vector2(r, r)
 		_btns[i] = b

@@ -69,6 +69,12 @@
   adamının depar mesafesi ve örtücünün topa yakınlığı, koşu sıklığı ±%60 (+3. koşucu). Devre arası paneli `MatchHud.halftime_show`
   (armalar, skor, 6 karşılaştırma çubuğu; 7 sn ya da PAS/A ile geçilir). validate: `TACTICS SLIDERS OK`, `HALFTIME PANEL OK`.
   Araç: `_half_shot.gd`. Yapılmadı: yeni animasyon seti, tünel çıkışı, transfer sistemi, yüz/forma dikiş ayrıntısı.
+- 2.6.0 (sahip 2026-12-14: 4 referans görsel + "görseller aynı, değiştir, böyle olsun"): ana sayfa ve TAKIM SEÇİMİ'nde sahibin kendi
+  görsellerinden kesilen iki kaptan figürü (`assets/hero_home/away.png` + forma maskesi, `shaders/hero_tint.gdshader` formayı takım rengine
+  boyar; marka benzeri işaretler silindi), kutusuz logo `assets/logo_cut.png`. MAÇA BAŞLA / BAŞLAT / KAYDET yeşil. TAKTİK & DİZİLİŞ sayfası
+  üç sütun: sol diziliş/tarz/oto + TAKIM GÜCÜ çubukları, ortada perspektif yarı saha (forma + numara + ad/puan, kaleci sarı), sağda OYUN PLANI.
+  HUD: üstte eğik yayın çubuğu (organizasyon, "Ev vs Dep", CANLI), tuş simgeleri, joystick okları, "ARA PAS", oyuncu etiketi yeşil ok. Reklam
+  panolarının yarısı DERBİ. Yapılmadı: gerçekçi 3B oyuncu/stadyum, para/elmas ekonomisi, TRANSFER, serbest vuruş görünümü.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 
