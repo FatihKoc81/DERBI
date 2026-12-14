@@ -75,6 +75,9 @@
   üç sütun: sol diziliş/tarz/oto + TAKIM GÜCÜ çubukları, ortada perspektif yarı saha (forma + numara + ad/puan, kaleci sarı), sağda OYUN PLANI.
   HUD: üstte eğik yayın çubuğu (organizasyon, "Ev vs Dep", CANLI), tuş simgeleri, joystick okları, "ARA PAS", oyuncu etiketi yeşil ok. Reklam
   panolarının yarısı DERBİ. Yapılmadı: gerçekçi 3B oyuncu/stadyum, para/elmas ekonomisi, TRANSFER, serbest vuruş görünümü.
+- 2.6.1 (sahip: "gamepad bağlanınca butonlar kaybolsun"): `MatchHud.pad_mode` — kol bağlıyken ya da koldan herhangi bir tuş/eksen
+  girişi gelince dokunmatik analog + tuşlar (duraklat dahil) gizlenir, basılı dokunuşlar bırakılır; ekrana dokunmak geri getirir, kol
+  ayrılınca geri gelir. validate: `PAD HIDES TOUCH OK`.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

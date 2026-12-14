@@ -559,6 +559,18 @@ func _run() -> void:
 		return
 	h.hud.halftime_hide()
 	print("HALFTIME PANEL OK")
+	var pj := InputEventJoypadButton.new(); pj.device = 3; pj.button_index = JOY_BUTTON_A; pj.pressed = true
+	h.hud.pad_mode = false
+	h.hud._input(pj)
+	var pm1: bool = h.hud.pad_mode and not h.hud.touch_root.visible
+	var tt := InputEventScreenTouch.new(); tt.index = 0; tt.position = Vector2(1500, 300); tt.pressed = true
+	h.hud._input(tt)
+	var tu := InputEventScreenTouch.new(); tu.index = 0; tu.position = Vector2(1500, 300); tu.pressed = false
+	h.hud._input(tu)
+	if not pm1 or h.hud.pad_mode:
+		_fail(["Kol girişi dokunmatik tuşları gizlemiyor / dokunuş geri getirmiyor"])
+		return
+	print("PAD HIDES TOUCH OK")
 	# A + X: tam güç baskı — rakip top sahibine koşar
 	var opp = null
 	for q in h.teams[1 - h.human_team]:
@@ -679,6 +691,7 @@ func _run() -> void:
 	# Çoklu dokunuş: analog (parmak 0) basılıyken düğmeye (parmak 1) basılabilmeli
 	var hud = h.hud
 	_hud = hud
+	hud.pad_mode = false
 	hud.touch_root.visible = true
 	var vp: Vector2 = h.get_viewport().get_visible_rect().size
 	_touch(0, Vector2(vp.x * 0.14, vp.y * 0.75), true)

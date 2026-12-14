@@ -893,8 +893,27 @@ func _build_touch() -> void:
 	_update_touch_visibility()
 	Input.joy_connection_changed.connect(func(_d, _c): _update_touch_visibility())
 
+var pad_mode := false   # kol bağlı ya da koldan giriş geldi -> dokunmatik tuşlar gizli
+
 func _update_touch_visibility() -> void:
-	touch_root.visible = Input.get_connected_joypads().is_empty() and (DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"))
+	pad_mode = not Input.get_connected_joypads().is_empty()
+	_apply_touch_visibility()
+
+func _apply_touch_visibility() -> void:
+	if result_panel != null and result_panel.visible:
+		touch_root.visible = false
+		return
+	touch_root.visible = not pad_mode and (DisplayServer.is_touchscreen_available() or OS.has_feature("mobile"))
+	if not touch_root.visible:
+		_release_touch()
+
+func _release_touch() -> void:
+	for f in _touch_btn.keys():
+		_touch_up(f)
+	_stick_idx = -1
+	touch_stick = Vector2.ZERO
+	if _knob != null:
+		_place_stick(STICK_HOME)
 
 func _place_stick(c: Vector2) -> void:
 	_stick_center = c
@@ -902,6 +921,15 @@ func _place_stick(c: Vector2) -> void:
 	_knob.position = c - _knob.size * 0.5
 
 func _input(event: InputEvent) -> void:
+	# Kol girişi tuşları gizler; ekrana dokunmak geri getirir.
+	if (event is InputEventJoypadButton and event.pressed) or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
+		if not pad_mode:
+			pad_mode = true
+			_apply_touch_visibility()
+		return
+	if event is InputEventScreenTouch and event.pressed and pad_mode:
+		pad_mode = false
+		_apply_touch_visibility()
 	if not touch_root.visible:
 		return
 	# Çoklu dokunuş: analog ve düğmeler aynı anda (Godot'nun fare taklidi yalnız ilk parmağı görür).
