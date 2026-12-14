@@ -95,6 +95,14 @@
   silindirik koordinatla; deri dokusu `skin_c`'ye göre tonlanır; saç/kaş/kirpik alfa kesme. `PlayerModel.variant_for` ten + `look.face`
   (addan, `teams.gd`). Godot saat yönü ön yüz: üçgenler ters çevrildi (ilk denemede yüzün içi görünüyordu). Araç: `_face_shot.gd` (ROT).
   Başsız doğrulamada sahte sunucu "mesh_get_surface_count m is null" yazar (yalnız dummy renderer). Cihazda denenmedi.
+- 2.9.0 (sahip: "önce oyuncu modellerini ve animasyonları düzelt"): yürüme ve koşu artık gerçek hareket yakalama verisi. Kaynak:
+  CMU Graphics Lab Motion Capture Database (ara3d paketindeki retarget edilmiş walk/run kayıtları; yalnız veri okundu, paketin kodu
+  çalıştırılmadı). "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF
+  EIA-0196217." `tools/mocap/convert_mocap.py` dünya dönüşlerini (q·bias·rotTo(dinlenme, kaynak yön)) oyunun 18 kemiğine yerel
+  kuaterniyon olarak çevirir → `scripts/mocap.gd` (WALK 64, RUN 44 kare; sol uyluk öndeyken ph = π/2). `PlayerModel.pose`: ileri
+  harekette (`fw` > 0.2) prosedürel döngü yerine mocap, hıza göre yürüme→koşu karışımı (1.8–4.2 m/s), bakış/eğilme üstüne eklenir;
+  geri/yan adım, duruşlar (jokey/kaleci) ve tüm eylemler (pas, şut, kayma…) prosedürel kalır. Evre hızı mocap döngüleriyle uyumlu
+  (5 m/s'de 0.75 s / kayıt 0.73 s). Araç: `_run_shot.gd` (SPD). Futbola özgü mocap (vuruş, top sürme) yok; yapılmadı.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

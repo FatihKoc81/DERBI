@@ -73,6 +73,9 @@ var hair_style := 0
 var hip_off := Vector3.ZERO
 var _r := PackedVector3Array()
 var _rest_hips: Vector3 = BONE_OFS[B_HIPS]
+const Mocap := preload("res://scripts/mocap.gd")
+var _mq_w: Array = []
+var _mq_r: Array = []
 
 # ------------------------------------------------------------------ kurulum
 func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void:
@@ -286,6 +289,22 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 	r[B_CHEST] = Vector3(lean_f * 0.4 + 0.022 * sin(ph * 0.9) * idle, 0.22 * sw * s + look.x * 0.15, 0.0)
 	r[B_NECK] = Vector3(-lean_f * 0.35, look.x * 0.25, 0.0)
 	r[B_HEAD] = Vector3(-lean_f * 0.4 + look.y, look.x * 0.5, 0.0)
+	# --- Gerçek hareket yakalama (CMU yürüme/koşu): ileri harekette prosedürel döngünün yerini alır
+	var mw := mov * clampf((fw - 0.2) / 0.5, 0.0, 1.0)
+	if mw > 0.01 and stance == ST_NONE:
+		if _mq_w.is_empty():
+			_mq_w.resize(B_COUNT)
+			_mq_r.resize(B_COUNT)
+		Mocap.sample(false, ph, _mq_w)
+		Mocap.sample(true, ph, _mq_r)
+		var rw := smoothstep(1.8, 4.2, spd)
+		for b in range(B_HIPS, B_COUNT):
+			var q: Quaternion = (_mq_w[b] as Quaternion).slerp(_mq_r[b], rw)
+			r[b] = r[b].lerp(q.get_euler(), mw)
+		r[B_SPINE] += Vector3(0.12 * run * mw, look.x * 0.12 * mw, 0.0)
+		r[B_CHEST].y += look.x * 0.15 * mw
+		r[B_NECK] += Vector3(-0.05 * run * mw, look.x * 0.25 * mw, 0.0)
+		r[B_HEAD] += Vector3(look.y * mw, look.x * 0.5 * mw, 0.0)
 	# --- Duruşlar
 	if stance == ST_JOCKEY:
 		r[B_THIGH_L] += Vector3(-0.38, 0, 0.06)
