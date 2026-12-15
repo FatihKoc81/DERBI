@@ -244,7 +244,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	sun.shadow_opacity = 0.8 if t != 2 else 0.7
 	sun.shadow_blur = 1.2
 	sun.directional_shadow_max_distance = 95.0
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if q < 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # tek gölge geçişi (telefonda deri hesaplı oyuncular iki kez çizilmesin)
 	root.add_child(sun)
 	root.add_child(fill)
 	out["sun"] = sun

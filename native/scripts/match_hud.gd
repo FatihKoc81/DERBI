@@ -750,17 +750,19 @@ func shootout_update(hist: Array, _td: Array) -> void:
 # ---------------------------------------------------------------- dokunmatik
 # Yay şeklinde yuvarlak düğmeler: [saldırı eylemi, savunma eylemi, saldırı yazısı, savunma yazısı, merkez(sağ-alt köşeden), yarıçap, halka rengi]
 const TOUCH_DEFS := [
-	["shoot", "shoot", "ŞUT", "KAYARAK\nMÜDAHALE", Vector2(-430, -470), 92, Color(0.95, 0.3, 0.25)],
-	["pass_ball", "switch_player", "PAS", "DEĞİŞ", Vector2(-505, -240), 92, Color(0.25, 0.55, 1.0)],
-	["through_ball", "pass_ball", "ARA PAS", "BASIN", Vector2(-205, -580), 92, Color(0.95, 0.75, 0.2)],
-	["sprint", "sprint", "KOŞU &\nTEKNİK", "KOŞU", Vector2(-215, -260), 118, Color(0.25, 0.85, 0.4)],
-	["lob", "lob", "ORTA", "KAFA", Vector2(-640, -430), 60, Color(0.8, 0.8, 0.85)],
+	["shoot", "shoot", "ŞUT", "KAYARAK\nMÜDAHALE", Vector2(-420, -475), 100, Color(0.95, 0.3, 0.25)],
+	["pass_ball", "switch_player", "PAS", "DEĞİŞ", Vector2(-480, -235), 100, Color(0.25, 0.55, 1.0)],
+	["through_ball", "pass_ball", "ARA PAS", "BASIN", Vector2(-175, -610), 100, Color(0.95, 0.75, 0.2)],
+	["sprint", "sprint", "KOŞU", "KOŞU", Vector2(-180, -265), 112, Color(0.25, 0.85, 0.4)],
+	["lob", "lob", "ORTA", "KAFA", Vector2(-660, -420), 68, Color(0.8, 0.8, 0.85)],
 ]
 var _btn_act := {}
+var _btn_icons := {}
+const DEF_ICONS := ["slide", "switch", "press", "sprint", "head"]
 
 ## Dokunmatik düğme simgeleri (vektör): şut topu, pas, ara pas nişangâhı, koşan adam, orta oku.
 func _btn_icon(c: Control, k: String, s: float) -> void:
-	var w := Color(1, 1, 1, 0.95)
+	var w := Color(1, 1, 1, 0.75)
 	var lw := maxf(3.0, s * 0.11)
 	match k:
 		"shoot":
@@ -791,19 +793,57 @@ func _btn_icon(c: Control, k: String, s: float) -> void:
 			c.draw_polyline(PackedVector2Array([Vector2(-s * 0.35, -s * 0.12), Vector2(-s * 0.05, -s * 0.25), Vector2(s * 0.3, -s * 0.05)]), w, lw, true)
 			for i in 3:
 				c.draw_line(Vector2(-s * 0.95, -s * 0.2 + i * s * 0.2), Vector2(-s * 0.62, -s * 0.2 + i * s * 0.2), Color(1, 1, 1, 0.55), lw * 0.7)
+		"press":
+			_fig(c, s, w, lw, [Vector2(0.2, -0.55), Vector2(0.08, -0.32), Vector2(-0.1, 0.1)],
+				[[Vector2(0.08, -0.32), Vector2(0.38, -0.2), Vector2(0.55, -0.32)], [Vector2(0.08, -0.32), Vector2(-0.2, -0.15), Vector2(-0.4, -0.3)],
+				[Vector2(-0.1, 0.1), Vector2(0.25, 0.3), Vector2(0.2, 0.62)], [Vector2(-0.1, 0.1), Vector2(-0.3, 0.38), Vector2(-0.55, 0.4)]])
+		"slide":
+			_fig(c, s, w, lw, [Vector2(-0.55, -0.3), Vector2(-0.35, -0.12), Vector2(0.0, 0.2)],
+				[[Vector2(-0.35, -0.12), Vector2(-0.55, 0.15), Vector2(-0.62, 0.38)], [Vector2(-0.35, -0.12), Vector2(-0.3, -0.42), Vector2(-0.1, -0.55)],
+				[Vector2(0.0, 0.2), Vector2(0.35, 0.33), Vector2(0.68, 0.42)], [Vector2(0.0, 0.2), Vector2(0.1, 0.45), Vector2(0.35, 0.5)]])
+			c.draw_circle(Vector2(0.82, 0.3) * s, s * 0.11, w)
+			c.draw_line(Vector2(-0.75, 0.6) * s, Vector2(0.85, 0.6) * s, Color(1, 1, 1, 0.4), lw * 0.6, true)
+		"switch":
+			_fig(c, s * 0.8, w, lw * 0.85, [Vector2(0.0, -0.5), Vector2(0.0, -0.28), Vector2(0.0, 0.12)],
+				[[Vector2(0.0, -0.28), Vector2(-0.25, -0.05)], [Vector2(0.0, -0.28), Vector2(0.25, -0.05)],
+				[Vector2(0.0, 0.12), Vector2(-0.15, 0.55)], [Vector2(0.0, 0.12), Vector2(0.15, 0.55)]])
+			for k2 in 2:
+				var a0 := PI * 0.15 + k2 * PI
+				c.draw_arc(Vector2.ZERO, s * 0.72, a0, a0 + PI * 0.7, 14, w, lw * 0.8, true)
+				var e := Vector2.from_angle(a0 + PI * 0.7) * s * 0.72
+				var tg := Vector2.from_angle(a0 + PI * 0.7 + PI / 2)
+				var nr := e.normalized()
+				c.draw_colored_polygon(PackedVector2Array([e + tg * s * 0.18, e + nr * s * 0.12, e - nr * s * 0.12]), w)
+		"head":
+			_fig(c, s, w, lw, [Vector2(0.0, -0.3), Vector2(0.0, -0.1), Vector2(0.0, 0.3)],
+				[[Vector2(0.0, -0.1), Vector2(-0.35, -0.2), Vector2(-0.45, -0.45)], [Vector2(0.0, -0.1), Vector2(0.35, -0.2), Vector2(0.45, -0.45)],
+				[Vector2(0.0, 0.3), Vector2(-0.25, 0.5), Vector2(-0.15, 0.72)], [Vector2(0.0, 0.3), Vector2(0.25, 0.5), Vector2(0.15, 0.72)]])
+			c.draw_circle(Vector2(0.0, -0.72) * s, s * 0.14, w)
 		"lob":
 			c.draw_arc(Vector2(0, s * 0.35), s * 0.6, -PI * 0.92, -PI * 0.12, 16, w, lw, true)
 			var tip := Vector2(s * 0.56, s * 0.13)
 			c.draw_colored_polygon(PackedVector2Array([tip + Vector2(s * 0.12, s * 0.12), tip + Vector2(-s * 0.2, s * 0.05), tip + Vector2(s * 0.05, -s * 0.22)]), w)
 
+## Oyuncu silüeti: spine = [baş, boyun/omuz, kalça], limbs = kol/bacak çizgileri (s ile ölçekli birim koordinat)
+func _fig(c: Control, s: float, w: Color, lw: float, spine: Array, limbs: Array) -> void:
+	var hd: Vector2 = spine[0]
+	c.draw_circle(hd * s, s * 0.14, w)
+	c.draw_line(spine[1] * s, spine[2] * s, w, lw * 1.7, true)
+	for l in limbs:
+		var pts := PackedVector2Array()
+		for v in l:
+			pts.append(v * s)
+		c.draw_polyline(pts, w, lw * 1.25, true)
+		for v in pts:
+			c.draw_circle(v, lw * 0.62, w)
+
 func _round_sb(r: int, ring: Color, fill_a: float) -> StyleBoxFlat:
-	# Parlak, renkli yuvarlak düğme (konsol oyunlarının dokunmatik düzeni gibi)
-	var fill := ring.darkened(0.45)
-	fill.a = clampf(fill_a + 0.12, 0.0, 0.85)
-	var sb := _sb(fill, r - 4, Color(ring.lightened(0.35).r, ring.lightened(0.35).g, ring.lightened(0.35).b, 0.95), 5)
+	# Sade yarı saydam tuş: koyu cam dolgu + ince beyaz halka (renk yalnız hafif ton olarak)
+	var pressed := ring == Color.WHITE
+	var fill := Color(0.06, 0.09, 0.12, 0.28) if not pressed else Color(1, 1, 1, 0.35)
+	var rc := Color(1, 1, 1, 0.42).lerp(Color(ring, 0.5), 0.25)
+	var sb := _sb(fill, r - 4, rc, 3)
 	sb.corner_detail = 16
-	sb.shadow_color = Color(ring.r, ring.g, ring.b, 0.35)
-	sb.shadow_size = 10
 	return sb
 
 func _build_touch() -> void:
@@ -812,7 +852,7 @@ func _build_touch() -> void:
 	touch_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(touch_root)
 	_stick_base = Panel.new()
-	_stick_base.add_theme_stylebox_override("panel", _sb(Color(0.04, 0.07, 0.14, 0.38), 116, Color(0.75, 0.82, 0.95, 0.55), 6))
+	_stick_base.add_theme_stylebox_override("panel", _sb(Color(0.05, 0.08, 0.12, 0.22), 116, Color(1, 1, 1, 0.3), 3))
 	(_stick_base.get_theme_stylebox("panel") as StyleBoxFlat).corner_detail = 16
 	_stick_base.size = Vector2(240, 240)
 	_stick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -827,10 +867,9 @@ func _build_touch() -> void:
 			var v := Vector2.from_angle(a * PI / 2)
 			var p := v.orthogonal()
 			var tip := cc + v * 108
-			arrows.draw_colored_polygon(PackedVector2Array([tip, tip - v * 16 + p * 12, tip - v * 16 - p * 12]), Color(0.8, 0.9, 1.0, 0.75))
-		arrows.draw_arc(cc, 112, 0, TAU, 48, Color(0.3, 0.9, 1.0, 0.35), 3.0, true))
+			arrows.draw_colored_polygon(PackedVector2Array([tip, tip - v * 16 + p * 12, tip - v * 16 - p * 12]), Color(1, 1, 1, 0.45)))
 	_knob = Panel.new()
-	var ks := _sb(Color(0.72, 0.75, 0.8, 0.95), 77, Color(0.95, 0.96, 0.98), 5)
+	var ks := _sb(Color(0.75, 0.78, 0.8, 0.55), 77, Color(1, 1, 1, 0.6), 3)
 	ks.corner_detail = 16
 	ks.shadow_color = Color(0, 0, 0, 0.3)
 	ks.shadow_size = 8
@@ -859,20 +898,23 @@ func _build_touch() -> void:
 		b.add_theme_stylebox_override("hover", _round_sb(r, col, 0.3))
 		b.add_theme_stylebox_override("pressed", _round_sb(r, Color.WHITE, 0.7))
 		b.add_theme_font_size_override("font_size", 34 if r >= 90 else 24)
-		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+		b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+		b.add_theme_color_override("font_color", Color(1, 1, 1, 0.8))
 		b.add_theme_constant_override("outline_size", 4)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.set_meta("ring", col)
 		for stn in ["normal", "hover", "pressed"]:
 			(b.get_theme_stylebox(stn) as StyleBoxFlat).content_margin_top = r * 0.62
-		b.add_theme_font_size_override("font_size", 30 if r >= 110 else (28 if r >= 90 else 22))
+		b.add_theme_font_size_override("font_size", 22 if r >= 90 else 18)
 		var ic := Control.new()
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ic.position = Vector2(r, r * (0.55 if r < 110 else 0.5))
+		ic.position = Vector2(r, r * 0.72)
 		b.add_child(ic)
 		var ik: String = d[0]
-		var isz := r * 0.38
-		ic.draw.connect(func(): _btn_icon(ic, ik, isz))
+		var dk: String = DEF_ICONS[i]
+		var isz := r * 0.4
+		ic.draw.connect(func(): _btn_icon(ic, ik if _attacking else dk, isz))
+		_btn_icons[i] = ic
 		touch_root.add_child(b)
 		b.pivot_offset = Vector2(r, r)
 		_btns[i] = b
@@ -995,6 +1037,7 @@ func _update_touch_labels(m) -> void:
 	_attacking = attacking
 	for i in TOUCH_DEFS.size():
 		_btns[i].text = TOUCH_DEFS[i][2] if attacking else TOUCH_DEFS[i][3]
+		(_btn_icons[i] as Control).queue_redraw()
 
 # ---------------------------------------------------------------- duraklatma / sonuç
 func _menu_button(parent: Control, text: String, cb: Callable) -> Button:

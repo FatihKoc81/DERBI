@@ -116,6 +116,7 @@ func _panel(parent: Control, pos: Vector2, size: Vector2) -> PanelContainer:
 
 func _ready() -> void:
 	GS = get_node("/root/GameState")
+	GS.apply_render_scale(get_viewport())
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	GS.comp = ""

@@ -108,6 +108,7 @@ var leaving: Array = []               # kırmızı kart görüp saha dışına y
 
 func _ready() -> void:
 	GS = get_node("/root/GameState")
+	GS.apply_render_scale(get_viewport())
 	rng.randomize()
 	human_team = -1 if GS.demo else clampi(GS.human_side, 0, 1)
 	cam_mode = GS.camera_mode
@@ -779,7 +780,7 @@ func _human_pass(kind: String) -> void:
 	var ch := clampf(charge, 0.0, 1.2)
 	var pick := _choose_pass(p, aim, kind, has_aim, ch)
 	if pick.is_empty():
-		var pw := 10.0 + ch * 14.0
+		var pw := 12.0 + ch * 20.0
 		_kick(p, aim * pw + Vector3.UP * (pw * 0.35 if kind == "lob" else 0.5), "pass")
 		return
 	_pass_to(p, pick.q, kind, ch, pick.plan)
@@ -817,6 +818,8 @@ func _choose_pass(p: Footballer, aim: Vector3, kind: String, strict: bool, ch: f
 			if strict and al < cone:
 				continue
 			var sc: float = al * (3.0 if strict else 0.8) - float(plan.risk) * 2.6 - dd * 0.018
+			if p.team == human_team and ch > 0.55:
+				sc += (ch - 0.55) * dd * 0.09          # tuşa uzun basış: uzaktaki arkadaş
 			sc += clampf(rel_x(p.team, plan.point.x - p.position.x), -10.0, 25.0) * (0.05 if kind == "through_ball" else 0.025)
 			sc += clampf(_space_at(plan.point, 1 - p.team), 0.0, 8.0) * 0.08
 			if q.wants_ball:
@@ -952,12 +955,12 @@ func _plan_pass(p: Footballer, q: Footballer, kind: String, ch: float, aim := Ve
 	for it in 3:
 		var d := dist2d(from, pt)
 		if kind == "lob":
-			var lv := _lob_solve(d)
+			var lv := _lob_solve(d, _lob_ang(d, ch, p.team == human_team))
 			v0 = lv.x
 			t = lv.y
 		else:
 			# Pas şiddeti mesafeye göre: kısa paslar yumuşak, uzunlar yeterince hızlı varır
-			var end := clampf(5.0 + d * 0.13, 6.0, 10.0) + ch * 1.5
+			var end := clampf(5.0 + d * 0.13, 6.0, 10.0) + ch * (1.5 if p.team != human_team else 4.0)
 			var r := _roll_solve(d, end)
 			v0 = r.x
 			t = r.y
@@ -1030,11 +1033,21 @@ func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dic
 	return best
 
 ## Havadan pas: topun d metre ötede yere inmesi için gereken hız (x) ve uçuş süresi (y); hava direnciyle simülasyon.
-func _lob_solve(d: float) -> Vector2:
-	var ang := deg_to_rad(32.0 + clampf(d, 0, 50) * 0.2)
+## Havadan pas açısı; insan oyuncu tuşa uzun basarsa daha düz ve sert (uzun top).
+func _lob_ang(d: float, ch: float, human: bool) -> float:
+	var a := 32.0 + clampf(d, 0, 50) * 0.2
+	if human:
+		a -= clampf((ch - 0.3) / 0.9, 0.0, 1.0) * 14.0
+	return a
+
+func _lob_solve(d: float, ang_deg := -1.0, land_h := 0.0) -> Vector2:
+	## Havadan top: d metre ötede (inişte land_h yüksekliğinde) olması için ilk hız (x) ve uçuş süresi (y); topun
+	## hava direnci dahil top fiziğiyle benzetimle çözülür (ortalar alıcının kafasına/ayağına gerçekten iner).
+	var ang := deg_to_rad(ang_deg if ang_deg > 0.0 else 32.0 + clampf(d, 0, 50) * 0.2)
 	var sp := sqrt(9.81 * maxf(d, 1.0) / sin(2.0 * ang)) * (1.04 + d * 0.0016)
 	var t := 0.0
-	for it in 3:
+	var lh := maxf(land_h, Ball.R)
+	for it in 4:
 		var pv := Vector2(sp * cos(ang), sp * sin(ang))
 		var pos := Vector2(0, Ball.R)
 		var dt := 0.02
@@ -1044,7 +1057,7 @@ func _lob_solve(d: float) -> Vector2:
 			pv += (Vector2(0, -Ball.G) - pv * (0.0105 * sv)) * dt
 			pos += pv * dt
 			t += dt
-			if pos.y <= Ball.R and pv.y < 0.0:
+			if pos.y <= lh and pv.y < 0.0:
 				break
 		if pos.x < 0.5:
 			break
@@ -1138,8 +1151,9 @@ func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {})
 	var sp_err := 1.0 + rng.randf_range(-1, 1) * acc_err * (0.1 if p.team == human_team else 0.18)
 	var v: Vector3
 	if kind == "lob":
-		var ang := deg_to_rad(32.0 + clampf(d, 0, 50) * 0.2)
-		var sp := _lob_solve(d).x * sp_err
+		var ang_d := _lob_ang(d, ch, p.team == human_team)
+		var ang := deg_to_rad(ang_d)
+		var sp := _lob_solve(d, ang_d).x * sp_err
 		v = to.normalized() * sp * cos(ang) + Vector3.UP * sp * sin(ang)
 	else:
 		var sp := clampf(float(plan.v0) * sp_err, PASS_VMIN, PASS_VMAX)
@@ -1242,15 +1256,25 @@ func _cross(p: Footballer, stick: Vector3) -> void:
 			bs = sc
 			best = q
 	pass_kind = "cross"
+	# Uzun basış: daha sert ve düz (yarı yükseklikte kesme orta); kısa basış: yüksek, yumuşak orta
+	var ch := clampf(charge, 0.0, 1.2) if p.team == human_team else 0.4
+	var ang_d := lerpf(30.0, 17.0, clampf(ch / 1.2, 0.0, 1.0))
+	var sol := Vector2.ZERO
 	if best:
 		pass_target = best
-		box_target = best.position + best.vel * 0.9
-	var cerr: float = (1.15 - p.stat("passing")) * (3.2 if p.team == human_team else 5.0)
+		# Alıcının koşusu topun uçuş süresiyle öngörülür (iki yineleme); top kafa hizasına iner
+		var bt := best.position
+		for it in 2:
+			sol = _lob_solve(dist2d(ball.position, bt), ang_d, 1.6)
+			bt = _clamp_pitch(best.position + flat(best.vel) * minf(sol.y, 1.4) * 0.75, 1.0)
+		box_target = bt
+	var cerr: float = (1.15 - p.stat("passing")) * (1.4 if p.team == human_team else 4.0)
 	box_target += Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * cerr
 	var to := flat(box_target - ball.position)
 	var d := to.length()
-	var ang := deg_to_rad(24.0)
-	var sp := sqrt(9.81 * d / sin(2.0 * ang)) * (1.05 + d * 0.0018) * (1.0 + rng.randf_range(-0.05, 0.09) * cerr)
+	sol = _lob_solve(d, ang_d, 1.6 if best else 0.0)
+	var ang := deg_to_rad(ang_d)
+	var sp := sol.x * (1.0 + rng.randf_range(-0.03, 0.04) * cerr)
 	var v := to.normalized() * sp * cos(ang) + Vector3.UP * sp * sin(ang)
 	var curl := Vector3.UP * (-signf(to.cross(Vector3.UP).dot(Vector3(dir_of(p.team), 0, 0))) * 3.5)
 	stats.passes[p.team] += 1
@@ -2583,6 +2607,66 @@ func _process(delta: float) -> void:
 	if not get_tree().paused:
 		Stadium.tick(stadium_st, delta)
 		_perf_check(delta)
+		_interp_apply()
+
+# ---------------------------------------------------------------- görsel ara değerleme
+## Oyun mantığı 60 Hz fizik adımında; telefon 60 FPS tutturamayınca bir karede 0, 1 ya da 2 adım işlenir ve görüntü
+## sarsılır/takılır. Oyuncu, top ve kamera son iki adım arasında kare anına göre ara değerlenerek çizilir; bir sonraki
+## fizik adımı başında mantıksal konumlar geri yüklenir (o arada başka kod taşıdıysa ona dokunulmaz).
+var _ip_cam_prev := Transform3D()
+var _ip_cam_cur := Transform3D()
+var _ip_cam_vis := Transform3D()
+var _ip_ball_prev := Vector3.ZERO
+var _ip_ball_cur := Vector3.ZERO
+var _ip_ball_vis := Vector3.INF
+var _ip_ready := false
+
+func _ip_bodies() -> Array:
+	var a: Array = players.duplicate()
+	if referee:
+		a.append(referee)
+	return a
+
+func _interp_restore() -> void:
+	if not _ip_ready:
+		return
+	if camera and camera.transform.is_equal_approx(_ip_cam_vis):
+		camera.transform = _ip_cam_cur
+	if ball and ball.position == _ip_ball_vis:
+		ball.position = _ip_ball_cur
+	for p in _ip_bodies():
+		if p.position == p.ip_vis:
+			p.position = p.ip_cur
+
+func _interp_record() -> void:
+	if camera:
+		_ip_cam_prev = _ip_cam_cur if _ip_ready else camera.transform
+		_ip_cam_cur = camera.transform
+		_ip_cam_vis = _ip_cam_cur
+	if ball:
+		_ip_ball_prev = _ip_ball_cur if _ip_ready else ball.position
+		_ip_ball_cur = ball.position
+		_ip_ball_vis = _ip_ball_cur
+	for p in _ip_bodies():
+		p.ip_prev = p.ip_cur if (_ip_ready and p.ip_vis != Vector3.INF) else p.position
+		p.ip_cur = p.position
+		p.ip_vis = p.ip_cur
+	_ip_ready = true
+
+func _interp_apply() -> void:
+	if not _ip_ready or Engine.time_scale < 0.99:
+		return
+	var f := Engine.get_physics_interpolation_fraction()
+	if camera and camera.transform.is_equal_approx(_ip_cam_cur) and _ip_cam_prev.origin.distance_to(_ip_cam_cur.origin) < 6.0:
+		camera.transform = _ip_cam_prev.interpolate_with(_ip_cam_cur, f)
+		_ip_cam_vis = camera.transform
+	if ball and ball.position == _ip_ball_cur and _ip_ball_prev.distance_to(_ip_ball_cur) < 3.0:
+		ball.position = _ip_ball_prev.lerp(_ip_ball_cur, f)
+		_ip_ball_vis = ball.position
+	for p in _ip_bodies():
+		if p.position == p.ip_cur and p.ip_prev.distance_to(p.ip_cur) < 1.5:
+			p.position = p.ip_prev.lerp(p.ip_cur, f)
+			p.ip_vis = p.position
 
 ## Otomatik grafik: oyunun 8.-28. saniyeleri arasında ortalama FPS hedefin çok altındaysa kalite bir kademe iner
 ## (sonraki maçtan geçerli; maç ortasında sahne yeniden kurulmaz). Vitrin maçında da ölçer, kaydetmez.
@@ -2616,6 +2700,11 @@ func _leaving_update(delta: float) -> void:
 		p.tick(delta)
 
 func _physics_process(delta: float) -> void:
+	_interp_restore()
+	_physics_step(delta)
+	_interp_record()
+
+func _physics_step(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_leaving_update(delta)
@@ -3257,12 +3346,13 @@ func _camera(delta: float) -> void:
 	var near_goal := clampf((absf(cam_focus.x) - 30.0) / 20.0, 0.0, 1.0)
 	if cam_mode == 0 and state != "goal":
 		# DİNAMİK GENİŞ: ana tribünden, top boyunca dönerek izler (konsol futbol oyunlarının yayın açısı).
-		var wantd := Vector3(cam_focus.x * 0.72, 15.5, HZ + 9.0 + cam_focus.z * 0.2)
+		# 2.13: daha yüksek ve geniş yayın açısı (sahanın yarısı görünür, ~36° yukarıdan)
+		var wantd := Vector3(cam_focus.x * 0.8, 27.0, HZ + 20.0 + cam_focus.z * 0.25)
 		camera.position = camera.position.lerp(wantd, 1.0 - exp(-2.5 * delta))
-		cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.8 + 1.5), 1.0 - exp(-5.0 * delta))
+		cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.55 - 2.0), 1.0 - exp(-5.0 * delta))
 		camera.look_at(cam_look, Vector3.UP)
 		var spd := flat(ball.vel).length()
-		var fovd := 20.0 + near_goal * 2.0 + clampf(spd / 30.0, 0.0, 1.0) * 2.5
+		var fovd := 25.0 - near_goal * 1.5 + clampf(spd / 30.0, 0.0, 1.0) * 1.5
 		camera.fov = lerpf(camera.fov, fovd, 1.0 - exp(-1.5 * delta))
 		return
 	var cm := maxi(cam_mode - 1, 0)

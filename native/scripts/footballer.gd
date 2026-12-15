@@ -397,9 +397,21 @@ func tick(delta: float) -> void:
 			want.x = clampf(wrapf(atan2(to.x, to.z) - facing, -PI, PI), -1.15, 1.15)
 			want.y = clampf(atan2(-to.y, hz) * 0.7, -0.35, 0.5)
 	_look = _look.lerp(want, 1.0 - exp(-7.0 * delta))
-	_apply()
+	# Poz (iskelet) kare başına bir kez: bir karede birden çok fizik adımı işlense de yalnız sonuncusu çizilir
+	_pose_dirty = true
 	if marker.visible:
 		marker.position.y = 2.32 + sin(phase * 0.6) * 0.04
+
+var _pose_dirty := false
+## Görsel ara değerleme (Match yönetir): son iki fizik adımındaki konum
+var ip_prev := Vector3.ZERO
+var ip_cur := Vector3.ZERO
+var ip_vis := Vector3.INF
+
+func _process(_d: float) -> void:
+	if _pose_dirty:
+		_pose_dirty = false
+		_apply()
 
 func _apply() -> void:
 	model.windup = windup if anim == "run" else 0.0

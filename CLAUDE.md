@@ -125,6 +125,16 @@
   görseli `assets/home_bg.jpg` (dinamik yazılar OpenCV inpaint ile silindi; profil, REKOR/GOL/KUPALAR, LİG/KUPA durumu oyunda
   yazılır), görsel genişliğe sığar, dar ekranda bulanık dolgu `home_bg_blur.jpg`; karolar görseldeki yerlerinde saydam düğme
   (`HOME_RECTS`, odakta kenar parıltısı). Kahramanlar 3B/boyalı figür yalnız TAKIM SEÇİMİ'nde. Cihazda denenmedi.
+- 2.13.0 (sahip 2026-12-15, başka bir futbol oyununun ekran görüntüsü: "Görüntü sağdaki gibi olsun", "butonlar da aynı olsun. Birebir",
+  "donuyor", "pas adamımıza ulaşmıyor, özellikle orta", "uzun basınca uzağa ve sert"): DİNAMİK GENİŞ kamera yüksek/geniş yayın açısı
+  (yükseklik 27, tribün tarafı HZ+20, fov 25; sahanın yarısından fazlası görünür). Dokunmatik tuşlar yarı saydam koyu daire + ince açık
+  halka + beyaz simge, altında küçük yazı; savunma simgeleri oyuncu silüeti (`_fig`: BASIN koşan, KAYARAK kayan, DEĞİŞ dönen oklar, KAFA
+  sıçrayan; `DEF_ICONS`), analog sade gri. Orta: `_lob_solve(d, açı, iniş yüksekliği)` top fiziğiyle; alıcının koşusu uçuş süresiyle
+  öngörülür, top kafa hizasına (1.6 m) iner, insan ortasında sapma ~yarı. Uzun basış: orta 30°→17° (sert, düz), havadan pas açısı −14°,
+  yerden pasta uzak arkadaş tercih + daha sert (`ch`). Takılma: 60 Hz mantık adımları arasında görsel ara değerleme (`_interp_*`: oyuncu,
+  top, kamera; sonraki adım başında mantıksal konum geri yüklenir), iskelet pozu kare başına bir kez (`Footballer._pose_dirty`), kare başına
+  en çok 2 fizik adımı, telefonda 3B çözünürlük ölçeği 0.67/0.78/0.87 (`GS.apply_render_scale`), güneş gölgesi tek geçiş (ORTHOGONAL).
+  Araç: `_cam_shot.gd` (HUMAN=1, dokunmatik ve savunma tuşlarıyla). Cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

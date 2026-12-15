@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 25
-const VERSION_NAME := "2.12.0"
+const VERSION_CODE := 26
+const VERSION_NAME := "2.13.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -66,10 +66,16 @@ func _ready() -> void:
 var _loaded_once := false
 
 ## Kare hızı: 60 FPS (varsayılan), 30 FPS pil tasarrufu, ya da ekran yenileme hızı (fizik adımı ekrana eşit, 90/120 Hz).
+## Telefonda 3B sahne biraz düşük çözünürlükte çizilir (arayüz tam çözünürlükte); kalite kademesine göre.
+func apply_render_scale(vp: Viewport) -> void:
+	if OS.has_feature("mobile") and vp:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		vp.scaling_3d_scale = [0.67, 0.78, 0.87][clampi(quality, 0, 2)]
+
 func apply_fps() -> void:
 	if OS.has_feature("editor"):
 		return
-	Engine.max_physics_steps_per_frame = 4
+	Engine.max_physics_steps_per_frame = 2
 	match fps_mode:
 		1:
 			Engine.max_fps = 30
