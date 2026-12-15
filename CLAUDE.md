@@ -153,6 +153,12 @@
   `_air_shot`: insan top gelirken ŞUT'a basmışsa (buffered) ya da YZ kaleye < 24 m'de ortaya/havadan pasa (%50): top ≥ 1.2 m ve sırtı kaleye →
   rövaşata (`bicycle` animasyonu 1.0 s: sıçrama, gövde geriye, makas, sırt üstü iniş; oyuncu meşgul), ≥ 0.75 m vole, altı yarım vole;
   hız/sapma çarpanları (rövaşata ×0.92 hız, ×1.7 sapma). Animasyon `_kick_shot.gd` ANIM=bicycle ile kontrol edildi. Cihazda denenmedi.
+- 2.17.0 (sahip 2026-12-15: "pas adamıma ulaşmıyor", "adam değiştir arkadaki adamı seçiyor, öndekini seçsin", "daha isabetli şut",
+  "topu rakipten zor alıyorum, kolay kaptırıyorum"): analog yönünde arkadaş yoksa pas artık boşluğa gitmiyor, en uygun arkadaşa gider;
+  insan pasında hedef seçiminde risk ağırlığı 3.2 (YZ 2.6). DEĞİŞ: topun 0.5 s sonraki yerine en yakın, toptan 3 m'den fazla gerideki
+  (kendi kalemize doğru) adamlara ceza. İnsan şut sapması ×0.6. Top kapma: insan +0.16 şans, başarıda %75 topu alır (YZ %55), kayarak
+  müdahale menzili 1.4 m (YZ 1.15); YZ'nin insandan kapma şansı −0.08, omuz omuza kapma yarıya. Pas hızı ×1.06 denendi, validate ara pas
+  testini bozdu, geri alındı. Cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

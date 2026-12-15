@@ -759,8 +759,10 @@ func _manual_switch(stick: Vector3) -> void:
 	for q in teams[human_team]:
 		if q == controlled or (q.role == "GK" and dist2d(q.position, ball.position) > 12.0):
 			continue
-		var to := flat(q.position - ball.position)
-		var sc: float = -to.length()
+		var to := flat(q.position - ball.predict(0.5))
+		# 2.17: topun gerisinde (kendi kalemize doğru) kalan adam yerine topa yakın, öndeki adam
+		var behind := maxf(0.0, -rel_x(human_team, q.position.x - ball.position.x) - 3.0)
+		var sc: float = -to.length() - behind * 0.6
 		if stick.length() > 0.3:
 			sc = -to.length() * 0.4 + flat(q.position - controlled.position).normalized().dot(stick.normalized()) * 14.0
 		if sc > bs:
@@ -780,6 +782,9 @@ func _human_pass(kind: String) -> void:
 	var aim := stick.normalized() if has_aim else p.forward()
 	var ch := clampf(charge, 0.0, 1.2)
 	var pick := _choose_pass(p, aim, kind, has_aim, ch)
+	if pick.is_empty() and has_aim:
+		# 2.17: analog yönünde arkadaş yoksa boşluğa vurma; en uygun arkadaşa ver
+		pick = _choose_pass(p, aim, kind, false, ch)
 	if pick.is_empty():
 		var pw := 12.0 + ch * 20.0
 		_kick(p, aim * pw + Vector3.UP * (pw * 0.35 if kind == "lob" else 0.5), "pass")
@@ -818,7 +823,7 @@ func _choose_pass(p: Footballer, aim: Vector3, kind: String, strict: bool, ch: f
 			var al := maxf(to.normalized().dot(aim) if dd > 0.5 else 1.0, to_q.dot(aim))
 			if strict and al < cone:
 				continue
-			var sc: float = al * (3.0 if strict else 0.8) - float(plan.risk) * 2.6 - dd * 0.018
+			var sc: float = al * (3.0 if strict else 0.8) - float(plan.risk) * (3.2 if p.team == human_team else 2.6) - dd * 0.018
 			if p.team == human_team and ch > 0.55:
 				sc += (ch - 0.55) * dd * 0.09          # tuşa uzun basış: uzaktaki arkadaş
 			sc += clampf(rel_x(p.team, plan.point.x - p.position.x), -10.0, 25.0) * (0.05 if kind == "through_ball" else 0.025)
@@ -1308,6 +1313,8 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 			aim_z = signf(aim_z if aim_z != 0.0 else 1.0) * rng.randf_range(1.9, 3.1)
 	if finesse:
 		err *= 0.7
+	if p.team == human_team:
+		err *= 0.6   # 2.17: insan şutları daha isabetli
 	if pen_active:
 		err *= 0.45
 	var pressure := _nearest_opp_dist(p)
@@ -1446,11 +1453,16 @@ func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 		chance += float(diff.tackle) - 0.45
 	if clean:
 		chance += 0.06
+	# 2.17: insan topu daha kolay kapar, YZ insandan daha zor alır
+	if p.team == human_team:
+		chance += 0.16
+	elif holder.team == human_team:
+		chance -= 0.08
 	p.play("kick", 1.0)
 	if rng.randf() < chance:
 		var loser := holder
 		p.ms.kapma += 1
-		if rng.randf() < 0.55:
+		if rng.randf() < (0.75 if p.team == human_team else 0.55):
 			_gain(p)
 		else:
 			holder = null
@@ -1476,7 +1488,7 @@ func _slide_contact(p: Footballer) -> void:
 		var victim := holder
 		var ball_d := dist2d(foot, ball.position)
 		var body_d := dist2d(foot, victim.position)
-		if ball_d < 1.15:
+		if ball_d < (1.4 if p.team == human_team else 1.15):
 			holder = null
 			last_touch = p
 			p.ms.kapma += 1
@@ -2511,7 +2523,7 @@ func _steal_checks() -> void:
 		if o.busy() or o == controlled:
 			continue
 		var d: float = dist2d(o.position, ball.position)
-		if d < 0.55 and rng.randf() < 0.006 * o.stat("defending") * (1.0 if o.team == human_team else float(diff.tackle) * 2.0):
+		if d < 0.55 and rng.randf() < 0.006 * o.stat("defending") * (1.0 if o.team == human_team else float(diff.tackle) * 2.0 * (0.5 if holder.team == human_team else 1.0)):
 			_gain(o)
 			return
 
