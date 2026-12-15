@@ -228,6 +228,7 @@ static func anim_length(a: String) -> float:
 		"lob": return 0.56
 		"chip": return 0.5
 		"volley": return 0.56
+		"bicycle": return 1.0
 		"header": return 0.5
 		"slide": return 0.95
 		"tackle": return 0.42
@@ -370,6 +371,39 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			var w := _env(k, 0.12, 0.3)
 			r[B_ROOT].z += -sd * 0.35 * w
 			r[B_THIGH_R if side > 0.0 else B_THIGH_L].z += sd * 0.55 * w
+		"bicycle":
+			# Rövaşata: sıçra, gövde geriye yatar; önce destek bacağı (makas), sonra vuran bacak başın üstünden topa → sırt üstü iniş → kalkış
+			ground = false
+			var T := B_THIGH_R if side > 0.0 else B_THIGH_L
+			var P2 := B_THIGH_L if side > 0.0 else B_THIGH_R
+			var up := smoothstep(0.0, 0.12, k)
+			var fall := smoothstep(0.42, 0.62, k)
+			var rise := smoothstep(0.8, 1.0, k)
+			var back := up * (1.0 - rise) * lerpf(1.25, 1.5, fall)
+			var center := lerpf(0.98, 1.45, up)
+			center = lerpf(center, 0.2, fall)
+			center = lerpf(center, 0.98, rise)
+			hip_off = Vector3(0, center - 0.98, 0)
+			r[B_ROOT] = Vector3(-back, 0.0, 0.0)
+			r[B_HIPS] = Vector3.ZERO
+			r[B_SPINE] = Vector3(0.25 * up * (1.0 - fall), 0.0, 0.0)
+			r[B_CHEST] = Vector3(0.2 * up * (1.0 - fall), 0.0, 0.0)
+			var kick := sin(clampf((k - 0.02) / 0.4, 0.0, 1.0) * PI)
+			var sc := sin(clampf(k / 0.22, 0.0, 1.0) * PI)
+			var kneel := sin(rise * PI)
+			r[T] = Vector3(-0.3 * up - 2.3 * kick - 1.0 * kneel, 0.0, 0.0)
+			r[T + 1] = Vector3(0.6 * (1.0 - kick) * up + 1.5 * kneel, 0.0, 0.0)
+			r[T + 2] = Vector3(0.5 * kick, 0.0, 0.0)
+			r[P2] = Vector3(-1.5 * sc - 0.4 * fall * (1.0 - rise) - 0.3 * kneel, 0.0, 0.0)
+			r[P2 + 1] = Vector3(0.9 * sc + 0.5 * fall * (1.0 - rise) + 0.6 * kneel, 0.0, 0.0)
+			r[P2 + 2] = Vector3.ZERO
+			var arms := up * (1.0 - rise)
+			r[B_UARM_L] = Vector3(-0.4 * arms, 0.0, 1.25 * arms)
+			r[B_UARM_R] = Vector3(-0.4 * arms, 0.0, -1.25 * arms)
+			r[B_FARM_L] = Vector3(-0.3 * arms, 0, 0)
+			r[B_FARM_R] = Vector3(-0.3 * arms, 0, 0)
+			r[B_NECK] = Vector3(0.35 * up * (1.0 - fall), 0.0, 0.0)
+			r[B_HEAD] = Vector3(0.45 * up * (1.0 - fall), 0.0, 0.0)
 		"header":
 			# Gerçek kafa vuruşu: çömel → iki ayakla sıçra (dizler yukarı, kollar öne-yana kaldıraç),
 			# havada gövde ve boyun geriye gerilir → topa kafa: gövde/boyun öne kırbaçlanır, kollar aşağı-geri çekilir → dizlerle yumuşak iniş.

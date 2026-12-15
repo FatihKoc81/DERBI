@@ -346,7 +346,7 @@ func cur_length() -> float:
 	return PlayerModel.anim_length(model_anim())
 
 func busy() -> bool:
-	return stun > 0.0 or (anim in ["slide", "dive", "fall", "throw", "tackle", "card", "dejected"] and anim_t < cur_length())
+	return stun > 0.0 or ((anim in ["slide", "dive", "fall", "throw", "tackle", "card", "dejected"] or (anim == "kick" and kick_kind == "bicycle")) and anim_t < cur_length())
 
 static func anim_length(a: String) -> float:
 	match a:

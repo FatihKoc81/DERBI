@@ -146,6 +146,13 @@
   referanstaki gibi (KOŞU sağ alt köşe). Savunma yazıları KAYMA/DEĞİŞ/BASKI/KOŞU/KAFA. Analog: koyu taban + beyaz parlak topuz. Dokunmatik
   açıkken sağ alttaki rakip kutusu gizli. Kamera daha alçak/yakın (yükseklik 17.5, z HZ+11, fov 26.5); telefonda FXAA, 3B ölçek 0.7/0.8/0.9;
   gündüz/akşam pozlama biraz arttı. Cihazda denenmedi.
+- 2.16.0 (sahip 2026-12-15: "tribün çok yer kaplıyor, sağdaki gibi", "ekranın alt kısmı görünmüyor", "şutlar sert değil, orta açıyor
+  sanki, rövaşata, yarım vole yok"): DİNAMİK GENİŞ kamera sabit ~27° bakışla topla ileri-geri kayar (yükseklik 22, bakış noktası top z−2
+  [−16, HZ], kamera z = bakış+44, en çok HZ+17 → çatıya girmez); tribün üstte ince şerit, top yakın taç çizgisindeyken de ekranda.
+  Şut hızı 21-33 m/s (eskiden 14-29), hedef yükseklik 0.3-1.75 m (eskiden 2.1'e kadar), "chip" yalnız < 22 m/s. Havadaki topa vuruş
+  `_air_shot`: insan top gelirken ŞUT'a basmışsa (buffered) ya da YZ kaleye < 24 m'de ortaya/havadan pasa (%50): top ≥ 1.2 m ve sırtı kaleye →
+  rövaşata (`bicycle` animasyonu 1.0 s: sıçrama, gövde geriye, makas, sırt üstü iniş; oyuncu meşgul), ≥ 0.75 m vole, altı yarım vole;
+  hız/sapma çarpanları (rövaşata ×0.92 hız, ×1.7 sapma). Animasyon `_kick_shot.gd` ANIM=bicycle ile kontrol edildi. Cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

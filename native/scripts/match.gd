@@ -1125,7 +1125,11 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 	if p.anim != "throw":
 		var kk := "pass"
 		if kind == "shot":
-			kk = "volley" if ball.position.y > 0.55 else ("chip" if v.y > 6.5 else "shot")
+			kk = "volley" if ball.position.y > 0.55 else ("chip" if v.y > 6.5 and v.length() < 22.0 else "shot")
+			if air_kind == "bicycle" or air_kind == "volley":
+				kk = air_kind
+			elif air_kind == "half_volley":
+				kk = "shot"
 		elif kind == "cross" or v.y > 4.0:
 			kk = "lob"
 		if p.role == "GK" and (in_hands or (state == "play" and restart_kind == "goal_kick" and state_t < 0.2)):
@@ -1294,8 +1298,10 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	else:
 		aim_z = -signf(p.position.z + rng.randf_range(-0.5, 0.5)) * 2.3
 	var pw := clampf(power, 0.15, 1.2)
-	var speed := lerpf(14.0, 29.0, minf(pw, 1.0)) * (0.82 if finesse else 1.0)
+	# 2.16: şutlar sert ve düz (eskiden 14-29 m/s ve yüksek kavis: orta gibi görünüyordu)
+	var speed := lerpf(21.0, 33.0, minf(pw, 1.0)) * (0.84 if finesse else 1.0) * float({"bicycle": 0.92, "volley": 1.08, "half_volley": 1.06}.get(air_kind, 1.0))
 	var err: float = (1.12 - p.stat("shooting")) * 2.6 + d * 0.04 + maxf(0.0, pw - 0.95) * 4.0
+	err *= float({"bicycle": 1.7, "volley": 1.3, "half_volley": 1.12}.get(air_kind, 1.0))
 	if p.team != human_team:
 		err *= float(diff.shot_err)
 		if stick.length() <= 0.3 or not pen_active:
@@ -1307,7 +1313,7 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	var pressure := _nearest_opp_dist(p)
 	if pressure < 2.0:
 		err *= 1.4
-	var aim_y := lerpf(0.4, 2.1, clampf(pw * 0.9, 0.0, 1.0)) + maxf(0.0, pw - 1.0) * 3.0
+	var aim_y := lerpf(0.3, 1.75, clampf(pw * 0.9, 0.0, 1.0)) + maxf(0.0, pw - 1.0) * 2.0 - (0.25 if air_kind == "volley" else 0.0)
 	var tgt := Vector3(g.x, aim_y, aim_z + rng.randf_range(-1, 1) * err)
 	if p.team == human_team:
 		tgt.y += rng.randf_range(-0.6, 0.8) * err * 0.5
@@ -1330,10 +1336,35 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	pass_target = null
 	offside_flag = null
 	keeper_plan.clear()
+	var ak := air_kind
 	_kick(p, v, "shot", spin)
-	sfx.set_excitement(0.75)
+	air_kind = ""
+	sfx.set_excitement(0.75 if ak == "" else 0.95)
 	var sn := _surname(p)
+	if ak != "":
+		commentary({"bicycle": "RÖVAŞATA! %s havada!" % sn, "volley": "%s voleyi gönderdi!" % sn, "half_volley": "%s yarım voleyle vurdu!" % sn}[ak])
+		return
 	commentary(["%s şutunu çekti!" % sn, "%s kaleyi yokluyor!" % sn, "Sert vurdu %s!" % sn, ("%s plase denedi!" if finesse else "%s füze gibi vurdu!") % sn][rng.randi() % 4])
+
+## Havadaki topa vuruş: rövaşata (sırtı kaleye, top ≥ 1.2 m), vole (≥ 0.75 m), yarım vole (sekerken, alçak).
+var air_kind := ""
+func _air_shot(p: Footballer) -> void:
+	var g := opp_goal(p.team)
+	var to_goal := flat(g - p.position).normalized()
+	var y := ball.position.y
+	if y > 1.2 and p.forward().dot(to_goal) < 0.15:
+		air_kind = "bicycle"
+	elif y > 0.75:
+		air_kind = "volley"
+	else:
+		air_kind = "half_volley"
+	if air_kind != "bicycle":
+		p.facing = atan2(to_goal.x, to_goal.z)
+	var human := p.team == human_team and p == controlled
+	if human:
+		buffered = ""
+	_shoot(p, 0.9 if human else rng.randf_range(0.75, 0.95), _stick() if human else Vector3(0, 0, rng.randf_range(-1, 1)), false, 1.0)
+	p.touch_cd = 0.5
 
 func _ai_shoot(p: Footballer, power: float) -> void:
 	var aim := Vector3(0, 0, rng.randf_range(-1, 1))
@@ -2411,6 +2442,18 @@ func _ball_update(delta: float) -> void:
 		var recv := p == pass_target and p.role != "GK"
 		var reach := (1.0 if recv else 0.75) if p.role != "GK" else (1.3 if _in_own_box(p, ball.position) else 0.75)
 		var hmax := (2.3 if recv and pass_kind != "cross" else (1.5 if recv else 1.0)) if p.role != "GK" else (2.5 if _in_own_box(p, ball.position) else 1.0)
+		# Havadan gelen topa vole / yarım vole / rövaşata: insan şut tuşunu top gelirken basmışsa; YZ kale önünde ortaya
+		if p.role != "GK" and d < 1.25 and ball.position.y > 0.3 and ball.position.y < 2.3 and ball.vel.length() > 4.0 and not p.busy() \
+				and last_touch != null and last_touch.team == p.team and last_touch != p:
+			var near_goal := dist2d(p.position, opp_goal(p.team)) < 24.0
+			var want := false
+			if p.team == human_team and p == controlled:
+				want = buffered == "shoot" and buffered_t > 0.0
+			elif near_goal and (ball.position.y > 0.5 or pass_kind == "cross"):
+				want = rng.randf() < 0.5
+			if want:
+				_air_shot(p)
+				return
 		if d < reach and ball.position.y < hmax:
 			var sp := ball.vel.length()
 			var ctrl := p.stat("passing") * 0.5 + 0.5
@@ -3349,12 +3392,14 @@ func _camera(delta: float) -> void:
 		# DİNAMİK GENİŞ: ana tribünden, top boyunca dönerek izler (konsol futbol oyunlarının yayın açısı).
 		# 2.13: daha yüksek ve geniş yayın açısı (sahanın yarısı görünür, ~36° yukarıdan)
 		# Kamera yakın tribünün çatısı/üst katının önünde kalır (z ≤ HZ+17, üst kat z HZ+20'de başlar)
-		var wantd := Vector3(cam_focus.x * 0.85, 17.5, HZ + 11.0 + clampf(cam_focus.z, -HZ, HZ) * 0.12)
+		# Sabit ~32° bakış: kamera topla birlikte ileri-geri kayar (tribün ince şerit, top hep ekranda); yakın tribünün çatısına girmez (z ≤ HZ+17)
+		var lz := clampf(cam_focus.z - 2.0, -16.0, HZ)
+		var wantd := Vector3(cam_focus.x * 0.8, 22.0, minf(lz + 44.0, HZ + 17.0))
 		camera.position = camera.position.lerp(wantd, 1.0 - exp(-2.5 * delta))
-		cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.6 - 4.0), 1.0 - exp(-5.0 * delta))
+		cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, lz), 1.0 - exp(-5.0 * delta))
 		camera.look_at(cam_look, Vector3.UP)
 		var spd := flat(ball.vel).length()
-		var fovd := 26.5 - near_goal * 1.5 + clampf(spd / 30.0, 0.0, 1.0) * 1.5
+		var fovd := 30.0 - near_goal * 1.5 + clampf(spd / 30.0, 0.0, 1.0) * 1.5
 		camera.fov = lerpf(camera.fov, fovd, 1.0 - exp(-1.5 * delta))
 		return
 	var cm := maxi(cam_mode - 1, 0)
