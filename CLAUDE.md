@@ -110,6 +110,11 @@
   (`Footballer.set_windup`, `match.gd` şarj sırasında; `_windup` pozu), bırakınca vuruş doğrudan kurulu pozdan temasa geçer (`kick_wu`).
   YZ vuruşları kısa kurulumla başlar. Süreler: pas 0.45, şut 0.6, lob 0.56, aşırtma 0.5, vole 0.56 s. Araç: `_kick_shot.gd` (ANIM=shot/pass).
   Futbola özgü mocap yok; animasyon elle anahtarlanmış (biyomekanik referansla), cihazda denenmedi.
+- 2.11.0 (sahip: "kaleci ve kafa animasyonlarını da gerçekçi yap"): plonjon (`dive_low/dive/dive_high`, 1.1 s) — yüklenme (çömel, yana
+  eğil, kollar göğüs önünde) → dalış tarafındaki bacakla itiş (gergin), diğer diz kırık → gövde yatay (1.2–1.42 rad), iki el başın
+  üstünden birlikte topa, baş topa döner → yere iniş (kalça 0.24 m), kollar topu göğse alır → diz çökerek kalkış (eskiden havada kalıp
+  sonunda birden ayağa kalkıyordu). Kafa vuruşu (0.5 s): çömel → iki ayakla sıçra (dizler yukarı, kollar öne-yana kaldıraç), havada gövde/
+  boyun geriye gerilir → öne kırbaç, kollar aşağı-geri → dizlerle iniş. Araç: `_gk_shot.gd` (ANIM, SIDE). Elle anahtarlanmış; cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

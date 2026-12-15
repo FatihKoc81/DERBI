@@ -363,20 +363,34 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[B_ROOT].z += -sd * 0.35 * w
 			r[B_THIGH_R if side > 0.0 else B_THIGH_L].z += sd * 0.55 * w
 		"header":
-			var w := _env(k, 0.08, 0.22)
-			jump = sin(clampf(k / 0.85, 0.0, 1.0) * PI) * 0.45 * w
-			var snap := smoothstep(0.32, 0.55, k)
-			r[B_THIGH_L] = r[B_THIGH_L].lerp(Vector3(-0.35, 0, 0.06), w)
-			r[B_THIGH_R] = r[B_THIGH_R].lerp(Vector3(-0.1, 0, -0.06), w)
-			r[B_SHIN_L] = r[B_SHIN_L].lerp(Vector3(0.95, 0, 0), w)
-			r[B_SHIN_R] = r[B_SHIN_R].lerp(Vector3(0.55, 0, 0), w)
-			r[B_SPINE] = r[B_SPINE].lerp(Vector3(lerpf(-0.4, 0.45, snap), 0, 0), w)
-			r[B_CHEST] = r[B_CHEST].lerp(Vector3(lerpf(-0.2, 0.3, snap), 0, 0), w)
-			r[B_HEAD] = r[B_HEAD].lerp(Vector3(lerpf(-0.35, 0.45, snap), 0, 0), w)
-			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.9, 0, 0.75), w)
-			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.9, 0, -0.75), w)
-			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.9, 0, 0), w)
-			r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.9, 0, 0), w)
+			# Gerçek kafa vuruşu: çömel → iki ayakla sıçra (dizler yukarı, kollar öne-yana kaldıraç),
+			# havada gövde ve boyun geriye gerilir → topa kafa: gövde/boyun öne kırbaçlanır, kollar aşağı-geri çekilir → dizlerle yumuşak iniş.
+			var w := _env(k, 0.06, 0.2)
+			var load := smoothstep(0.0, 0.14, k) * (1.0 - smoothstep(0.14, 0.24, k))
+			var air := clampf((k - 0.16) / 0.62, 0.0, 1.0)
+			jump = sin(air * PI) * 0.5 * w
+			var tuck := sin(air * PI)
+			var arch := smoothstep(0.12, 0.34, k) * (1.0 - smoothstep(0.36, 0.5, k))
+			var snap := smoothstep(0.36, 0.5, k) * (1.0 - smoothstep(0.7, 0.95, k))
+			var land := smoothstep(0.74, 0.84, k) * (1.0 - smoothstep(0.88, 1.0, k))
+			var kn := 0.85 * load + 1.05 * tuck + 0.75 * land
+			r[B_THIGH_L] = r[B_THIGH_L].lerp(Vector3(-0.45 * load - 0.55 * tuck - 0.5 * land, 0, 0.08), w)
+			r[B_THIGH_R] = r[B_THIGH_R].lerp(Vector3(-0.45 * load - 0.3 * tuck - 0.5 * land, 0, -0.08), w)
+			r[B_SHIN_L] = r[B_SHIN_L].lerp(Vector3(kn, 0, 0), w)
+			r[B_SHIN_R] = r[B_SHIN_R].lerp(Vector3(kn * 0.85, 0, 0), w)
+			r[B_FOOT_L] = r[B_FOOT_L].lerp(Vector3(0.45 * tuck - 0.2 * load, 0, 0), w)
+			r[B_FOOT_R] = r[B_FOOT_R].lerp(Vector3(0.45 * tuck - 0.2 * load, 0, 0), w)
+			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.25 * load - 0.32 * arch + 0.42 * snap + 0.2 * land, 0, 0), w)
+			r[B_CHEST] = r[B_CHEST].lerp(Vector3(-0.22 * arch + 0.3 * snap, 0, 0), w)
+			r[B_NECK] = r[B_NECK].lerp(Vector3(-0.25 * arch + 0.3 * snap, 0, 0), w)
+			r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.1 - 0.15 * arch + 0.35 * snap, 0, 0), w)
+			var ar := smoothstep(0.08, 0.3, k) * (1.0 - snap)
+			var ax := lerpf(0.25 * load, -0.95, ar) + 0.5 * snap
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(ax, 0, 0.3 + 0.35 * ar + 0.3 * snap), w)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(ax, 0, -0.3 - 0.35 * ar - 0.3 * snap), w)
+			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.7 - 0.5 * ar, 0, 0), w)
+			r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.7 - 0.5 * ar, 0, 0), w)
+			hip_off.y -= 0.12 * (load + land) * w
 		"slide":
 			ground = false
 			var down := smoothstep(0.0, 0.16, k) * (1.0 - smoothstep(0.74, 1.0, k))
@@ -414,28 +428,48 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.3, 0, 0.55), w)
 			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.3, 0, -0.55), w)
 		"dive_low", "dive", "dive_high":
+			# Kaleci plonjonu: yüklenme (çömel, yan adım) → dalış tarafındaki bacakla itiş → gövde yatay, iki el birlikte topa →
+			# önce eller/ön kol, sonra kalça yere → yan yatış → dizlerin üstünden kalkış.
 			ground = false
 			var h := 0.0 if a == "dive_low" else (0.55 if a == "dive" else 1.0)
 			var sd := signf(side) if side != 0.0 else 1.0
-			var up := smoothstep(0.0, 0.2, k)
-			var air := sin(clampf(k / 0.62, 0.0, 1.0) * PI)
-			var land := smoothstep(0.55, 0.78, k)
-			var rise := smoothstep(0.86, 1.0, k)
-			var roll := -sd * (1.25 + 0.2 * h) * up * (1.0 - rise)
-			var center := lerpf(0.4, 1.25, h) * air + lerpf(0.98, 0.2, maxf(up * 0.5, land)) * (1.0 - air)
-			hip_off = Vector3(0, lerpf(center - 0.98, 0.0, rise), 0)
-			r[B_HIPS] = Vector3(0.1 * up, 0.0, roll)
-			r[B_SPINE] = Vector3(0.05, 0.0, roll * 0.12)
-			var reach_a := -2.85 * up * (1.0 - rise)
-			r[B_UARM_L] = Vector3(reach_a, 0.0, 0.18 + sd * 0.1)
-			r[B_UARM_R] = Vector3(reach_a, 0.0, -0.18 + sd * 0.1)
-			r[B_FARM_L] = Vector3(-0.15, 0, 0)
-			r[B_FARM_R] = Vector3(-0.15, 0, 0)
-			r[B_THIGH_L] = Vector3(-0.25 * up, 0, 0.2 * up * sd)
-			r[B_THIGH_R] = Vector3(0.2 * up, 0, 0.12 * up * sd)
-			r[B_SHIN_L] = Vector3(0.35 * up, 0, 0)
-			r[B_SHIN_R] = Vector3(0.75 * up, 0, 0)
-			r[B_HEAD] = Vector3(0.0, sd * 0.3 * up, -roll * 0.25)
+			var near := B_THIGH_R if sd < 0.0 else B_THIGH_L
+			var far := B_THIGH_L if sd < 0.0 else B_THIGH_R
+			var arm_n := B_UARM_R if sd < 0.0 else B_UARM_L
+			var arm_f := B_UARM_L if sd < 0.0 else B_UARM_R
+			var load := smoothstep(0.0, 0.1, k) * (1.0 - smoothstep(0.1, 0.18, k))
+			var up := smoothstep(0.1, 0.26, k)
+			var air := up * (1.0 - smoothstep(0.46, 0.6, k))
+			var lie := smoothstep(0.46, 0.6, k) * (1.0 - smoothstep(0.72, 0.86, k))
+			var rise := smoothstep(0.72, 1.0, k)
+			var kneel := sin(smoothstep(0.72, 1.0, k) * PI)
+			var flat := lerpf(1.42, 1.2, h * 0.6)
+			var roll := -sd * (flat * up * (1.0 - rise) + 0.12 * load)
+			var c_air := lerpf(0.42, 1.3, h)
+			var center := 0.98 - 0.16 * load
+			center = lerpf(center, c_air, air)
+			center = lerpf(center, 0.24, lie)
+			center = lerpf(center, 0.98 - 0.35 * kneel, rise)
+			hip_off = Vector3(0, center - 0.98, 0)
+			r[B_HIPS] = Vector3(0.12 * up * (1.0 - rise), 0.0, roll)
+			r[B_SPINE] = Vector3(0.18 * load + 0.08 * air, -sd * 0.12 * air, roll * 0.1)
+			r[B_CHEST] = Vector3(0.0, -sd * 0.1 * air, 0.0)
+			# kollar: hazır (göğüs önü) → başın üstünden ikisi birlikte topa → yere inişte topu göğse alır
+			var reach := air
+			var hug := lie
+			r[arm_n] = Vector3(-0.7 * load - 2.75 * reach - 1.0 * hug, 0.0, sd * (0.45 * load - 0.08 * reach))
+			r[arm_f] = Vector3(-0.7 * load - 2.55 * reach - 1.1 * hug, 0.0, -sd * (0.45 * load + 0.18 * reach))
+			r[arm_n + 1] = Vector3(-0.6 * load - 0.15 * reach - 1.3 * hug, 0, 0)
+			r[arm_f + 1] = Vector3(-0.6 * load - 0.3 * reach - 1.3 * hug, 0, 0)
+			# bacaklar: yüklenme çömelmesi, iten bacak gergin, diğeri dizden kırık; kalkışta diz çökme
+			r[near] = Vector3(-0.5 * load - 0.1 * air - 0.25 * lie - 1.0 * kneel, 0, sd * (0.25 * load + 0.3 * air))
+			r[near + 1] = Vector3(0.9 * load + 0.08 * air + 0.3 * lie + 1.6 * kneel, 0, 0)
+			r[far] = Vector3(-0.5 * load - 0.55 * air - 0.6 * lie - 0.2 * kneel, 0, sd * 0.15 * air)
+			r[far + 1] = Vector3(0.9 * load + 0.95 * air + 1.0 * lie + 0.6 * kneel, 0, 0)
+			r[near + 2] = Vector3(0.4 * air - 0.3 * load, 0, 0)
+			r[far + 2] = Vector3(0.3 * air - 0.3 * load, 0, 0)
+			r[B_NECK] = Vector3(0.0, -sd * 0.2 * air, 0.0)
+			r[B_HEAD] = Vector3(0.15 * load, -sd * 0.25 * air, -roll * 0.2)
 		"catch":
 			var w := _env(k, 0.12, 0.3)
 			var hgt := clampf(side, 0.0, 1.0)
