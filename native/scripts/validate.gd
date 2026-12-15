@@ -371,7 +371,7 @@ func _run() -> void:
 	c.score = [1, 1]
 	c.half = 2
 	c.added = [1, 1, 0, 0]
-	c.game_time = c.half_end(2) - 5.0
+	c.game_time = c.half_end(2) + 60.0 - 0.5   # uzatma testi: normal süre hemen biter (son saniye golü testi bozmasın)
 	var cstates := {}
 	var cf := 0
 	while c.state != "fulltime" and cf < 60 * 260:
