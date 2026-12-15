@@ -103,6 +103,13 @@
   harekette (`fw` > 0.2) prosedürel döngü yerine mocap, hıza göre yürüme→koşu karışımı (1.8–4.2 m/s), bakış/eğilme üstüne eklenir;
   geri/yan adım, duruşlar (jokey/kaleci) ve tüm eylemler (pas, şut, kayma…) prosedürel kalır. Evre hızı mocap döngüleriyle uyumlu
   (5 m/s'de 0.75 s / kayıt 0.73 s). Araç: `_run_shot.gd` (SPD). Futbola özgü mocap (vuruş, top sürme) yok; yapılmadı.
+- 2.10.0 (sahip: "şut ve pas animasyonlarını da gerçekçi yap"): `PlayerModel._kick` yeniden yazıldı — kurulma → topa temas (k≈0.1) →
+  yüksek takip (şutta uyluk ~100°, diz düz, ayak bileği gergin) → iniş; destek bacağı topun yanına basıp bükülür, gövde kurulmada vuran
+  tarafa açılıp vuruşta karşıya döner, karşı kol dengede yana-yukarı açılır, baş topa bakar. Pas iç ayakla (ayak ucu dışa, `inside`).
+  Kök sorun: top t=0'da çıkıyor, bacak geri çekme sonra geliyordu. Artık insan oyuncu tuşu basılı tutarken bacak kurulur
+  (`Footballer.set_windup`, `match.gd` şarj sırasında; `_windup` pozu), bırakınca vuruş doğrudan kurulu pozdan temasa geçer (`kick_wu`).
+  YZ vuruşları kısa kurulumla başlar. Süreler: pas 0.45, şut 0.6, lob 0.56, aşırtma 0.5, vole 0.56 s. Araç: `_kick_shot.gd` (ANIM=shot/pass).
+  Futbola özgü mocap yok; animasyon elle anahtarlanmış (biyomekanik referansla), cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

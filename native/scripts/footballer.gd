@@ -19,6 +19,11 @@ var stamina := 1.0
 var anim := "run"           # run, kick, slide, tackle, dive, celebrate, throw, fall, header, trap, skill, drag, catch, card, dejected, clap
 var anim_t := 0.0
 var anim_side := 1.0
+var windup := 0.0
+var _wu_tgt := 0.0
+var _wu_hold := 0.0
+var _wu_pow := 0.5
+var _wu_in := 0.0
 var kick_kind := "pass"     # pass, shot, lob, chip, volley, gk_kick
 var dive_kind := "dive"     # dive_low, dive, dive_high
 var cel_kind := "cel_run"
@@ -311,7 +316,17 @@ func play(a: String, side := 1.0) -> void:
 	anim_t = 0.0
 	anim_side = side
 
+## Basılı tutulan vuruş için bacak kurulumu (her kare çağrılır; bırakılınca söner).
+func set_windup(amount: float, power: float, inside: float) -> void:
+	_wu_tgt = clampf(amount, 0.0, 1.0)
+	_wu_hold = 0.06
+	_wu_pow = power
+	_wu_in = inside
+
 func play_kick(kind: String, side := 1.0) -> void:
+	model.kick_wu = windup
+	windup = 0.0
+	_wu_hold = 0.0
 	kick_kind = kind
 	play("kick", side)
 
@@ -363,6 +378,11 @@ func tick(delta: float) -> void:
 		lean.y = lerpf(lean.y, clampf(accel * 0.02, -0.18, 0.2), 1.0 - exp(-6.0 * delta))
 	_prev_facing = facing
 	_prev_speed = spd
+	if _wu_hold > 0.0:
+		_wu_hold -= delta
+		windup = move_toward(windup, _wu_tgt, delta * 7.0)
+	else:
+		windup = move_toward(windup, 0.0, delta * 6.0)
 	if anim != "run" and anim_t >= cur_length():
 		anim = "run"
 	rotation.y = facing
@@ -382,6 +402,10 @@ func tick(delta: float) -> void:
 		marker.position.y = 2.32 + sin(phase * 0.6) * 0.04
 
 func _apply() -> void:
+	model.windup = windup if anim == "run" else 0.0
+	model.windup_pow = _wu_pow
+	model.windup_in = _wu_in
+	model.windup_right = foot != "L"
 	model.pose(model_anim(), anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean, _lv, _look, stance)
 
 func pose_state() -> Array:

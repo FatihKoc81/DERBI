@@ -75,6 +75,12 @@ var _r := PackedVector3Array()
 var _rest_hips: Vector3 = BONE_OFS[B_HIPS]
 const Mocap := preload("res://scripts/mocap.gd")
 var _mq_w: Array = []
+## Vuruş kurulumu: windup 0..1 (basılı tutma), kick_wu: vuruş başladığında kurulum miktarı
+var windup := 0.0
+var windup_pow := 0.5
+var windup_in := 0.0
+var windup_right := true
+var kick_wu := 0.0
 var _mq_r: Array = []
 
 # ------------------------------------------------------------------ kurulum
@@ -209,11 +215,11 @@ static func _env(k: float, fin: float, fout: float) -> float:
 
 static func anim_length(a: String) -> float:
 	match a:
-		"pass": return 0.34
-		"shot": return 0.46
-		"lob": return 0.48
-		"chip": return 0.42
-		"volley": return 0.46
+		"pass": return 0.45
+		"shot": return 0.6
+		"lob": return 0.56
+		"chip": return 0.5
+		"volley": return 0.56
 		"header": return 0.5
 		"slide": return 0.95
 		"tackle": return 0.42
@@ -338,10 +344,12 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 	var ground := true
 	var jump := 0.0
 	var L := anim_length(a)
+	if L <= 0.0 and windup > 0.01:
+		_windup(r, windup, windup_right, windup_pow, windup_in)
 	var k := clampf(t / L, 0.0, 1.0) if L > 0.0 else 0.0
 	match a:
 		"pass":
-			_kick(r, k, side > 0.0, 0.35, 0.0, 0.0)
+			_kick(r, k, side > 0.0, 0.35, 0.0, 0.0, 1.0)
 		"shot":
 			_kick(r, k, side > 0.0, 1.0, 0.05, 0.45)
 		"lob":
@@ -612,39 +620,87 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 	skel.set_bone_pose_position(B_HIPS, _rest_hips + hip_off)
 
 ## Vuruş: k 0..1, right: sağ ayak, power: güç, loft: havalı, low: yerden sert.
-func _kick(r: PackedVector3Array, k: float, right: bool, power: float, loft: float, low: float) -> void:
+func _kick(r: PackedVector3Array, k: float, right: bool, power: float, loft: float, low: float, inside := 0.0) -> void:
+	# Gerçek vuruş biyomekaniği: (kurulma) → topa temas k≈0.1 → bacak takibi yükselir → iniş. Top t=0'da çıkar;
+	# insan vuruşunda bacak kurulumu basılı tutarken (windup) yapılmıştır, bu yüzden temas hemen olur.
 	var T := B_THIGH_R if right else B_THIGH_L
 	var P := B_THIGH_L if right else B_THIGH_R
 	var arm_o := B_UARM_L if right else B_UARM_R
 	var arm_s := B_UARM_R if right else B_UARM_L
 	var sd := -1.0 if right else 1.0
-	var w := _env(k, 0.1, 0.28)
-	var back := 0.45 + 0.5 * power
-	var thru := -(0.7 + 0.55 * power + 0.45 * loft)
+	var c := 0.1
+	var pk := 0.42
+	var w0 := maxf(clampf(kick_wu * 2.0, 0.0, 1.0), smoothstep(0.0, 0.06, k))
+	var w := w0 * (1.0 - smoothstep(0.7, 1.0, k))
+	var bk := clampf(kick_wu, 0.35, 1.0)
+	# kurulma pozu (geriye çekilmiş bacak) ve takip tepe pozu
+	var b_th := (0.5 + 0.45 * power) * bk
+	var b_kn := (1.35 + 0.35 * power) * bk
+	var f_th := -(0.9 + 0.7 * power + 0.5 * loft) * (1.0 - 0.1 * inside)
 	var th: float
 	var kn: float
-	if k < 0.38:
-		var q := k / 0.38
-		th = lerpf(-0.1, back, 1.0 - (1.0 - q) * (1.0 - q))
-		kn = lerpf(0.3, 1.4 + 0.35 * power, q)
-	elif k < 0.55:
-		var q := (k - 0.38) / 0.17
-		th = lerpf(back, thru, q * q * (3.0 - 2.0 * q))
-		kn = lerpf(1.6, 0.05, minf(1.0, q * 1.4))
+	var ft: float
+	if k < c:
+		var q := k / c
+		th = lerpf(b_th, -0.12 - 0.1 * power, q * q)
+		kn = lerpf(b_kn, 0.3, q)
+		ft = lerpf(-0.2, 0.35 + 0.35 * power * (1.0 - inside), q)
+	elif k < pk:
+		var q := (k - c) / (pk - c)
+		var e := 1.0 - (1.0 - q) * (1.0 - q)
+		th = lerpf(-0.12 - 0.1 * power, f_th, e)
+		kn = lerpf(0.3, 0.08 + 0.25 * inside, e)
+		ft = 0.35 + 0.35 * power * (1.0 - inside)
 	else:
-		var q := (k - 0.55) / 0.45
-		th = lerpf(thru, thru * 0.3, q * q * (3.0 - 2.0 * q))
-		kn = lerpf(0.05, 0.45, q)
-	r[T] = r[T].lerp(Vector3(th, 0.0, -sd * 0.07), w)
+		var q := (k - pk) / (1.0 - pk)
+		var e := q * q * (3.0 - 2.0 * q)
+		th = lerpf(f_th, 0.05, e)
+		kn = lerpf(0.08 + 0.25 * inside, 0.55 * (1.0 - e) + 0.1, e)
+		ft = lerpf(0.35 + 0.35 * power * (1.0 - inside), 0.0, e)
+	var swing := sin(clampf(k / pk, 0.0, 1.0) * PI)
+	# iç ayak: diz dışa, ayak ucu dışa açılır, bacak gövdenin önünden çapraz geçer
+	r[T] = r[T].lerp(Vector3(th, sd * 0.45 * inside * swing, -sd * (0.06 + 0.12 * inside) + sd * 0.1 * power * swing), w)
 	r[T + 1] = r[T + 1].lerp(Vector3(kn, 0.0, 0.0), w)
-	r[T + 2] = r[T + 2].lerp(Vector3(0.45 + 0.2 * power if k > 0.38 else -0.15, 0.0, 0.0), w)
-	r[P] = r[P].lerp(Vector3(-0.2, 0.0, -sd * 0.05), w)
-	r[P + 1] = r[P + 1].lerp(Vector3(0.42, 0.0, 0.0), w)
-	var lean := -0.24 * loft + 0.14 * low
-	var arc := sin(k * PI)
-	r[B_SPINE] = r[B_SPINE].lerp(Vector3(lean + 0.06, sd * 0.12 * arc, sd * 0.07), w)
-	r[B_CHEST] = r[B_CHEST].lerp(Vector3(0.05, sd * 0.28 * arc * (0.5 + 0.5 * power), 0.0), w)
-	r[arm_o] = r[arm_o].lerp(Vector3(-0.35, 0.0, -sd * (0.85 + 0.45 * power)), w)
-	r[arm_o + 1] = r[arm_o + 1].lerp(Vector3(-0.45, 0.0, 0.0), w)
-	r[arm_s] = r[arm_s].lerp(Vector3(0.45, 0.0, sd * 0.32), w)
-	r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.38 * (1.0 - loft * 0.6), 0.0, 0.0), w)
+	r[T + 2] = r[T + 2].lerp(Vector3(ft, sd * 0.9 * inside, 0.0), w)
+	# destek bacağı: topun yanına basar, diz bükük, gövde ağırlığını taşır
+	var pl := 1.0 - smoothstep(0.55, 0.9, k)
+	r[P] = r[P].lerp(Vector3(-0.28 * pl, 0.0, sd * 0.06 * pl), w)
+	r[P + 1] = r[P + 1].lerp(Vector3(0.25 + 0.3 * pl * (0.6 + 0.4 * power), 0.0, 0.0), w)
+	r[P + 2] = r[P + 2].lerp(Vector3(0.0, 0.0, 0.0), w)
+	# gövde: kurulmada vuran tarafa doğru açılır, vuruşta karşıya döner; alçak vuruşta öne, havalıda geriye eğilir
+	var tw := lerpf(-1.0, 1.0, smoothstep(0.0, pk, k)) if kick_wu > 0.05 or k > 0.02 else 0.0
+	var lean := (0.12 + 0.22 * low - 0.3 * loft) * swing + 0.04
+	r[B_HIPS] = r[B_HIPS].lerp(Vector3(0.0, sd * 0.22 * power * tw, -sd * 0.08 * swing), w)
+	r[B_SPINE] = r[B_SPINE].lerp(Vector3(lean, sd * 0.12 * tw, sd * 0.1 * swing), w)
+	r[B_CHEST] = r[B_CHEST].lerp(Vector3(lean * 0.6, sd * (0.18 + 0.2 * power) * tw, sd * 0.06), w)
+	# kollar: karşı kol dengede yana-yukarı açılır, vuran taraf kolu geride
+	r[arm_o] = r[arm_o].lerp(Vector3(-0.3 - 0.35 * power * swing, 0.0, -sd * (0.75 + 0.55 * power) * (0.55 + 0.45 * swing)), w)
+	r[arm_o + 1] = r[arm_o + 1].lerp(Vector3(-0.5, 0.0, 0.0), w)
+	r[arm_s] = r[arm_s].lerp(Vector3(0.35 + 0.35 * power * swing, 0.0, sd * (0.3 + 0.25 * power)), w)
+	r[arm_s + 1] = r[arm_s + 1].lerp(Vector3(-0.35, 0.0, 0.0), w)
+	# baş topa bakar, takipte kalkar
+	r[B_NECK] = r[B_NECK].lerp(Vector3(0.1, 0.0, 0.0), w)
+	r[B_HEAD] = r[B_HEAD].lerp(Vector3(lerpf(0.45, 0.1, smoothstep(c, 0.7, k)) * (1.0 - loft * 0.5), 0.0, 0.0), w)
+
+## Basılı tutarken bacağı kurar (wu 0..1): vuruş anında temas hemen olur.
+func _windup(r: PackedVector3Array, wu: float, right: bool, power: float, inside: float) -> void:
+	var T := B_THIGH_R if right else B_THIGH_L
+	var P := B_THIGH_L if right else B_THIGH_R
+	var arm_o := B_UARM_L if right else B_UARM_R
+	var arm_s := B_UARM_R if right else B_UARM_L
+	var sd := -1.0 if right else 1.0
+	var w := smoothstep(0.0, 1.0, minf(1.0, wu * 2.0))
+	var bk := clampf(wu, 0.35, 1.0)
+	r[T] = r[T].lerp(Vector3((0.5 + 0.45 * power) * bk, 0.0, -sd * (0.06 + 0.12 * inside)), w)
+	r[T + 1] = r[T + 1].lerp(Vector3((1.35 + 0.35 * power) * bk, 0.0, 0.0), w)
+	r[T + 2] = r[T + 2].lerp(Vector3(-0.2, sd * 0.6 * inside, 0.0), w)
+	r[P] = r[P].lerp(Vector3(-0.28, 0.0, sd * 0.06), w)
+	r[P + 1] = r[P + 1].lerp(Vector3(0.4 + 0.15 * power, 0.0, 0.0), w)
+	r[P + 2] = r[P + 2].lerp(Vector3.ZERO, w)
+	r[B_HIPS] = r[B_HIPS].lerp(Vector3(0.0, -sd * 0.22 * power, 0.0), w)
+	r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.06, -sd * 0.12, 0.0), w)
+	r[B_CHEST] = r[B_CHEST].lerp(Vector3(0.03, -sd * (0.18 + 0.2 * power), 0.0), w)
+	r[arm_o] = r[arm_o].lerp(Vector3(-0.3, 0.0, -sd * (0.55 + 0.4 * power)), w)
+	r[arm_o + 1] = r[arm_o + 1].lerp(Vector3(-0.5, 0.0, 0.0), w)
+	r[arm_s] = r[arm_s].lerp(Vector3(-0.1, 0.0, sd * 0.35), w)
+	r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.45, 0.0, 0.0), w)

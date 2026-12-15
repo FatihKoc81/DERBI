@@ -686,6 +686,10 @@ func _human_update(delta: float) -> void:
 			charging = "pass_ball"; charge = 0.0
 		if charging != "":
 			charge = minf(charge + delta, 1.2)
+			if charging == "shoot":
+				p.set_windup(0.45 + 0.55 * charge / 1.2, clampf(0.5 + charge, 0.5, 1.0), 0.0)
+			else:
+				p.set_windup(0.35 + 0.4 * charge / 1.2, 0.35 + 0.4 * charge / 1.2, 1.0 if charging == "pass_ball" else 0.3)
 			if Input.is_action_just_released(charging) or charge >= 1.2:
 				match charging:
 					"shoot": _human_shoot(charge)
