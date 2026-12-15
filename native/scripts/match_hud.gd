@@ -388,7 +388,7 @@ func intro_banner(home: Dictionary, away: Dictionary) -> void:
 	row.add_child(_strip(away.shirt))
 	intro_panel.reset_size()
 	var sz := intro_panel.get_combined_minimum_size()
-	intro_panel.position = Vector2((1920 - sz.x) * 0.5, 640)
+	intro_panel.position = Vector2((root.size.x - sz.x) * 0.5, 640)
 	intro_panel.modulate.a = 0.0
 	var tw := create_tween().set_parallel()
 	tw.tween_property(intro_panel, "modulate:a", 1.0, 0.5)

@@ -6,6 +6,11 @@ run/main_scene="res://scenes/MainMenu.tscn"
 config/features=PackedStringArray("4.3", "Mobile")
 config/description="Native 3D football game for Android phones"
 config/icon="res://assets/icon.png"
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/show_image=true
+boot_splash/image="res://assets/logo_cut.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=true
 
 [audio]
 

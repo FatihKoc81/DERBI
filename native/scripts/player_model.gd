@@ -74,6 +74,7 @@ var hip_off := Vector3.ZERO
 var _r := PackedVector3Array()
 var _rest_hips: Vector3 = BONE_OFS[B_HIPS]
 const Mocap := preload("res://scripts/mocap.gd")
+const LOD_DIST := 17.0
 var _mq_w: Array = []
 ## Vuruş kurulumu: windup 0..1 (basılı tutma), kick_wu: vuruş başladığında kurulum miktarı
 var windup := 0.0
@@ -99,6 +100,13 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 	mat = ShaderMaterial.new()
 	mat.shader = get_shader()
 	mesh_inst = _part(_res("res://assets/players/body_%d_%d.res" % [variant, mini(lod, 1)]), shadows)
+	if lod == 0:
+		# Ayrıntılı gövde yalnız yakın çekimde; oyun kamerasında hafif gövde çizilir (görünmeyen ağ deri hesabı yapmaz)
+		mesh_inst.visibility_range_end = LOD_DIST
+		mesh_inst.visibility_range_end_margin = 2.0
+		var far := _part(_res("res://assets/players/body_%d_1.res" % variant), shadows)
+		far.visibility_range_begin = LOD_DIST
+		far.visibility_range_begin_margin = 2.0
 	if hair_style < 5:
 		hair_inst = _part(_res("res://assets/players/hair_%d_%d.res" % [variant, hair_style]), shadows)
 	mat.set_shader_parameter("skin_tex", _res(SKIN_TEX[VARIANT_TEX[variant]]))

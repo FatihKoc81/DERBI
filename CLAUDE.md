@@ -115,6 +115,16 @@
   üstünden birlikte topa, baş topa döner → yere iniş (kalça 0.24 m), kollar topu göğse alır → diz çökerek kalkış (eskiden havada kalıp
   sonunda birden ayağa kalkıyordu). Kafa vuruşu (0.5 s): çömel → iki ayakla sıçra (dizler yukarı, kollar öne-yana kaldıraç), havada gövde/
   boyun geriye gerilir → öne kırbaç, kollar aşağı-geri → dizlerle iniş. Araç: `_gk_shot.gd` (ANIM, SIDE). Elle anahtarlanmış; cihazda denenmedi.
+- 2.12.0 (sahip 2026-12-15, video: "kaleden kaleye çok çabuk gidiliyor, pas oyuncuya gitmiyor, donuyor, açılışta godot yazıyor, tablolar
+  sola yakın" + ana sayfa görseli "Böyle olsun"): oyuncu hızları gerçek ölçeğe (depar ~8.5 m/s, tempo ~6 m/s; eskiden 10.6/7.2), ivme
+  12/16 m/s² (eskiden 18/22), `_run_time` A=7. Pas daha sert (yerde varış hızı 6-10 m/s + şiddet) ve insan pasında açı hatası yarıya.
+  Takılma: ara pas planı tek karede 12 ms'ye çıkıyordu (masaüstü; telefonda ~50 ms) → yuvarlanma hesabı tablodan (`_roll_table`,
+  S(v)/T(v), ikili arama), ara pas aday adımı 2 m; en kötü kare 5 ms. Oyuncu gövdesi YÜKSEK'te mesafeye göre (`LOD_DIST` 17 m:
+  yakında ayrıntılı, uzakta hafif ağ, `visibility_range`). Açılış: Godot yerine siyah zemin + DERBİ logosu (`boot_splash`).
+  Menü 1920 kutusu artık ekranda ortalı (`ui` merkez çapalı; 20:9 telefonda sola yaslıydı), maç giriş paneli de. Ana sayfa = sahibin
+  görseli `assets/home_bg.jpg` (dinamik yazılar OpenCV inpaint ile silindi; profil, REKOR/GOL/KUPALAR, LİG/KUPA durumu oyunda
+  yazılır), görsel genişliğe sığar, dar ekranda bulanık dolgu `home_bg_blur.jpg`; karolar görseldeki yerlerinde saydam düğme
+  (`HOME_RECTS`, odakta kenar parıltısı). Kahramanlar 3B/boyalı figür yalnız TAKIM SEÇİMİ'nde. Cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

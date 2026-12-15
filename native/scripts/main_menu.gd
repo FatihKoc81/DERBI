@@ -22,6 +22,15 @@ var _confirm := ""            # "YENİ LİG" gibi geri alınamaz işlem için ik
 var logo_big: TextureRect
 var logo_small: TextureRect
 var profile: Control
+var home_bg: TextureRect
+var home_fill: TextureRect
+var home_info: Control
+const HOME_W := 1870.0
+const HOME_H := 841.0
+## Görseldeki karoların yeri (görsel pikseli)
+const HOME_RECTS := {"quick": [115, 433, 475, 645], "league": [475, 433, 780, 645], "cup": [790, 433, 1090, 645],
+	"pens": [1105, 433, 1425, 645], "demo": [1420, 433, 1765, 645], "tactics": [318, 673, 615, 757], "squad": [627, 673, 925, 757],
+	"settings": [945, 673, 1245, 757], "exit": [1262, 673, 1548, 757]}
 var heroes: Array = []         # ana sayfa / takım seçimi: iki takımın formasıyla 3B futbolcu
 var hero_root: Node3D
 var plan_tab := "kadro"
@@ -132,14 +141,38 @@ func _ready() -> void:
 	add_child(cam)
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	ui = Control.new()
-	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(ui)
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color(0.0, 0.02, 0.06, 0.5)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(shade)
+	layer.add_child(shade)
+	# Ana sayfa: sahibin tasarım görseli (2026-12-15 "Böyle olsun"); 20:9'da tam oturur, dar ekranda bulanık dolgu
+	home_fill = TextureRect.new()
+	home_fill.texture = load("res://assets/home_bg_blur.jpg")
+	home_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	home_fill.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	home_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	home_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(home_fill)
+	home_bg = TextureRect.new()
+	home_bg.texture = load("res://assets/home_bg.jpg")
+	home_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	home_bg.stretch_mode = TextureRect.STRETCH_SCALE
+	home_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(home_bg)
+	get_viewport().size_changed.connect(_layout_home)
+	# Menü düzeni 1920 genişliğe göre çizilir; geniş (20:9) ekranda ortalanır
+	ui = Control.new()
+	ui.anchor_left = 0.5
+	ui.anchor_right = 0.5
+	ui.anchor_top = 0.0
+	ui.anchor_bottom = 1.0
+	ui.offset_left = -960
+	ui.offset_right = 960
+	ui.offset_top = 0
+	ui.offset_bottom = 0
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(ui)
 	# Üst bant: büyük DERBİ logosu (ana sayfa ortada), diğer sayfalarda sol üstte küçük logo
 	logo_big = TextureRect.new()
 	logo_big.texture = load("res://assets/logo_cut.png")
@@ -217,11 +250,16 @@ func show_page(name: String) -> void:
 		"squad": _build_squad()
 	for k in pages:
 		pages[k].visible = k == name
+	if home_bg:
+		home_bg.visible = name == "main"
+		home_fill.visible = name == "main"
 	if logo_big:
-		logo_big.visible = name == "main"
-		profile.visible = name == "main"
+		logo_big.visible = false
+		profile.visible = false
 		logo_small.visible = name not in ["main", "teams", "plan", "squad"]
-		chips.visible = name in ["main", "league", "cup"]
+		chips.visible = name in ["league", "cup"]
+	if name == "main":
+		_layout_home()
 	_update_heroes()
 	var first: Control = pages[name].get_meta("first") if pages[name].has_meta("first") else null
 	if first:
@@ -266,6 +304,8 @@ func _tile(parent: Control, pos: Vector2, size: Vector2, title: String, accent: 
 	st.clip_text = true
 	st.visible = not pill
 	b.set_meta("status", st)
+	b.set_meta("art", art)
+	b.set_meta("title", t)
 	tiles[icon] = b
 	return b
 
@@ -350,6 +390,80 @@ func _build_main() -> void:
 	info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info_lbl.position = Vector2(0, 1010)
 	info_lbl.size = Vector2(1920, 30)
+	info_lbl.visible = false
+	# Görsel üstüne: karolar saydam düğme (yalnız odak parıltısı), dinamik yazılar home_info'da
+	for k in tiles:
+		var tb: Button = tiles[k]
+		(tb.get_meta("art") as Control).visible = false
+		(tb.get_meta("title") as Control).visible = false
+		var st: Label = tb.get_meta("status")
+		st.visible = k in ["league", "cup"]
+		st.add_theme_font_size_override("font_size", 19)
+		st.add_theme_color_override("font_color", Color(1, 1, 1, 0.96))
+		st.add_theme_constant_override("outline_size", 6)
+		st.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+		var gl := Color(0.55, 0.8, 1.0) if k != "cup" else Color(1.0, 0.85, 0.35)
+		tb.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0), 22, Color(1, 1, 1, 0.0), 0))
+		tb.add_theme_stylebox_override("hover", _sb(Color(1, 1, 1, 0.06), 22))
+		tb.add_theme_stylebox_override("pressed", _sb(Color(1, 1, 1, 0.12), 22))
+		tb.add_theme_stylebox_override("focus", _sb(Color(1, 1, 1, 0.0), 22, gl, 5))
+	home_info = Control.new()
+	home_info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	home_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pg.add_child(home_info)
+	pg.move_child(home_info, 0)
+	home_info.draw.connect(_draw_home_info)
+
+## Görsel koordinatından menü (1920 kutusu) koordinatına: görsel ekrana genişliğe sığdırılır, dikeyde ortalanır.
+func _home_map() -> Array:
+	var vs := get_viewport().get_visible_rect().size
+	var sc := minf(vs.x / HOME_W, vs.y / HOME_H)
+	var o := Vector2((vs.x - HOME_W * sc) * 0.5, (vs.y - HOME_H * sc) * 0.5)
+	var ui_x := (vs.x - 1920.0) * 0.5
+	return [sc, o, o - Vector2(ui_x, 0)]
+
+func _layout_home() -> void:
+	if home_bg == null or tiles.is_empty():
+		return
+	var mp := _home_map()
+	var sc: float = mp[0]
+	home_bg.position = mp[1]
+	home_bg.size = Vector2(HOME_W, HOME_H) * sc
+	var o: Vector2 = mp[2]
+	for k in HOME_RECTS:
+		var r: Array = HOME_RECTS[k]
+		var tb: Button = tiles[k]
+		var sz := Vector2(r[2] - r[0], r[3] - r[1]) * sc
+		tb.custom_minimum_size = Vector2.ZERO
+		tb.position = o + Vector2(r[0], r[1]) * sc
+		tb.size = sz
+		var st: Label = tb.get_meta("status")
+		st.add_theme_font_size_override("font_size", int(17.5 * sc))
+		st.position = Vector2(6, sz.y * 0.82 - 15)
+		st.size = Vector2(sz.x - 12, 30)
+	if home_info:
+		home_info.queue_redraw()
+
+func _draw_home_info() -> void:
+	var mp := _home_map()
+	var sc: float = mp[0]
+	var o: Vector2 = mp[2]
+	var c := home_info
+	var f := ThemeDB.fallback_font
+	var lg: Dictionary = GS.league
+	var ti: int = int(lg.team) if not lg.is_empty() else GS.home_team
+	UiArt.crest(c, o + Vector2(190, 56) * sc, 60.0 * sc, ti, false)
+	c.draw_string(f, o + Vector2(235, 51) * sc, str(Teams.get_team(ti).name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 260.0 * sc, int(24 * sc), Color.WHITE)
+	var sub := "ÇEVRİMDIŞI  •  KARİYER"
+	if not lg.is_empty():
+		sub = "SEZON %d  •  %d. SIRA" % [int(lg.season), Competition.position_of(lg, ti)]
+	c.draw_circle(o + Vector2(242, 72) * sc, 4.5 * sc, Color(0.25, 0.95, 0.35))
+	c.draw_string(f, o + Vector2(257, 79) * sc, sub, HORIZONTAL_ALIGNMENT_LEFT, 240.0 * sc, int(18 * sc), Color(0.9, 0.93, 1.0))
+	var chip := [["REKOR: %dG %dB %dM" % [GS.wins, GS.draws, GS.losses], 1170.0, 190.0],
+		["GOL: %d - %d" % [GS.goals_for, GS.goals_against], 1445.0, 125.0],
+		["KUPALAR: %d" % (int(GS.trophies.lig) + int(GS.trophies.kupa)), 1652.0, 125.0]]
+	for it in chip:
+		c.draw_string(f, o + Vector2(it[1], 55) * sc, it[0], HORIZONTAL_ALIGNMENT_LEFT, float(it[2]) * sc, int(21 * sc), Color.WHITE)
 
 func _draw_profile() -> void:
 	var c := profile
@@ -390,16 +504,18 @@ func _refresh_info() -> void:
 	tiles["quick"].get_meta("status").text = "Hemen sahaya çık"
 	if profile:
 		profile.queue_redraw()
+	if home_info:
+		home_info.queue_redraw()
 	var lg: Dictionary = GS.league
-	var ls := "16 Kulüp  •  Sezon modu"
+	var ls := "16 Kulüp - Sezon Modu"
 	if not lg.is_empty():
 		var tm: String = Teams.get_team(int(lg.team)).short
-		ls = ("%s sezonu %d. bitirdi" % [tm, Competition.position_of(lg, int(lg.team))]) if lg.done else ("%s  •  %d. hafta  •  %d. sıra" % [tm, int(lg.week) + 1, Competition.position_of(lg, int(lg.team))])
+		ls = ("%s sezonu %d. bitirdi" % [tm, Competition.position_of(lg, int(lg.team))]) if lg.done else ("%s - %d. Hafta - %d. Sıra" % [tm, int(lg.week) + 1, Competition.position_of(lg, int(lg.team))])
 	tiles["league"].get_meta("status").text = ls
 	var cp: Dictionary = GS.cup
-	var cs := "Eleme usulü turnuva"
+	var cs := "Eleme Usulü Turnuva"
 	if not cp.is_empty():
-		cs = ("Şampiyon: %s" % Teams.get_team(int(cp.champion)).short) if cp.done else ("%s  •  %s" % [Teams.get_team(int(cp.team)).short, Competition.cup_round_name(cp)])
+		cs = ("Şampiyon: %s" % Teams.get_team(int(cp.champion)).short) if cp.done else ("%s - %s" % [Teams.get_team(int(cp.team)).short, Competition.cup_round_name(cp).to_upper()])
 	tiles["cup"].get_meta("status").text = cs
 	tiles["pens"].get_meta("status").text = "Penaltı atışları"
 	tiles["demo"].get_meta("status").text = "CPU - CPU maçı izle"
@@ -1581,7 +1697,7 @@ func _star_player(ti: int) -> Dictionary:
 func _update_heroes() -> void:
 	if heroes.is_empty():
 		return
-	var show := cur_page in ["main", "teams"]
+	var show := cur_page == "teams"
 	hero_root.visible = show
 	if cam.attributes:
 		(cam.attributes as CameraAttributesPractical).dof_blur_far_enabled = show and GS.quality >= 1

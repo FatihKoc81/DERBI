@@ -254,8 +254,9 @@ func ai_factor(p: Footballer) -> float:
 	return 1.0 if p.team == human_team else float(diff.speed)
 
 func max_speed(p: Footballer, sprint: bool) -> float:
-	var base := 6.4 + p.stat("pace") * 2.0
-	var s := base * (1.0 + 0.32 * p.stamina) if sprint else base * 0.9
+	# Gerçek ölçek: üst düzey depar ~8.5 m/s, tempolu koşu ~5.5-6 m/s (saha 108×70 m)
+	var base := 5.3 + p.stat("pace") * 1.7
+	var s := base * (1.0 + 0.27 * p.stamina) if sprint else base * 0.88
 	if p == holder:
 		s *= 0.9
 	s *= 0.8 + 0.2 * p.energy
@@ -838,43 +839,75 @@ func _choose_pass(p: Footballer, aim: Vector3, kind: String, strict: bool, ch: f
 func _roll_decel(f: float) -> float:
 	return (1.75 if Ball.wet else 2.4) + f * 0.06 + 0.0105 * f * f
 
-## Topun dist metreye end_speed hızla varması için gereken ilk hız (x) ve süre (y): geriye doğru entegrasyon.
+## Yuvarlanma tablosu: hızdan durmaya kalan yol S(v) ve süre T(v) (0.1 m/s adım). Pas planı kare başına
+## yüzlerce kez sorduğu için adım adım entegrasyon yerine tablodan okunur (telefonda takılmayı önler).
+const ROLL_DV := 0.1
+const ROLL_N := 700
+var _roll_tab := {}
+
+func _roll_table() -> Array:
+	var key := Ball.wet
+	if _roll_tab.has(key):
+		return _roll_tab[key]
+	var S := PackedFloat32Array()
+	var T := PackedFloat32Array()
+	S.resize(ROLL_N)
+	T.resize(ROLL_N)
+	var ss := 0.0
+	var tt := 0.0
+	for i in range(1, ROLL_N):
+		var v0 := (i - 1) * ROLL_DV
+		var v1 := i * ROLL_DV
+		var a0 := _roll_decel(v0)
+		var a1 := _roll_decel(v1)
+		ss += (v0 / a0 + v1 / a1) * 0.5 * ROLL_DV
+		tt += (1.0 / a0 + 1.0 / a1) * 0.5 * ROLL_DV
+		S[i] = ss
+		T[i] = tt
+	_roll_tab[key] = [S, T]
+	return _roll_tab[key]
+
+func _tab_at(arr: PackedFloat32Array, v: float) -> float:
+	var x := clampf(v / ROLL_DV, 0.0, ROLL_N - 1.001)
+	var i := int(x)
+	return lerpf(arr[i], arr[i + 1], x - i)
+
+## S tablosunda s yoluna karşılık gelen hız (ikili arama).
+func _tab_speed(S: PackedFloat32Array, s: float) -> float:
+	if s >= S[ROLL_N - 1]:
+		return (ROLL_N - 1) * ROLL_DV + (s - S[ROLL_N - 1]) / 4.0
+	var lo := 0
+	var hi := ROLL_N - 1
+	while hi - lo > 1:
+		var mid := (lo + hi) >> 1
+		if S[mid] < s:
+			lo = mid
+		else:
+			hi = mid
+	var f := (s - S[lo]) / maxf(S[hi] - S[lo], 1e-6)
+	return (lo + f) * ROLL_DV
+
+## Topun dist metreye end_speed hızla varması için gereken ilk hız (x) ve süre (y).
 func _roll_solve(dist: float, end_speed: float) -> Vector2:
+	var tab := _roll_table()
+	var S: PackedFloat32Array = tab[0]
+	var T: PackedFloat32Array = tab[1]
 	var v := maxf(end_speed, 0.5)
-	var s := 0.0
-	var t := 0.0
-	var dt := 0.04
-	while s < dist and t < 6.0:
-		var vm := v + _roll_decel(v) * dt * 0.5
-		var step := vm * dt
-		if s + step > dist:
-			var h := (dist - s) / vm
-			v += _roll_decel(vm) * h
-			t += h
-			break
-		v += _roll_decel(vm) * dt
-		s += step
-		t += dt
-	return Vector2(v, t)
+	var v0 := _tab_speed(S, _tab_at(S, v) + dist)
+	return Vector2(v0, _tab_at(T, v0) - _tab_at(T, v))
 
 ## v0 ile atılan top dist metreye kaç saniyede (x), hangi hızla (y) varır; varamazsa x = INF.
 func _roll_time(v0: float, dist: float) -> Vector2:
-	var v := v0
-	var s := 0.0
-	var t := 0.0
-	var dt := 0.04
-	while s < dist:
-		var vm := v - _roll_decel(v) * dt * 0.5
-		if vm <= 0.05:
-			return Vector2(INF, 0.0)
-		if s + vm * dt > dist:
-			var h := (dist - s) / vm
-			return Vector2(t + h, maxf(v - _roll_decel(vm) * h, 0.0))
-		v -= _roll_decel(vm) * dt
-		s += vm * dt
-		t += dt
-		if t > 8.0:
-			return Vector2(INF, 0.0)
+	var tab := _roll_table()
+	var S: PackedFloat32Array = tab[0]
+	var T: PackedFloat32Array = tab[1]
+	var rest := _tab_at(S, v0) - dist
+	if rest <= _tab_at(S, 0.05):
+		return Vector2(INF, 0.0)
+	var v := _tab_speed(S, rest)
+	var t := _tab_at(T, v0) - _tab_at(T, v)
+	if t > 8.0:
+		return Vector2(INF, 0.0)
 	return Vector2(t, v)
 
 ## Bir oyuncunun bir noktaya varış süresi: mevcut hızından hızlanma, dönüş kaybı ve tepki süresi.
@@ -887,7 +920,7 @@ func _run_time(q: Footballer, pt: Vector3, react := 0.12, reach := 0.0) -> float
 	L -= reach
 	var vmax := max_speed(q, true)
 	var u := clampf(flat(q.vel).dot(dir), 0.0, vmax)
-	var A := 9.0
+	var A := 7.0
 	var ta := (vmax - u) / A
 	var da := (u + vmax) * 0.5 * ta
 	var t: float
@@ -924,7 +957,7 @@ func _plan_pass(p: Footballer, q: Footballer, kind: String, ch: float, aim := Ve
 			t = lv.y
 		else:
 			# Pas şiddeti mesafeye göre: kısa paslar yumuşak, uzunlar yeterince hızlı varır
-			var end := clampf(3.8 + d * 0.11, 4.5, 8.0) + ch * 1.0
+			var end := clampf(5.0 + d * 0.13, 6.0, 10.0) + ch * 1.5
 			var r := _roll_solve(d, end)
 			v0 = r.x
 			t = r.y
@@ -969,7 +1002,7 @@ func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dic
 			# Şiddet: topun varışı koşucunun varışıyla eşleşecek biçimde seçilir (uzak ara pas daha sert)
 			var v0 := 0.0
 			var tb := INF
-			var e0 := clampf(4.2 + 2.5 * bdir.dot(rd), 3.0, 7.0)
+			var e0 := clampf(5.2 + 2.5 * bdir.dot(rd), 4.0, 8.0)
 			for end in [e0, e0 + 3.0, e0 + 6.0]:
 				var r := _roll_solve(dd, end)
 				var cv := r.x
@@ -991,7 +1024,7 @@ func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dic
 			if sc > bs:
 				bs = sc
 				best = {"point": pt, "v0": v0, "t": tb, "tr": tr, "margin": opp - arrive, "kind": "through_ball", "lane": lane}
-		s += 1.5
+		s += 2.0
 	best["risk"] = maxf(float(best.lane), clampf(0.5 - float(best.margin) * 1.25, 0.0, 1.0))
 	best["reach"] = float(best.tr) < float(best.t) + 0.7
 	return best
@@ -1101,7 +1134,7 @@ func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {})
 	if _nearest_opp_dist(p) < 2.5:
 		acc_err *= 1.5
 	acc_err *= 1.0 + clampf((d - 18.0) / 40.0, 0.0, 0.8)
-	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * 0.3)
+	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * (0.15 if p.team == human_team else 0.3))
 	var sp_err := 1.0 + rng.randf_range(-1, 1) * acc_err * (0.1 if p.team == human_team else 0.18)
 	var v: Vector3
 	if kind == "lob":
@@ -2301,7 +2334,7 @@ func _move_to(p: Footballer, target: Vector3, sprint: bool, delta: float, keeper
 	p.stamina = clampf(p.stamina + (-0.05 if sprint else 0.035) * delta, 0.0, 1.0)
 
 func _accel(p: Footballer, target_v: Vector3, delta: float, with_ball: bool) -> void:
-	var a := 18.0 if target_v.length() > p.vel.length() else 22.0
+	var a := 12.0 if target_v.length() > p.vel.length() else 16.0
 	if with_ball:
 		a *= 0.85
 	p.vel = p.vel.move_toward(target_v, a * delta)
