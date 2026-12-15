@@ -166,6 +166,7 @@ func _ready() -> void:
 		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var pm := ShaderMaterial.new()
 		pm.shader = load("res://shaders/broadcast.gdshader")
+		post.visible = not OS.has_feature("mobile")   # telefonda ekran kopyası pahalı (2.14: ağır çekim)
 		pm.set_shader_parameter("sharpen", 0.2 if GS.quality == 1 else 0.35)
 		pr.material = pm
 		post.add_child(pr)
@@ -3347,12 +3348,13 @@ func _camera(delta: float) -> void:
 	if cam_mode == 0 and state != "goal":
 		# DİNAMİK GENİŞ: ana tribünden, top boyunca dönerek izler (konsol futbol oyunlarının yayın açısı).
 		# 2.13: daha yüksek ve geniş yayın açısı (sahanın yarısı görünür, ~36° yukarıdan)
-		var wantd := Vector3(cam_focus.x * 0.8, 27.0, HZ + 20.0 + cam_focus.z * 0.25)
+		# Kamera yakın tribünün çatısı/üst katının önünde kalır (z ≤ HZ+17, üst kat z HZ+20'de başlar)
+		var wantd := Vector3(cam_focus.x * 0.8, 24.0, HZ + 12.0 + clampf(cam_focus.z, -HZ, HZ) * 0.14)
 		camera.position = camera.position.lerp(wantd, 1.0 - exp(-2.5 * delta))
-		cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.55 - 2.0), 1.0 - exp(-5.0 * delta))
+		cam_look = cam_look.lerp(Vector3(cam_focus.x, 0.0, cam_focus.z * 0.6 - 4.0), 1.0 - exp(-5.0 * delta))
 		camera.look_at(cam_look, Vector3.UP)
 		var spd := flat(ball.vel).length()
-		var fovd := 25.0 - near_goal * 1.5 + clampf(spd / 30.0, 0.0, 1.0) * 1.5
+		var fovd := 29.0 - near_goal * 1.5 + clampf(spd / 30.0, 0.0, 1.0) * 1.5
 		camera.fov = lerpf(camera.fov, fovd, 1.0 - exp(-1.5 * delta))
 		return
 	var cm := maxi(cam_mode - 1, 0)

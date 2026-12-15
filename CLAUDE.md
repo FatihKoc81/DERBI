@@ -135,6 +135,11 @@
   top, kamera; sonraki adım başında mantıksal konum geri yüklenir), iskelet pozu kare başına bir kez (`Footballer._pose_dirty`), kare başına
   en çok 2 fizik adımı, telefonda 3B çözünürlük ölçeği 0.67/0.78/0.87 (`GS.apply_render_scale`), güneş gölgesi tek geçiş (ORTHOGONAL).
   Araç: `_cam_shot.gd` (HUMAN=1, dokunmatik ve savunma tuşlarıyla). Cihazda denenmedi.
+- 2.14.0 (sahip 2026-12-15, video: "ekran ağır çekimde, beyaz bir görüntü ekranın yarısını kaplıyor"): beyaz alan = DİNAMİK GENİŞ kamera
+  yakın tribünün çatısının içindeydi → kamera yükseklik 24, z HZ+12+odak×0.14 (üst kat HZ+20'de başlar), fov 29. Ağır çekim: telefon düşük
+  FPS'te çalışıyor ve `max_physics_steps_per_frame` 2 iken oyun zamanı yavaşlıyordu → 4. Telefonda yük azaltıldı: yayın son işlem gölgelendiricisi
+  ve glow kapalı, MSAA kapalı (`msaa_3d.mobile=0`), güneş gölgesi yalnız YÜKSEK'te (70 m), seyirci yoğunluğu [0.18,0.3,0.45], 3B ölçek 0.6/0.7/0.8.
+  Ölçüm yalnız lavapipe'ta (gölge en pahalı bileşen); cihazda FPS ölçülmedi. Araç: `_white_shot.gd` (BX, BZ).
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

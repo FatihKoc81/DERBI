@@ -35,6 +35,7 @@ renderer/rendering_method.mobile="mobile"
 gl_compatibility/fallback_to_gles=true
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d.mobile=0
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/size.mobile=2048
 environment/defaults/default_clear_color=Color(0.015, 0.025, 0.045, 1)

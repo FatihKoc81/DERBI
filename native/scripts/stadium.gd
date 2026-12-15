@@ -201,7 +201,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = [0.9, 1.1, 1.02][t]
 	env.tonemap_white = 8.0
-	env.glow_enabled = q >= 1
+	env.glow_enabled = q >= 1 and not OS.has_feature("mobile")
 	env.glow_intensity = [0.35, 0.6, 0.85][t]
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.03 if t == 0 else 0.08
@@ -240,10 +240,10 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 		fill.rotation_degrees = Vector3(-60, 152, 0)
 		fill.light_color = Color(0.9, 0.94, 1.0)
 		fill.light_energy = 0.55
-	sun.shadow_enabled = q >= 1
+	sun.shadow_enabled = q >= (2 if OS.has_feature("mobile") else 1)
 	sun.shadow_opacity = 0.8 if t != 2 else 0.7
 	sun.shadow_blur = 1.2
-	sun.directional_shadow_max_distance = 95.0
+	sun.directional_shadow_max_distance = 70.0 if OS.has_feature("mobile") else 95.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # tek gölge geçişi (telefonda deri hesaplı oyuncular iki kez çizilmesin)
 	root.add_child(sun)
 	root.add_child(fill)
@@ -424,7 +424,7 @@ void fragment(){
 	_crowd(root, q, rows_info, out, home_a, home_b, away_a, away_b)
 
 static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home_a: Color, home_b: Color, away_a: Color, away_b: Color) -> void:
-	var density: float = [0.3, 0.55, 0.86][q]
+	var density: float = ([0.18, 0.3, 0.45] if OS.has_feature("mobile") else [0.3, 0.55, 0.86])[q]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var nl := _loop_n()
