@@ -159,6 +159,11 @@
   (kendi kalemize doğru) adamlara ceza. İnsan şut sapması ×0.6. Top kapma: insan +0.16 şans, başarıda %75 topu alır (YZ %55), kayarak
   müdahale menzili 1.4 m (YZ 1.15); YZ'nin insandan kapma şansı −0.08, omuz omuza kapma yarıya. Pas hızı ×1.06 denendi, validate ara pas
   testini bozdu, geri alındı. Cihazda denenmedi.
+- 2.18.0 (sahip 2026-12-15: "L1'e basınca hâlâ topun arkasındaki adamı seçiyor", "R1 hızlı koşma çalışmıyor"): `_switch_cost` = topa
+  uzaklık + toptan 1.5 m'den fazla gerideki (kendi kalemize doğru) adama 1.1/m ceza; hem L1 (`_manual_switch`) hem otomatik değişim kullanır
+  (otomatik değişim eskiden kale tarafındaki adama öncelik veriyor ve L1'den 0.6 s sonra seçimi geri alıyordu → L1 sonrası 2.5 s kilit,
+  otomatik değişim için fark 4 m). Depar: hız taban×(1.08+0.18×kondisyon), tempo ×0.82 (eskiden 1+0.27×kondisyon / 0.88: kondisyon
+  bitince depar tempoyla neredeyse aynıydı); insan kondisyonu depar −0.05/s, dinlenme +0.05/s. Cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

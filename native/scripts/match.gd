@@ -258,7 +258,7 @@ func ai_factor(p: Footballer) -> float:
 func max_speed(p: Footballer, sprint: bool) -> float:
 	# Gerçek ölçek: üst düzey depar ~8.5 m/s, tempolu koşu ~5.5-6 m/s (saha 108×70 m)
 	var base := 5.3 + p.stat("pace") * 1.7
-	var s := base * (1.0 + 0.27 * p.stamina) if sprint else base * 0.88
+	var s := base * (1.08 + 0.18 * p.stamina) if sprint else base * 0.82   # 2.18: depar her zaman belirgin hızlı (yorgunken de)
 	if p == holder:
 		s *= 0.9
 	s *= 0.8 + 0.2 * p.energy
@@ -598,13 +598,11 @@ func _auto_switch(force := false) -> void:
 	for p in teams[human_team]:
 		if p.role == "GK" and dist2d(p.position, target) > 6.0:
 			continue
-		var dd: float = dist2d(p.position, target)
-		# Kendi kalesine yakın oyunculara hafif öncelik (top ile kale arası)
-		dd -= clampf(rel_x(human_team, target.x - p.position.x), -3.0, 3.0) * 0.4
+		var dd: float = _switch_cost(p, target)
 		if dd < bd:
 			bd = dd
 			best = p
-	if best and (controlled == null or dist2d(controlled.position, target) > bd + 3.5 or force):
+	if best and (controlled == null or _switch_cost(controlled, target) > bd + 4.0 or force):
 		_set_controlled(best)
 
 func _human_update(delta: float) -> void:
@@ -673,7 +671,7 @@ func _human_update(delta: float) -> void:
 	if auto_recv and dist2d(p.position, ball.position) < 12.0:
 		p.turn_toward(flat(ball.position - p.position), 7.0, delta)
 	if p.stamina < 1.0 or sprint:
-		p.stamina = clampf(p.stamina + (-0.07 if sprint and desire.length() > 0.3 else 0.03) * delta, 0.0, 1.0)
+		p.stamina = clampf(p.stamina + (-0.05 if sprint and desire.length() > 0.3 else 0.05) * delta, 0.0, 1.0)
 	# Eylemler
 	if have:
 		slide_wait = -1.0
@@ -753,6 +751,11 @@ func _call_second_press() -> void:
 			best = q
 	second_press = best
 
+## Adam değiştirme maliyeti: topa uzaklık + topun gerisinde (kendi kalemize doğru) kalan adama güçlü ceza (L1 öndeki adamı seçer).
+func _switch_cost(q: Footballer, target: Vector3) -> float:
+	var behind := maxf(0.0, -rel_x(human_team, q.position.x - target.x) - 1.5)
+	return dist2d(q.position, target) + behind * 1.1
+
 func _manual_switch(stick: Vector3) -> void:
 	var best: Footballer = null
 	var bs := -INF
@@ -760,9 +763,7 @@ func _manual_switch(stick: Vector3) -> void:
 		if q == controlled or (q.role == "GK" and dist2d(q.position, ball.position) > 12.0):
 			continue
 		var to := flat(q.position - ball.predict(0.5))
-		# 2.17: topun gerisinde (kendi kalemize doğru) kalan adam yerine topa yakın, öndeki adam
-		var behind := maxf(0.0, -rel_x(human_team, q.position.x - ball.position.x) - 3.0)
-		var sc: float = -to.length() - behind * 0.6
+		var sc: float = -_switch_cost(q, ball.predict(0.5))
 		if stick.length() > 0.3:
 			sc = -to.length() * 0.4 + flat(q.position - controlled.position).normalized().dot(stick.normalized()) * 14.0
 		if sc > bs:
@@ -773,7 +774,7 @@ func _manual_switch(stick: Vector3) -> void:
 			pass
 		else:
 			_set_controlled(best)
-			switch_cd = 0.6
+			switch_cd = 2.5   # 2.18: otomatik değişim hemen geri almasın
 
 func _human_pass(kind: String) -> void:
 	var p := controlled
