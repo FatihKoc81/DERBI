@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 27
-const VERSION_NAME := "2.14.0"
+const VERSION_CODE := 28
+const VERSION_NAME := "2.15.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -70,7 +70,7 @@ var _loaded_once := false
 func apply_render_scale(vp: Viewport) -> void:
 	if OS.has_feature("mobile") and vp:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		vp.scaling_3d_scale = [0.6, 0.7, 0.8][clampi(quality, 0, 2)]
+		vp.scaling_3d_scale = [0.7, 0.8, 0.9][clampi(quality, 0, 2)]
 
 func apply_fps() -> void:
 	if OS.has_feature("editor"):

@@ -199,7 +199,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Sinematik ACES ton eşleme (konsol yayın görünümü): parlak alanlar doğal sıkışır, çim neon olmaz.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = [0.9, 1.1, 1.02][t]
+	env.tonemap_exposure = [1.0, 1.1, 1.08][t]
 	env.tonemap_white = 8.0
 	env.glow_enabled = q >= 1 and not OS.has_feature("mobile")
 	env.glow_intensity = [0.35, 0.6, 0.85][t]

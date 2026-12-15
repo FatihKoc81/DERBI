@@ -19,7 +19,6 @@ func _run() -> void:
 	paused = true
 	m.hud._attacking = false
 	for i in m.hud.TOUCH_DEFS.size():
-		m.hud._btns[i].text = m.hud.TOUCH_DEFS[i][3]
 		m.hud._btn_icons[i].queue_redraw()
 	await process_frame
 	await process_frame

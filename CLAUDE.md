@@ -140,6 +140,12 @@
   FPS'te çalışıyor ve `max_physics_steps_per_frame` 2 iken oyun zamanı yavaşlıyordu → 4. Telefonda yük azaltıldı: yayın son işlem gölgelendiricisi
   ve glow kapalı, MSAA kapalı (`msaa_3d.mobile=0`), güneş gölgesi yalnız YÜKSEK'te (70 m), seyirci yoğunluğu [0.18,0.3,0.45], 3B ölçek 0.6/0.7/0.8.
   Ölçüm yalnız lavapipe'ta (gölge en pahalı bileşen); cihazda FPS ölçülmedi. Araç: `_white_shot.gd` (BX, BZ).
+- 2.15.0 (sahip 2026-12-15: "donma düzeldi, görüntü ve butonlar eski, geliştir" + başka bir futbol oyununun ekran görüntüsü "Bunun gibi olsun"):
+  dokunmatik tuşlar `_draw_touch_btn` ile çizilir: koyu yarı saydam disk, kalın renkli halka (ŞUT kırmızı, PAS yeşil, ARA PAS sarı, KOŞU mavi
+  ve en büyük, ORTA gri küçük), üstte renkli üçgen, büyük beyaz oyuncu silüeti (şut vuran adam, pas/ara pas iki adam), altta kalın yazı; yerleşim
+  referanstaki gibi (KOŞU sağ alt köşe). Savunma yazıları KAYMA/DEĞİŞ/BASKI/KOŞU/KAFA. Analog: koyu taban + beyaz parlak topuz. Dokunmatik
+  açıkken sağ alttaki rakip kutusu gizli. Kamera daha alçak/yakın (yükseklik 17.5, z HZ+11, fov 26.5); telefonda FXAA, 3B ölçek 0.7/0.8/0.9;
+  gündüz/akşam pozlama biraz arttı. Cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 
