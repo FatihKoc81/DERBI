@@ -10,6 +10,8 @@ func _run() -> void:
 	gs.time_of_day = int(OS.get_environment("TOD")) if OS.get_environment("TOD") != "" else 0
 	var m: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(m)
+	await physics_frame
+	m.skip_intro()
 	for i in 520:
 		await physics_frame
 		if i == 300 or i == 500:

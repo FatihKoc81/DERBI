@@ -78,6 +78,8 @@ var cam_vel := Vector3.ZERO
 var cam_lead := Vector3.ZERO
 var cam_look := Vector3.ZERO
 var cam_mode := 0
+var cam_cut := false             # sinematik çekimden yayın kamerasına kesme
+var cam_ext := 17.5              # TV YAYINI görüntü yüksekliği (m)
 var celebrate_player: Footballer = null
 var commentary_cd := 0.0
 var diff := {}
@@ -181,6 +183,8 @@ func _ready() -> void:
 	hud.say("%s - %s  •  Maç başlıyor!" % [team_data[0].name, team_data[1].name])
 	state = "intro"
 	state_t = 0.0
+	if match_kind != "penalties":
+		_lineup_place()
 	hud.intro_banner(team_data[0], team_data[1])
 	sfx.set_excitement(0.7)
 
@@ -335,6 +339,115 @@ func _second_last_x(def_team: int) -> float:
 	xs.sort()
 	return float(xs[xs.size() - 2])
 
+# ---------------------------------------------------------------- maç öncesi tören (3.0)
+const INTRO_SHORT := 4.4
+const INTRO_AERIAL := 3.4
+const INTRO_DOLLY := 5.2
+var _lineup_x: Array = []
+
+## Tören dizilişi: iki takım orta çizginin önünde yan yana, ana tribüne (kameraya) bakar; hakem ortada.
+func _lineup_place() -> void:
+	_lineup_x.clear()
+	for t in 2:
+		var arr: Array = teams[t].duplicate()
+		arr.sort_custom(func(a, b): return (0 if a.role == "GK" else 1) * 100 + a.number < (0 if b.role == "GK" else 1) * 100 + b.number)
+		for i in arr.size():
+			var p: Footballer = arr[i]
+			var x := (1.2 + i * 0.92) * (-1.0 if t == 0 else 1.0)
+			p.position = Vector3(x, 0, 4.0)
+			p.vel = Vector3.ZERO
+			p.facing = 0.0
+			p.rotation.y = 0.0
+			p.anim = "run"
+			p.stun = 0.0
+			p.set_controlled(false)
+			_lineup_x.append([x, p])
+	if referee:
+		referee.position = Vector3(0, 0, 4.0)
+		referee.vel = Vector3.ZERO
+		referee.facing = 0.0
+		referee.rotation.y = 0.0
+	ball.position = Vector3(0, Ball.R, 0)
+
+func _intro_total() -> float:
+	return INTRO_SHORT if match_kind == "penalties" else INTRO_AERIAL + INTRO_DOLLY + 0.3
+
+func skip_intro() -> void:
+	if state == "intro":
+		state_t = _intro_total() + 1.0
+
+func _intro_step(delta: float) -> void:
+	var lineup := match_kind != "penalties"
+	for p in players:
+		if lineup:
+			p.vel = Vector3.ZERO
+			p.turn_toward(Vector3(0, 0, 1), 3.0, delta)
+		p.tick(delta)
+	if referee:
+		referee.tick(delta)
+	var skip := state_t > 0.5 and (Input.is_action_just_pressed("pass_ball") or Input.is_action_just_pressed("pause"))
+	if not lineup:
+		var k := clampf(state_t / 4.2, 0.0, 1.0)
+		var e := k * k * (3.0 - 2.0 * k)
+		var a := lerpf(-2.3, -0.2, e)
+		var r := lerpf(18.0, 40.0, e)
+		camera.position = Vector3(sin(a) * r, lerpf(3.0, 15.5, e), cos(a) * r * 0.9 + 4.0)
+		cam_look = Vector3(0, lerpf(1.2, 0.0, e), 0)
+		camera.look_at(cam_look, Vector3.UP)
+		camera.fov = 38.0
+	elif state_t < INTRO_AERIAL:
+		# 1) Havadan stadyum: kase boyunca yavaş dönüş, dizilmiş iki takıma iner
+		var k1 := clampf(state_t / INTRO_AERIAL, 0.0, 1.0)
+		var e1 := k1 * k1 * (3.0 - 2.0 * k1)
+		var a1 := lerpf(-0.95, 0.25, e1)
+		var r1 := lerpf(74.0, 34.0, e1)
+		camera.position = Vector3(sin(a1) * r1, lerpf(40.0, 9.0, e1), cos(a1) * r1)
+		cam_look = Vector3(0, lerpf(0.0, 1.0, e1), lerpf(0.0, 4.0, e1))
+		camera.look_at(cam_look, Vector3.UP)
+		camera.fov = lerpf(46.0, 34.0, e1)
+	else:
+		# 2) Göz hizasında kaydırma: oyuncuların önünden yayın kamerası gibi geçer, altta numara + ad
+		if hud.intro_panel:
+			hud.intro_banner({}, {})
+		var k2 := clampf((state_t - INTRO_AERIAL) / INTRO_DOLLY, 0.0, 1.0)
+		var e2 := k2 * k2 * (3.0 - 2.0 * k2) * 0.6 + k2 * 0.4
+		var cx := lerpf(-11.6, 11.6, e2)
+		camera.position = Vector3(cx + 0.9, 1.62 + sin(state_t * 1.7) * 0.03, 4.0 + 3.1)
+		cam_look = Vector3(cx - 0.3, 1.45, 4.0)
+		camera.look_at(cam_look, Vector3.UP)
+		camera.fov = 36.0
+		var best: Footballer = null
+		var bd := 1e9
+		for e in _lineup_x:
+			var dx := absf(float(e[0]) - cx)
+			if dx < bd:
+				bd = dx
+				best = e[1]
+		if best and bd < 0.8:
+			var td: Dictionary = team_data[best.team]
+			hud.lineup_caption("%d  %s" % [best.number, best.pname.to_upper()], "%s  •  %s  •  %d" % [td.name, best.pos_label if best.pos_label != "" else best.role, best.overall], td.shirt)
+		else:
+			hud.lineup_caption("", "", Color.WHITE)
+	if state_t > _intro_total() or skip:
+		hud.intro_banner({}, {})
+		hud.lineup_caption("", "", Color.WHITE)
+		cam_focus = Vector3.ZERO
+		cam_cut = true
+		if match_kind == "penalties":
+			# Yalnız penaltı atışları: doğrudan seriye geçilir
+			half = 4
+			game_time = half_end(4)
+			state = "et_break"
+			state_t = 1.6
+			hud.banner("PENALTI ATIŞLARI", 1.6)
+		else:
+			_place_for_kickoff(kickoff_team)
+			if referee:
+				referee.position = Vector3(-6.0, 0, -9.0)
+			if human_team >= 0 and controlled:
+				controlled.set_controlled(true)
+			_begin_restart("kickoff", kickoff_team, Vector3(0, Ball.R, 0), restart_taker)
+
 func _place_for_kickoff(team_kicking: int) -> void:
 	for p in players:
 		var pos := formation_pos(p, true)
@@ -488,7 +601,7 @@ func _restart_update(delta: float) -> void:
 	if restart_kind == "throw_in":
 		ball.position = taker.position + taker.forward() * 0.1 + Vector3(0, 2.0, 0)
 	ball.vel = Vector3.ZERO
-	var wait := 0.7 if restart_kind != "penalty" else 1.6
+	var wait := 1.6 if restart_kind == "penalty" else (1.2 if restart_kind == "corner" else 0.7)
 	if restart_kind == "penalty" and human_team >= 0 and taker.team != human_team:
 		var st2 := _stick()
 		if st2.length() > 0.4:
@@ -1177,10 +1290,30 @@ func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {})
 	recv_auto = true
 	recv_free = false
 	q.run_t = 0.0
+	_give_and_go(p, q, kind)
 	offside_flag = _check_offside(p, q)
 	_kick(p, v, "pass")
 	if p.team == human_team:
 		_set_controlled(q)
+
+## Ver-kaç (3.0): rakip yarıda yerden pas veren hücum oyuncusu (DEF/GK değil) çoğu zaman pası verdiği
+## arkadaşının yanından ileri, boş alana koşar; YZ top sürücü koşucuları öncelediği için duvar pası doğar.
+## İnsanın pas verdiği oyuncu da (pas sonrası YZ'ye geçer) aynı koşuyu yapar.
+func _give_and_go(p: Footballer, q: Footballer, kind: String) -> void:
+	if kind == "lob" or kind == "cross" or p.role == "GK" or p.role == "DEF" or p.sent_off:
+		return
+	var prx := rel_x(p.team, p.position.x)
+	if prx < -8.0 or prx > 40.0 or rng.randf() > (0.65 if p.team == human_team else 0.5):
+		return
+	var d := dir_of(p.team)
+	var line := second_last_defender_x(1 - p.team)
+	var gx := clampf(maxf(prx, rel_x(p.team, q.position.x)) + rng.randf_range(8.0, 13.0), prx + 5.0, minf(line + 9.0, 45.0))
+	var gz := lerpf(p.position.z, q.position.z, rng.randf_range(0.35, 0.7))
+	gz += signf(q.position.z - p.position.z + 0.01) * rng.randf_range(1.5, 4.0)
+	p.run_goal = _clamp_pitch(Vector3(gx * d, 0, gz), 3.0)
+	p.run_t = rng.randf_range(1.6, 2.3)
+	p.run_cd = 0.0
+	p.wants_ball = true
 
 ## Pas alıcısının topu karşılayacağı nokta: topa doğru hareket ederek en erken yetişebildiği yer (ilk kontrol).
 ## Ara pasta koşucu planlanan noktaya doğru koşusunu sürdürür (geri dönüp topu karşılamaz); normal pasta
@@ -2767,36 +2900,13 @@ func _physics_step(delta: float) -> void:
 	_leaving_update(delta)
 	state_t += delta
 	commentary_cd -= delta
-	if state != "replay":
+	if state != "replay" and state != "intro":
 		_referee_update(delta)
 	for p in players:
 		p.name_lbl.visible = p != controlled and p == holder and state == "play"
 	match state:
 		"intro":
-			_idle_players(delta)
-			if restart_taker:
-				restart_taker.tick(delta)
-			var k := clampf(state_t / 4.2, 0.0, 1.0)
-			var e := k * k * (3.0 - 2.0 * k)
-			var a := lerpf(-2.3, -0.2, e)
-			var r := lerpf(18.0, 40.0, e)
-			camera.position = Vector3(sin(a) * r, lerpf(3.0, 15.5, e), cos(a) * r * 0.9 + 4.0)
-			cam_look = Vector3(0, lerpf(1.2, 0.0, e), 0)
-			camera.look_at(cam_look, Vector3.UP)
-			camera.fov = 38.0
-			var skip := state_t > 0.5 and (Input.is_action_just_pressed("pass_ball") or Input.is_action_just_pressed("pause"))
-			if state_t > 4.4 or skip:
-				hud.intro_banner({}, {})
-				cam_focus = Vector3.ZERO
-				if match_kind == "penalties":
-					# Yalnız penaltı atışları: doğrudan seriye geçilir
-					half = 4
-					game_time = half_end(4)
-					state = "et_break"
-					state_t = 1.6
-					hud.banner("PENALTI ATIŞLARI", 1.6)
-				else:
-					_begin_restart("kickoff", kickoff_team, Vector3(0, Ball.R, 0), _front_two(kickoff_team)[0])
+			_intro_step(delta)
 			return
 		"replay":
 			_replay_step(delta)
@@ -3390,18 +3500,85 @@ func _camera(delta: float) -> void:
 		cam_focus = bp2
 		cam_vel = Vector3.ZERO
 		return
+	if state == "restart" and restart_kind == "corner" and restart_taker and state_t < 1.5:
+		# Korner yakın çekimi: köşe bayrağının arkasından atıcı ve ceza sahası
+		var cp := Vector3(restart_pos.x, 0, restart_pos.z)
+		var out := Vector3(signf(cp.x) * 5.8, 0, signf(cp.z) * 2.4)
+		var wantc := cp + out + Vector3(0, 2.4, 0)
+		var lookc := opp_goal(restart_team).lerp(cp, 0.55) + Vector3(0, 0.9, 0)
+		if not cam_cut or state_t < delta * 1.5:
+			camera.position = wantc
+			cam_look = lookc
+			cam_cut = true
+		camera.position = camera.position.lerp(wantc + Vector3(sin(state_t * 1.3) * 0.08, sin(state_t * 2.1) * 0.05, 0), 1.0 - exp(-3.0 * delta))
+		cam_look = cam_look.lerp(lookc, 1.0 - exp(-4.0 * delta))
+		camera.look_at(cam_look, Vector3.UP)
+		camera.fov = 42.0
+		cam_focus = cp
+		cam_vel = Vector3.ZERO
+		return
+	if state == "goal" and celebrate_player and state_t > 0.9:
+		# Gol sevinci: elde taşınan yakın çekim (sahanın içinden sevinen oyuncuya, arkada tribün)
+		var cpl := celebrate_player
+		var to_c := flat(-cpl.position)
+		to_c = to_c.normalized() if to_c.length() > 0.5 else Vector3(0, 0, 1)
+		to_c = to_c.rotated(Vector3.UP, 0.35 * signf(cpl.position.x + 0.01) * signf(cpl.position.z + 0.01))
+		var wantg := cpl.position + to_c * 5.2 + Vector3(0, 1.55, 0)
+		var lookg := cpl.position + Vector3(0, 1.25, 0)
+		if not cam_cut:
+			camera.position = wantg
+			cam_look = lookg
+			cam_cut = true
+		var shake := Vector3(sin(state_t * 2.7) * 0.07 + sin(state_t * 6.1) * 0.025, sin(state_t * 3.3) * 0.05, cos(state_t * 2.3) * 0.06)
+		camera.position = camera.position.lerp(wantg + shake, 1.0 - exp(-4.5 * delta))
+		cam_look = cam_look.lerp(lookg, 1.0 - exp(-8.0 * delta))
+		camera.look_at(cam_look, Vector3.UP)
+		camera.fov = lerpf(camera.fov, 33.0, 1.0 - exp(-4.0 * delta))
+		cam_focus = flat(cpl.position)
+		cam_vel = Vector3.ZERO
+		return
+	var snap := cam_cut
+	cam_cut = false
 	cam_lead = cam_lead.lerp(flat(ball.vel) * 0.45, 1.0 - exp(-1.5 * delta))
 	var focus := ball.position + cam_lead
 	if state == "goal" and celebrate_player:
 		focus = celebrate_player.position
 	focus.y = 0
 	focus.x = clampf(focus.x, -HX + 6, HX - 6)
+	if snap:
+		cam_focus = focus
+		cam_vel = Vector3.ZERO
 	# Kritik sönümlü yay: ani dönüşlerde sarsılmaz, hızlanınca takılmaz.
 	var acc := (focus - cam_focus) * 9.0 - cam_vel * 6.0
 	cam_vel += acc * delta
 	cam_focus += cam_vel * delta
 	var near_goal := clampf((absf(cam_focus.x) - 30.0) / 20.0, 0.0, 1.0)
-	if cam_mode == 0 and state != "goal":
+	if cam_mode == 0:
+		# TV YAYINI (3.0): konsol futbol oyunlarının varsayılan yayın açısı. Ana tribünün önünden, oyuncular
+		# eski DİNAMİK GENİŞ'e göre ~1.5 kat büyük. Görüntü yüksekliği (bakış noktasında metre) topun hızına,
+		# kaleye yakınlığa ve duran topa göre açılır; kamera kale tarafına dönerek (yayın kamerası gibi) izler.
+		var spd := flat(ball.vel).length()
+		var ext := 17.5 + near_goal * 5.0 + clampf((spd - 12.0) / 16.0, 0.0, 1.0) * 5.0
+		if state == "restart" and restart_kind in ["corner", "goal_kick", "free_kick"]:
+			ext += 4.0
+		elif state == "goal":
+			ext = 15.0
+		cam_ext = lerpf(cam_ext, ext, 1.0 - exp(-1.2 * delta)) if not snap else ext
+		var lz := clampf(cam_focus.z - 1.5, -HZ + 3.0, HZ - 1.0)
+		var look := Vector3(cam_focus.x, 0.0, lz)
+		var zoom := cam_ext / 17.5
+		var wantt := Vector3(cam_focus.x * 0.8, 12.0 + zoom * 3.0, minf(lz + 25.0 + zoom * 6.0, HZ + 16.0))
+		if snap:
+			camera.position = wantt
+			cam_look = look
+		camera.position = camera.position.lerp(wantt, 1.0 - exp(-2.6 * delta))
+		cam_look = cam_look.lerp(look, 1.0 - exp(-5.0 * delta))
+		camera.look_at(cam_look, Vector3.UP)
+		var dist := camera.position.distance_to(cam_look)
+		var fovt := clampf(rad_to_deg(2.0 * atan(cam_ext * 0.5 / maxf(dist, 1.0))), 16.0, 42.0)
+		camera.fov = fovt if snap else lerpf(camera.fov, fovt, 1.0 - exp(-3.0 * delta))
+		return
+	if cam_mode == 1 and state != "goal":
 		# DİNAMİK GENİŞ: ana tribünden, top boyunca dönerek izler (konsol futbol oyunlarının yayın açısı).
 		# 2.13: daha yüksek ve geniş yayın açısı (sahanın yarısı görünür, ~36° yukarıdan)
 		# Kamera yakın tribünün çatısı/üst katının önünde kalır (z ≤ HZ+17, üst kat z HZ+20'de başlar)
@@ -3415,7 +3592,7 @@ func _camera(delta: float) -> void:
 		var fovd := 30.0 - near_goal * 1.5 + clampf(spd / 30.0, 0.0, 1.0) * 1.5
 		camera.fov = lerpf(camera.fov, fovd, 1.0 - exp(-1.5 * delta))
 		return
-	var cm := maxi(cam_mode - 1, 0)
+	var cm := clampi(cam_mode - 2, 0, 2)
 	var height: float = [17.5, 10.0, 28.0][cm]
 	var back: float = [19.5, 17.0, 40.0][cm]
 	var fov: float = [44.0, 42.0, 38.0][cm]

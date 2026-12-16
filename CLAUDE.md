@@ -4,7 +4,7 @@
 - Ürün: `native/` Godot 4.3 yerel 3D futbol, yalnız Android telefon (yatay). `android/` eski WebView, geliştirilmez.
 - Betikler: `game_state.gd` (autoload, ayarlar/rekor/giriş haritası, kol device -1, kariyer `user://derbi_kariyer.cfg`: lig/kupa/kupa vitrini, `on_match_finished`), `teams.gd` (16 kurgusal kulüp, 6 diziliş, `match_kit` forma çakışması/üçüncü forma), `competition.gd` (lig fikstürü, Poisson simülasyon, puan tablosu, gol krallığı, 16'lı kupa + uzatma/penaltı), `footballer.gd`, `player_model.gd` (prosedürel iskelet), `ball.gd` (özel fizik), `match.gd` (AI, kurallar, kaleci, tekrar, kamera, `match_kind` friendly/league/cup/penalties, `human_side` ile deplasman insanı), `match_hud.gd` (yayın HUD, sesli yorum `DisplayServer.tts_*`, `project.godot` audio/general/text_to_speech=true), `stadium.gd`, `sfx.gd`, `main_menu.gd` (sayfalar: main/teams/league/cup/tactics/settings).
 - Doğrulama: `godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd` (menü sayfaları, lig/kupa mantığı, kariyer sonucu, tam CPU maçı, penaltı modu, deplasman insanı, kol). CI `godot-android.yml` APK'yı `derbi-android-latest` sürümüne koyar. `VERSION_CODE` = export_presets `version/code`.
-- Ekran görüntüsü araçları (dışa aktarılmaz): `scripts/_menu_shot.gd`, `_flow_shot.gd`, `_stadium_shot.gd`, `_feature_shot.gd`, `_model_shot.gd` (`SHOT_DIR=... xvfb-run godot --rendering-driver vulkan --path native --script res://scripts/<araç>.gd`).
+- Ekran görüntüsü araçları (dışa aktarılmaz): `scripts/_tv_shot.gd`, `scripts/_menu_shot.gd`, `_flow_shot.gd`, `_stadium_shot.gd`, `_feature_shot.gd`, `_model_shot.gd` (`SHOT_DIR=... xvfb-run godot --rendering-driver vulkan --path native --script res://scripts/<araç>.gd`).
 - Gerçek kulüp/oyuncu/marka adı kullanılmaz.
 - 2.0.0 (sahip 2026-12-11: "PS5 eFootball/FIFA tarzı olsun", logo görseli verdi): logo `branding/derbi_logo_source.png` (APK dışında) →
   `assets/logo.png` (menü sol üst), `icon.png`, uyarlanabilir `icon_fg/bg.png`. Ana sayfa konsol tarzı karolar (`_tile`, `_tile_art`:
@@ -166,6 +166,16 @@
   bitince depar tempoyla neredeyse aynıydı); insan kondisyonu depar −0.05/s, dinlenme +0.05/s. Cihazda denenmedi.
 - 2026-12-16 (sahip: "değişmedi, iptal et, 8 saat önceki haline getir"): 2.19.0 (güvenli kayıt) geri alındı; oyun 2.18.0 içeriği,
   telefonda güncelleme olarak kurulsun diye `VERSION_CODE` 33 (ad "2.18.0" kaldı).
+- 3.0.0 (sahip 2026-12-16: "oyunlar basit, PS4/PS5'teki PES/FIFA gibi olsun"): yayın sunumu. Yeni varsayılan kamera `TV YAYINI`
+  (cam_mode 0; eski DİNAMİK GENİŞ artık 1, YAYIN/YAKIN/GENİŞ 2-4; kayıtlar bir kez `kamera3` ile 0'a geçer): bakış noktasındaki görüntü
+  yüksekliği `cam_ext` 17.5 m (eski ~26 m, oyuncular ~1.5 kat büyük), top hızı/kale yakınlığı/duran topta +5/+5/+4 m açılır, fov
+  uzaklıktan hesaplanır, kamera x = odak×0.8, z ≤ HZ+16. Maç öncesi tören (`_intro_step`, penaltı modunda eski kısa tanıtım): 3.4 s
+  havadan stadyum → 5.2 s göz hizası kaydırma, iki takım orta çizgi önünde dizili (`_lineup_place`), altta numara/ad/takım/mevki/puan
+  (`MatchHud.lineup_caption`); A/duraklat geçer, `skip_intro()`. Korner: ilk 1.5 s köşe bayrağı arkasından yakın çekim (YZ kornerinde
+  bekleme 1.2 s). Gol: 0.9 s sonra sevinen oyuncuya elde taşınan yakın çekim. `cam_cut`: sinematik çekimden yayına kesme. Ver-kaç
+  (`_give_and_go`): rakip yarıda yerden pas veren hücumcu %50 (insan takımı %65) arkadaşının yanından boşluğa koşar. HUD oyuncu
+  etiketi: `unproject_position` zaten tuval koordinatı, ters dönüşüm kaldırıldı (1080p dışı ekranda etiket kayıyordu). Araç:
+  `_tv_shot.gd`. Cihazda denenmedi.
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 

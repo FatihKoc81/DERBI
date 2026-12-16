@@ -17,7 +17,7 @@ func _run() -> void:
 		if i == 400:
 			await process_frame
 			root.get_viewport().get_texture().get_image().save_png(dir + "/real_%s_wide.png" % gs.time_of_day)
-	m.cam_mode = 2
+	m.cam_mode = 3
 	for i in 90:
 		await physics_frame
 	await process_frame

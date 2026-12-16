@@ -394,6 +394,43 @@ func intro_banner(home: Dictionary, away: Dictionary) -> void:
 	tw.tween_property(intro_panel, "modulate:a", 1.0, 0.5)
 	tw.tween_property(intro_panel, "position:y", 690.0, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+## Maç öncesi tören: göz hizası kaydırmada önünden geçilen oyuncunun numarası, adı ve takımı (yayın alt bandı).
+var lineup_panel: PanelContainer
+var _lineup_main: Label
+var _lineup_sub: Label
+var _lineup_strip: ColorRect
+func lineup_caption(main: String, sub: String, col: Color) -> void:
+	if main == "":
+		if lineup_panel and lineup_panel.visible:
+			lineup_panel.visible = false
+		return
+	if lineup_panel == null:
+		lineup_panel = PanelContainer.new()
+		lineup_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.1, 0.86), 6, Color(1, 1, 1, 0.22), 2))
+		lineup_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(lineup_panel)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 18)
+		lineup_panel.add_child(row)
+		_lineup_strip = _strip(Color.WHITE)
+		_lineup_strip.custom_minimum_size = Vector2(14, 96)
+		row.add_child(_lineup_strip)
+		var col2 := VBoxContainer.new()
+		col2.add_theme_constant_override("separation", 0)
+		row.add_child(col2)
+		_lineup_main = _label(col2, "", 46)
+		_lineup_sub = _label(col2, "", 28, Color(1, 0.85, 0.3))
+	if _lineup_main.text != main:
+		_lineup_main.text = main
+		_lineup_sub.text = sub
+		_lineup_strip.color = col
+		lineup_panel.reset_size()
+		lineup_panel.position = Vector2(110, root.size.y - 250)
+		lineup_panel.modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(lineup_panel, "modulate:a", 1.0, 0.18)
+	lineup_panel.visible = true
+
 func banner(text: String, t: float) -> void:
 	banner_lbl.text = text
 	banner_t = t
@@ -577,7 +614,6 @@ func _update_tag(m, c: Footballer) -> void:
 			var vp := get_viewport()
 			var sp: Vector2 = cam.unproject_position(wp)
 			# Görünür alan -> tuval koordinatı (canvas_items ölçeklemesi)
-			sp = vp.get_final_transform().affine_inverse() * sp if vp.get_final_transform() != Transform2D.IDENTITY else sp
 			tag.position = sp - Vector2(100, 66)
 	tag.visible = show
 	if not show:
