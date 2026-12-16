@@ -50,7 +50,3 @@ CI: `.github/workflows/godot-android.yml` — doğrulama, APK dışa aktarımı,
 - Çevrim içi oyun, transfer ve çok sezonluk kariyer (oyuncu gelişimi) yok.
 - Sesli yorum cihazda Türkçe metin okuma sesi kurulu olmasına bağlı; gerçek cihazda denenmedi.
 - Gerçek cihazda FPS ölçülmedi.
-
-
-## Kayıt güvenliği (2.19.0)
-Ayarlar ve kariyer verileri güvenli geçici dosya yazımıyla kaydedilir. Önceki kayıt `.bak` uzantısıyla korunur; ana dosya bozulursa oyun yedeği otomatik geri yükler. Sürüm geçmişi için `CHANGELOG.md` dosyasına bakın.

@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 32
-const VERSION_NAME := "2.19.0"
+const VERSION_CODE := 33
+const VERSION_NAME := "2.18.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -147,11 +147,11 @@ func save_career() -> void:
 	cfg.set_value("kariyer", "lig", league)
 	cfg.set_value("kariyer", "kupa", cup)
 	cfg.set_value("kariyer", "kupalar", trophies)
-	_save_config_safely(cfg, CAREER_PATH)
+	cfg.save(CAREER_PATH)
 
 func _load_career() -> void:
 	var cfg := ConfigFile.new()
-	if not _load_config_with_backup(cfg, CAREER_PATH):
+	if cfg.load(CAREER_PATH) != OK:
 		return
 	var l = cfg.get_value("kariyer", "lig", {})
 	var c = cfg.get_value("kariyer", "kupa", {})
@@ -165,7 +165,7 @@ func _load_career() -> void:
 
 func _load() -> void:
 	var cfg := ConfigFile.new()
-	if not _load_config_with_backup(cfg, CFG_PATH):
+	if cfg.load(CFG_PATH) != OK:
 		return
 	_loaded_once = true
 	difficulty = int(cfg.get_value("ayar", "zorluk", difficulty))
@@ -233,56 +233,7 @@ func save() -> void:
 	cfg.set_value("rekor", "m", losses)
 	cfg.set_value("rekor", "ag", goals_for)
 	cfg.set_value("rekor", "yg", goals_against)
-	_save_config_safely(cfg, CFG_PATH)
-
-## Ayar/kariyer dosyalarını kesinti veya bozuk yazma durumuna karşı korur.
-## Son sağlam sürüm .bak dosyasında tutulur; geçici dosya tamamlanmadan ana dosya değiştirilmez.
-func _save_config_safely(cfg: ConfigFile, path: String) -> Error:
-	var temp_path := path + ".tmp"
-	var backup_path := path + ".bak"
-	var err: Error = cfg.save(temp_path)
-	if err != OK:
-		push_warning("DERBİ: Geçici kayıt yazılamadı (%s): %s" % [path, error_string(err)])
-		return err
-
-	var absolute_path := ProjectSettings.globalize_path(path)
-	var absolute_temp := ProjectSettings.globalize_path(temp_path)
-	var absolute_backup := ProjectSettings.globalize_path(backup_path)
-	var had_primary := FileAccess.file_exists(path)
-	if had_primary:
-		if FileAccess.file_exists(backup_path):
-			DirAccess.remove_absolute(absolute_backup)
-		err = DirAccess.rename_absolute(absolute_path, absolute_backup)
-		if err != OK:
-			DirAccess.remove_absolute(absolute_temp)
-			push_warning("DERBİ: Eski kayıt yedeklenemedi (%s): %s" % [path, error_string(err)])
-			return err
-
-	err = DirAccess.rename_absolute(absolute_temp, absolute_path)
-	if err != OK:
-		if had_primary and FileAccess.file_exists(backup_path):
-			DirAccess.rename_absolute(absolute_backup, absolute_path)
-		push_warning("DERBİ: Yeni kayıt etkinleştirilemedi (%s): %s" % [path, error_string(err)])
-		return err
-	return OK
-
-## Önce ana dosyayı, bozuksa son sağlam yedeği yükler.
-func _load_config_with_backup(cfg: ConfigFile, path: String) -> bool:
-	var err := cfg.load(path)
-	if err == OK:
-		return true
-	var backup_path := path + ".bak"
-	if not FileAccess.file_exists(path) and not FileAccess.file_exists(backup_path):
-		return false
-	if FileAccess.file_exists(backup_path):
-		err = cfg.load(backup_path)
-		if err == OK:
-			# Yedekten okunan sağlam veriyi ana dosyaya geri yaz; sağlam .bak korunur.
-			cfg.save(path)
-			push_warning("DERBİ: %s bozuk/eksik; yedek kayıt geri yüklendi." % path)
-			return true
-	push_warning("DERBİ: Kayıt yüklenemedi (%s)." % path)
-	return false
+	cfg.save(CFG_PATH)
 
 # --- Giriş haritası: device = -1 => tüm kollar (TV kumandası 0 olabilir). ---
 func _key(code: int) -> InputEventKey:

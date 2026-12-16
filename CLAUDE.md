@@ -164,9 +164,8 @@
   (otomatik değişim eskiden kale tarafındaki adama öncelik veriyor ve L1'den 0.6 s sonra seçimi geri alıyordu → L1 sonrası 2.5 s kilit,
   otomatik değişim için fark 4 m). Depar: hız taban×(1.08+0.18×kondisyon), tempo ×0.82 (eskiden 1+0.27×kondisyon / 0.88: kondisyon
   bitince depar tempoyla neredeyse aynıydı); insan kondisyonu depar −0.05/s, dinlenme +0.05/s. Cihazda denenmedi.
-- 2.19.0 (sahip 2026-12-16, kendi zip'i "DERBI-GELISTIRILMIS-2.19.0"): `GameState._save_config_safely` (önce `.tmp`, eski kayıt `.bak`,
-  sonra yeniden adlandırma) ve `_load_config_with_backup` (ana dosya bozuksa `.bak` yüklenip ana dosya yeniden yazılır) — `derbi.cfg` ve
-  `derbi_kariyer.cfg`. `native/CHANGELOG.md` eklendi. Zip export_presets'i güncellememişti, 32/2.19.0 yapıldı. Cihazda denenmedi.
+- 2026-12-16 (sahip: "değişmedi, iptal et, 8 saat önceki haline getir"): 2.19.0 (güvenli kayıt) geri alındı; oyun 2.18.0 içeriği,
+  telefonda güncelleme olarak kurulsun diye `VERSION_CODE` 33 (ad "2.18.0" kaldı).
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 
