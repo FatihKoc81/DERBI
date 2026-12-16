@@ -209,11 +209,11 @@ void fragment() {
 		rough = 0.3;
 		spec = 0.6;
 	} else {
+		float armw = wc.g;
+		float headw = wc.b;
 		vec3 sk = skin_c * mix(vec3(1.0), clamp(texture(skin_tex, UV).rgb / skin_avg, vec3(0.3), vec3(1.6)), 0.7);
 		col = sk;
 		skin = true;
-		float armw = wc.g;
-		float headw = wc.b;
 		if (armw > 0.5) {
 			float se = mix(SLEEVE, HAND + 0.03, long_sleeves);
 			if (rp.y > se + 0.018 || (long_sleeves > 0.5 && rp.y > se)) {
@@ -233,7 +233,7 @@ void fragment() {
 			float back = clamp(-rp.z / 0.09, 0.0, 1.0);
 			float nr = length(vec2(rp.x, rp.z - 0.005));
 			float collar = mix(1.45, 1.52, back);
-			if (nr < 0.094 && rp.y > collar) {
+			if (nr < 0.106 && rp.y > collar + 0.03 || nr < 0.094 && rp.y > collar) {
 			} else if (nr < 0.106 && rp.y > collar - 0.012) {
 				col = trim; rough = 0.6; skin = false;
 			} else if (rp.y > WAIST) {

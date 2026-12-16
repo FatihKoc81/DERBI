@@ -61,6 +61,8 @@ var ms := {}                      # maç istatistiği: pas, pas_ok, sut, isabet,
 var _kit: Dictionary = {}
 var look: Dictionary = {}
 var model: PlayerModel
+## Top sürme duruşu hedefi: Match top sahibine her kare 1 yazar, tick tüketir
+var drib_tgt := 0.0
 var blob: MeshInstance3D
 var marker: MeshInstance3D
 var name_lbl: Label3D
@@ -378,6 +380,8 @@ func tick(delta: float) -> void:
 		lean.y = lerpf(lean.y, clampf(accel * 0.02, -0.18, 0.2), 1.0 - exp(-6.0 * delta))
 	_prev_facing = facing
 	_prev_speed = spd
+	model.dribble = move_toward(model.dribble, drib_tgt, delta * 5.0)
+	drib_tgt = 0.0
 	if _wu_hold > 0.0:
 		_wu_hold -= delta
 		windup = move_toward(windup, _wu_tgt, delta * 7.0)

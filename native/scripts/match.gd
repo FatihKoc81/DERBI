@@ -358,7 +358,7 @@ func _lineup_place() -> void:
 			p.vel = Vector3.ZERO
 			p.facing = 0.0
 			p.rotation.y = 0.0
-			p.anim = "run"
+			p.play("lineup")
 			p.stun = 0.0
 			p.set_controlled(false)
 			_lineup_x.append([x, p])
@@ -2558,6 +2558,7 @@ func _ball_update(delta: float) -> void:
 			ball.vel = p.vel
 			ball.roll_visual(delta)
 			return
+		p.drib_tgt = 1.0
 		var spd := flat(p.vel).length()
 		var run := clampf(spd / 8.0, 0.0, 1.3)
 		# Her iki adımda bir dokunuş: top önde salınır, koşu hızlandıkça daha uzağa itilir.
@@ -2767,7 +2768,7 @@ func _goal(team: int) -> void:
 	_update_screens()
 	celebrate_player = null if own else scorer
 	if celebrate_player:
-		celebrate_player.cel_kind = ["cel_run", "cel_slide", "cel_jump", "cel_point", "cel_run"][rng.randi() % 5]
+		celebrate_player.cel_kind = ["cel_run", "cel_slide", "cel_jump", "cel_point", "cel_plane", "cel_fist", "cel_plane"][rng.randi() % 7]
 		celebrate_player.play("celebrate")
 	for q in teams[1 - team]:
 		if q.role != "GK" and rng.randf() < 0.5:

@@ -28,18 +28,19 @@ func _run() -> void:
 		var look := {"hair_style": [0, 2, 1, 3, 0, 4][i], "hair_color": [0, 2, 1, 0, 0, 3][i], "skin": skins[i], "face": faces[i], "beard": 0.7 if i % 2 == 1 else 0.0}
 		m.build(look, {"shirt": Color(0.75, 0.05, 0.08), "trim": Color(1, 1, 1), "shorts": Color(1, 1, 1)}, 0)
 		m.set_number(10)
-		m.position = Vector3(i * 0.45 - 1.125, 0, 0)
+		m.position = Vector3(i * 0.62 - 1.55, 0, 0)
 		m.rotation.y = deg_to_rad(float(OS.get_environment("ROT")))
-		m.pose("run", 0.0, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
+		var an := OS.get_environment("ANIM")
+		m.pose(an if an != "" else "run", float(OS.get_environment("T")) + i * 0.7, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
 		print(i, " variant ", m.variant)
 	var cam := Camera3D.new()
 	w.add_child(cam)
 	cam.fov = 30
-	cam.look_at_from_position(Vector3(0, 1.62, 2.6), Vector3(0, 1.5, 0))
+	cam.look_at_from_position(Vector3(0, float(OS.get_environment("CY")) if OS.get_environment("CY") != "" else 1.62, float(OS.get_environment("CZ")) if OS.get_environment("CZ") != "" else 3.5), Vector3(0, float(OS.get_environment("LY")) if OS.get_environment("LY") != "" else 1.5, 0))
 	for i in 6:
 		await process_frame
 	root.get_viewport().get_texture().get_image().save_png(dir + "/faces.png")
-	cam.look_at_from_position(Vector3(-0.675, 1.68, 0.5), Vector3(-0.675, 1.64, 0))
+	cam.look_at_from_position(Vector3(-0.93, 1.68, 0.5), Vector3(-0.93, 1.64, 0))
 	for i in 4:
 		await process_frame
 	root.get_viewport().get_texture().get_image().save_png(dir + "/face0.png")

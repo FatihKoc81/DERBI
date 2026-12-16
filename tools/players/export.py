@@ -12,6 +12,24 @@ VARIANTS = [
     ((0.25, 0.75, 0.0), 0.62, 0.55, {'head/head-square': 0.5, 'head/head-scale-horiz-incr': 0.2}),
     ((0.15, 0.0, 0.85), 0.58, 0.4, {'head/head-oval': 0.4}),
 ]
+# 3.1.0: profesyonel futbolcu yapısı (tüm varyantlar) — kaslı omuz/kol/bacak, kalın ve kısa boyun, dar kalça
+ATHLETE = {
+    'torso/torso-muscle-pectoral-incr': 0.45, 'torso/torso-muscle-dorsi-incr': 0.55, 'torso/torso-vshape-incr': 0.35,
+    'neck/neck-scale-horiz-incr': 0.55, 'neck/neck-scale-depth-incr': 0.45, 'neck/neck-scale-vert-decr': 0.25,
+    'hip/hip-scale-horiz-decr': 0.25, 'stomach/stomach-tone-incr': 0.6,
+    **{f'armslegs/{sd}-{k}': w for sd in ('l', 'r') for k, w in (
+        ('upperarm-muscle-incr', 0.6), ('upperarm-shoulder-muscle-incr', 0.7), ('lowerarm-muscle-incr', 0.5),
+        ('upperleg-muscle-incr', 0.6), ('lowerleg-muscle-incr', 0.55))},
+}
+# 3.1.0: yetişkin erkek yüzü (eski yüzler genç/yumuşak duruyordu) — belirgin çene ve elmacık, alçak kaş, ince dudak
+MALE_FACE = {
+    'head/head-age-incr': 0.3, 'chin/chin-width-incr': 0.4, 'chin/chin-bones-incr': 0.45, 'chin/chin-prominent-incr': 0.3,
+    'chin/chin-height-incr': 0.15, 'forehead/forehead-trans-forward': 0.25, 'eyebrows/eyebrows-trans-down': 0.35,
+    'eyebrows/eyebrows-angle-down': 0.25, 'mouth/mouth-upperlip-volume-decr': 0.35, 'mouth/mouth-lowerlip-volume-decr': 0.25,
+    'nose/nose-volume-incr': 0.2, 'nose/nose-scale-vert-incr': 0.15,
+    'eyes/l-eye-scale-decr': 0.15, 'eyes/r-eye-scale-decr': 0.15, 'eyes/l-eye-height2-decr': 0.2, 'eyes/r-eye-height2-decr': 0.2,
+    'cheek/l-cheek-bones-incr': 0.35, 'cheek/r-cheek-bones-incr': 0.35, 'cheek/l-cheek-volume-decr': 0.25, 'cheek/r-cheek-volume-decr': 0.25,
+}
 HAIRS = ['short02', 'short04', 'short01', 'afro01', 'short03']   # stil 0..4 (5 = kel)
 
 # --- kit bölgeleri (shader ile aynı eşikler)
@@ -120,7 +138,7 @@ def part(file, pos, maps, cls, dbl=False, infl=False, extra_scale=None):
 def build_variant(i, v):
     eth, mus, wei, heads = v
     pos = mh.body(mus, wei, eth)
-    for k, w in heads.items(): mh.apply(pos, k, w)
+    for k, w in {**ATHLETE, **MALE_FACE, **heads}.items(): mh.apply(pos, k, w)
     maps = c.bone_maps(pos)
     for lod, (bodyf, eyef) in enumerate([('proxies/body_male_generic.pack', 'proxies/eyes_high-poly.pack'),
                                           ('proxies/body_male1591.pack', 'proxies/eyes_low-poly.pack')]):

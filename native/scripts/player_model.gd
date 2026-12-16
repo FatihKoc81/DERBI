@@ -83,6 +83,9 @@ var windup_in := 0.0
 var windup_right := true
 var kick_wu := 0.0
 var _mq_r: Array = []
+## 3.1.0: top sürerken ayak dokunuşu (0..1, maç her kare ayarlar) ve kişiye özgü duruş evresi
+var dribble := 0.0
+var _seed := randf() * TAU
 
 # ------------------------------------------------------------------ kurulum
 func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void:
@@ -244,7 +247,7 @@ static func anim_length(a: String) -> float:
 		"fall": return 1.6
 		"dejected": return 2.6
 		"card": return 1.8
-		"celebrate", "cel_run", "cel_slide", "cel_jump", "cel_point", "cel_join", "clap": return 99.0
+		"celebrate", "cel_run", "cel_slide", "cel_jump", "cel_point", "cel_join", "clap", "cel_plane", "cel_fist", "lineup": return 99.0
 	return 0.0
 
 ## Saf poz. a: eylem, t: eylem süresi, ph: adım evresi, spd: hız, side: eylem tarafı (+1 sağ ayak / sola uçuş),
@@ -320,6 +323,33 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 		r[B_CHEST].y += look.x * 0.15 * mw
 		r[B_NECK] += Vector3(-0.05 * run * mw, look.x * 0.25 * mw, 0.0)
 		r[B_HEAD] += Vector3(look.y * mw, look.x * 0.5 * mw, 0.0)
+	# --- 3.1.0 Dururken doğal duruş: hafif bükük diz ve dirsek, ağırlık bir bacakta, nefes, ara sıra etrafa bakış
+	if stance == ST_NONE and (a == "run" or a == "lineup") and idle > 0.01:
+		var tt := t + _seed * 3.0
+		var shift := sin(tt * 0.35 + _seed) * 0.5 + 0.5          # ağırlık bacağı yavaşça değişir
+		var br := sin(tt * 1.9)                                   # nefes
+		var w := idle
+		r[B_HIPS].z += (shift - 0.5) * 0.09 * w
+		r[B_THIGH_L] += Vector3(-0.06 - 0.06 * shift, 0.0, 0.03 * shift) * w
+		r[B_THIGH_R] += Vector3(-0.06 - 0.06 * (1.0 - shift), 0.0, -0.03 * (1.0 - shift)) * w
+		r[B_SHIN_L].x += (0.1 + 0.14 * shift) * w
+		r[B_SHIN_R].x += (0.1 + 0.14 * (1.0 - shift)) * w
+		r[B_SPINE].z -= (shift - 0.5) * 0.05 * w
+		r[B_CHEST].x += -0.03 * br * w
+		r[B_UARM_L] += Vector3(-0.08 + 0.02 * br, 0.0, 0.06) * w
+		r[B_UARM_R] += Vector3(-0.08 + 0.02 * br, 0.0, -0.06) * w
+		r[B_FARM_L].x -= 0.22 * w
+		r[B_FARM_R].x -= 0.22 * w
+		r[B_HEAD].y += 0.35 * sin(tt * 0.23 + _seed * 2.0) * pow(absf(sin(tt * 0.23 + _seed * 2.0)), 2.0) * w
+	# --- 3.1.0 Top sürme: iki adımda bir öndeki ayak topa dokunur (iç ayakla), baş topa bakar, kollar dengede açılır
+	if dribble > 0.01 and stance == ST_NONE and mw > 0.01:
+		var pm := fposmod(ph, TAU * 2.0)
+		var env := sin(clampf(pm / 2.1, 0.0, 1.0) * PI) * dribble * mw
+		r[B_THIGH_L] += Vector3(-0.22 * env, -0.35 * env, 0.05 * env)
+		r[B_SHIN_L].x -= 0.35 * env
+		r[B_HEAD].x += 0.18 * dribble * mw
+		r[B_UARM_L].z += 0.15 * dribble * mw
+		r[B_UARM_R].z -= 0.15 * dribble * mw
 	# --- Duruşlar
 	if stance == ST_JOCKEY:
 		r[B_THIGH_L] += Vector3(-0.38, 0, 0.06)
@@ -661,6 +691,39 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[B_UARM_R] = Vector3(-2.3 + 0.4 * hop, 0, -0.65)
 			r[B_FARM_L] = Vector3(-0.4, 0, 0)
 			r[B_FARM_R] = Vector3(-0.4, 0, 0)
+		"lineup":
+			# Tören dizilişi: eller arkada birleşik, göğüs dik, baş hafif yukarı
+			r[B_UARM_L] = Vector3(0.26, -1.25, 0.1)
+			r[B_UARM_R] = Vector3(0.26, 1.25, -0.1)
+			r[B_FARM_L] = Vector3(-1.2, 0.0, 0.0)
+			r[B_FARM_R] = Vector3(-1.2, 0.0, 0.0)
+			r[B_CHEST].x -= 0.05
+			r[B_HEAD].x -= 0.05
+		"cel_plane":
+			# Uçak: kollar iki yana açık, gövde dönüşe yatar
+			var bank := sin(t * 1.4) * 0.35
+			r[B_UARM_L] = Vector3(-0.1, 0.0, 1.5 + bank * 0.3)
+			r[B_UARM_R] = Vector3(-0.1, 0.0, -1.5 + bank * 0.3)
+			r[B_FARM_L] = Vector3(-0.05, 0, 0)
+			r[B_FARM_R] = Vector3(-0.05, 0, 0)
+			r[B_ROOT].z += bank
+			r[B_HEAD].z -= bank * 0.5
+		"cel_fist":
+			# Taraftara dönük yumruk sallama: gövde öne bükülür, iki kol bükülü aşağı çekilir, bağırır
+			var pump := absf(sin(t * 5.0))
+			var q := smoothstep(0.0, 0.3, t)
+			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.25 + 0.1 * pump, 0, 0), q)
+			r[B_CHEST] = r[B_CHEST].lerp(Vector3(0.1, 0, 0), q)
+			r[B_HEAD] = r[B_HEAD].lerp(Vector3(-0.45, 0, 0), q)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(0.15 - 0.35 * pump, 0.0, 0.3), q)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(0.15 - 0.35 * pump, 0.0, -0.3), q)
+			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-1.75 - 0.3 * pump, 0, 0), q)
+			r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-1.75 - 0.3 * pump, 0, 0), q)
+			var ql := q * (1.0 - mov)      # koşarken bacaklar koşu döngüsünde kalır
+			r[B_THIGH_L] = r[B_THIGH_L].lerp(Vector3(-0.35, 0, 0.12), ql)
+			r[B_THIGH_R] = r[B_THIGH_R].lerp(Vector3(-0.35, 0, -0.12), ql)
+			r[B_SHIN_L] = r[B_SHIN_L].lerp(Vector3(0.6, 0, 0), ql)
+			r[B_SHIN_R] = r[B_SHIN_R].lerp(Vector3(0.6, 0, 0), ql)
 		"arms_crossed":
 			r[B_UARM_L] = Vector3(-0.55, 0.0, 0.42)
 			r[B_UARM_R] = Vector3(-0.55, 0.0, -0.42)

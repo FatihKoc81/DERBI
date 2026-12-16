@@ -179,6 +179,14 @@
 
 ## DOĞRUDAN UYGULAMA (sahip kararı 2026-12-02, tüm depolar için kalıcı)
 
+- 3.1.0 (sahip 2026-12-16: "Oyuncuları da geliştir"): oyuncular. `tools/players/export.py` artık her varyanta `ATHLETE` (göğüs/sırt/V
+  gövde, kalın boyun, kollar/bacaklar kaslı) ve `MALE_FACE` (yetişkin, belirgin çene ve elmacık, düz kaş, ince dudak) MakeHuman
+  hedeflerini uygular; `native/assets/players/*.res` yeniden üretildi. Kalın boyunda çene altında beyaz yaka şeridi çıkıyordu:
+  player.gdshader yaka koşulu `nr<0.106 && y>collar+0.03 || nr<0.094 && y>collar` (ten). PlayerModel: `lineup` (tören, eller arkada),
+  bekleme duruşu (ağırlık aktarma, nefes, baş çevirme; `_seed` ile oyuncular eşzamansız), `dribble` (Match top sahibine her kare
+  `drib_tgt=1` yazar, Footballer.tick yumuşatır; sol ayak iç dokunuşu + baş aşağı + kollar açık), yeni sevinçler `cel_plane`
+  (uçak) ve `cel_fist` (haykırma; parmak kemiği yok, eller açık). Sevinç listesi 7 elemanlı, yine tek rng çağrısı. `_face_shot.gd`
+  ANIM/T/CY/CZ/LY ortam değişkenleri. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.
