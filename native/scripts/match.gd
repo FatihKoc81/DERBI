@@ -2948,6 +2948,13 @@ func _physics_step(delta: float) -> void:
 			Engine.time_scale = 0.45 if state_t < 1.0 else 1.0
 			ball.step(delta)
 			_frame_collisions()
+			# Gol sonrası top ağın içinde kalır (çok hızlı top ağın kenarından kaçıp sahanın dışına yuvarlanıyordu)
+			if absf(ball.position.x) > HX:
+				var bp := ball.position
+				var cl := Vector3(clampf(bp.x, -(HX + Stadium.GOAL_D - 0.15), HX + Stadium.GOAL_D - 0.15), clampf(bp.y, Ball.R, GOAL_H - 0.1), clampf(bp.z, -(GOAL_W - 0.15), GOAL_W - 0.15))
+				if not cl.is_equal_approx(bp):
+					ball.position = cl
+					ball.vel *= 0.2
 			if celebrate_player:
 				var corner := Vector3(dir_of(celebrate_player.team) * HX * 0.92, 0, signf(celebrate_player.position.z + 0.01) * HZ * 0.85)
 				var to := flat(corner - celebrate_player.position)

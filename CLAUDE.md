@@ -83,7 +83,7 @@
   düşen soluk uzamış gölgeler (`Footballer._flood_mat`, kalite ≥ ORTA). Yayın rengi daha az doygun (sat 0.94, kontrast 1.07); seyirci
   renkleri sönük ve kişi başına parlaklık farkı, gece tribün daha karanlık. `player.gdshader` (2.1.0'da yazılan örgü/kıvrım/deri değişiklikleri
   depoda yoktu, bu sürümde eklendi): forma örgüsü + kıvrımlar + bel/yan kapanması, şort/çorap dokusu, deri renk dalgalanması + BACKLIGHT
-  ışık geçirgenliği, saç çizgisi kırıklığı ve parlama bandı. Araç: `_real_shot.gd` (TOD=0/1/2). Not: validate `SLIDE X` ara sıra düşüyor (3'te 1).
+  ışık geçirgenliği, saç çizgisi kırıklığı ve parlama bandı. Araç: `_real_shot.gd` (TOD=0/1/2). Not: validate `SLIDE X` ara sıra düşüyordu; 3.0.0'da test kurulumu düzeltildi (son dokunuş rakibe, şut tamponu temiz).
   Yapılmadı: yeni model geometrisi/yüzler, animasyon yakalama, stadyum çatısı/gerçek seyirci.
 - 2.8.0 (sahip 2026-12-14: "PES ve FIFA gibi olsun", AAA dönüşüm metni; önce oyuncu modelleri): oyuncular artık gerçek insan ağı.
   Kaynak npm `ara3d-data@1.3.0` (CC0, MakeHuman tabanlı temel ağ + hedefler + vekiller + deri dokuları; paketin kodu çalıştırılmadı).

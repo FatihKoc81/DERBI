@@ -612,6 +612,9 @@ func _run() -> void:
 	me3.stun = 0.0
 	me3.anim = "run"
 	h.holder = opp2
+	h.last_touch = opp2       # top rakipte: önceki testten kalan "bizim son dokunuş" X'i şut tamponuna almasın
+	h.buffered = ""
+	h.charging = ""
 	opp2.position = me3.position + me3.forward() * 3.0
 	opp2.stun = 0.5
 	h.ball.position = opp2.position + me3.forward() * 0.45 + Vector3(0, 0.11, 0)
