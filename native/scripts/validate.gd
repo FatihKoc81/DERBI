@@ -577,17 +577,32 @@ func _run() -> void:
 		if q.role == "MID":
 			opp = q
 			break
+	# Canlı maç bir duran top / gol anında olabilir: oyun akarken ve kontrol bir saha oyuncusundayken başla
+	for i in 600:
+		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
+			break
+		await physics_frame
 	var me = h.controlled
 	h.holder = opp
+	h.last_touch = opp
+	h.pass_target = null
+	h.buffered = ""
+	h.charging = ""
 	opp.position = me.position + Vector3(9.0, 0, 0)
 	opp.vel = Vector3.ZERO
+	h.ball.position = opp.position + Vector3(0, 0.11, 0)
+	h.ball.vel = Vector3.ZERO
+	h.switch_cd = 5.0
 	var d0: float = h.dist2d(me.position, opp.position)
 	_pad_button(JOY_BUTTON_A, true)
 	_pad_button(JOY_BUTTON_X, true)
 	var fp_seen := false
 	for i in 30:
 		await physics_frame
+		h.switch_cd = 5.0
 		fp_seen = fp_seen or h.full_press
+	if not fp_seen:
+		print("FULL PRESS debug: state %s, ctrl same %s, holder %s" % [h.state, h.controlled == me, h.holder.name if h.holder != null else "-"])
 	_pad_button(JOY_BUTTON_A, false)
 	_pad_button(JOY_BUTTON_X, false)
 	var me2 = h.controlled
@@ -623,13 +638,16 @@ func _run() -> void:
 	h.switch_cd = 5.0          # otomatik oyuncu değişimi testi bozmasın
 	_pad_button(JOY_BUTTON_X, true)
 	var slid := false
+	var trace := []
 	for i in 12:
 		await physics_frame
 		h.switch_cd = 5.0
 		slid = slid or me3.anim == "slide"
+		trace.append("%d:%s/%s/%s/%s/%s" % [i, me3.anim, h.holder.name if h.holder != null else "-", h.controlled == me3, h.buffered, h.charging])
 	_pad_button(JOY_BUTTON_X, false)
 	if not slid:
-		print("SLIDE debug: state %s, ctrl same %s, cd %.2f" % [h.state, h.controlled == me3, me3.tackle_cd])
+		print("SLIDE debug: state %s, ctrl same %s, cd %.2f, me3 %s %s" % [h.state, h.controlled == me3, me3.tackle_cd, me3.name, me3.role])
+		print("SLIDE trace: ", " ".join(trace))
 		_fail(["X ile kayarak müdahale yapılamadı (anim %s, busy %s)" % [me3.anim, me3.busy()]])
 		return
 	print("SLIDE X OK")
