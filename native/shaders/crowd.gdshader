@@ -44,11 +44,17 @@ float sd_rbox(vec2 p, vec2 b, float r) {
 }
 
 void fragment() {
-	vec2 m = vec2((UV.x - 0.5) * 0.55, (1.0 - UV.y) * 1.15);
+	// 3.2: kişi başına boy/en farkı, gövdede silindir, başta küre gölgesi; saç, şapka, yüz, yaka ve kol çizgisi
+	float sw = 0.88 + 0.24 * fract(rnd * 5.31);
+	float sh = 0.9 + 0.14 * fract(rnd * 9.17);
+	vec2 m = vec2((UV.x - 0.5) * 0.55 / sw, (1.0 - UV.y) * 1.15 / sh);
 	float sway = sin(TIME * 3.0 + rnd * 20.0) * 0.02 * arms;
-	float head = length(m - vec2(sway * 0.5, 0.93)) - 0.1;
-	float body = sd_rbox(m - vec2(0.0, 0.4), vec2(0.165 - (0.62 - m.y) * 0.05, 0.36), 0.07);
-	float d = min(head, body);
+	vec2 hc = vec2(sway * 0.5, 0.93);
+	float head = length(m - hc) - 0.1;
+	float bw = 0.165 - (0.62 - m.y) * 0.05;
+	float body = sd_rbox(m - vec2(0.0, 0.4), vec2(bw, 0.36), 0.07);
+	float neck = sd_rbox(m - vec2(sway * 0.25, 0.79), vec2(0.045, 0.05), 0.02);
+	float d = min(min(head, body), neck);
 	float arm = 10.0;
 	if (arms > 0.5) {
 		vec2 a1 = m - vec2(0.19 + sway, 0.9);
@@ -57,16 +63,46 @@ void fragment() {
 		d = min(d, arm);
 	}
 	if (d > 0.0) discard;
-	vec3 col = mix(vec3(dot(tint, vec3(0.33))), tint, 0.72) * (0.78 + 0.3 * fract(rnd * 31.7));
+	float r2 = fract(rnd * 13.0);
+	float r3 = fract(rnd * 71.3);
+	vec3 base = mix(vec3(dot(tint, vec3(0.33))), tint, 0.78) * (0.8 + 0.28 * fract(rnd * 31.7));
+	vec3 col = base;
+	float shade = 1.0;
 	if (head < 0.0) {
+		vec2 hp = (m - hc) / 0.1;
+		float nz = sqrt(max(0.0, 1.0 - dot(hp, hp)));
 		col = skin;
-		col = mix(col, tint * 0.25 + vec3(0.04), step(0.97, m.y) * step(0.5, fract(rnd * 13.0)));
+		// yüz: göz ve kaş gölgesi, burun altı, ağız
+		float eyes = step(abs(abs(hp.x) - 0.36), 0.13) * step(abs(hp.y - 0.08), 0.07);
+		col *= 1.0 - 0.45 * eyes - 0.2 * step(abs(hp.x), 0.22) * step(abs(hp.y + 0.42), 0.06);
+		// saç (çoğu koyu, bazıları sarı/kızıl; birkaçı kel); r3>0.86 şapka (takım renginde)
+		vec3 hair = r2 < 0.55 ? vec3(0.06, 0.045, 0.035) : (r2 < 0.8 ? vec3(0.22, 0.14, 0.08) : (r2 < 0.93 ? vec3(0.62, 0.48, 0.26) : vec3(0.45, 0.2, 0.08)));
+		float hline = 0.32 + 0.25 * fract(rnd * 3.7) - 0.2 * step(0.5, abs(hp.x));
+		if (r3 > 0.86) {
+			if (hp.y > 0.22) { col = tint * 0.9; }
+			if (hp.y > 0.1 && hp.y < 0.26 && abs(hp.x) < 0.9) { col = tint * 0.55; }
+		} else if (r2 < 0.96 && hp.y > hline) {
+			col = hair;
+		}
+		shade = 0.5 + 0.5 * nz - 0.12 * hp.x;
+	} else if (neck < 0.0 && body >= 0.0 && arm >= 0.0) {
+		col = skin * 0.72;
 	} else if (arm < 0.0 && body >= 0.0) {
-		col = m.y > 1.05 ? skin : tint;
+		col = m.y > 1.05 ? skin : base;
+		shade = 0.85;
+	} else {
+		float nx = clamp(m.x / bw, -1.0, 1.0);
+		shade = 0.55 + 0.45 * sqrt(1.0 - nx * nx) - 0.1 * nx;
+		// kollar gövdenin yanında: iki koyu çizgi; omuz üstü aydınlık; yaka V
+		shade *= 1.0 - 0.28 * smoothstep(0.08, 0.0, abs(abs(m.x) - bw * 0.72)) * step(m.y, 0.7) * (1.0 - arms);
+		shade *= 1.0 + 0.12 * smoothstep(0.62, 0.74, m.y);
+		if (m.y > 0.68 && abs(m.x) < 0.07 - (0.76 - m.y) * 0.6) { col = skin * 0.85; }
+		// forma şeridi / iki renk (bazıları), atkı
+		if (fract(rnd * 17.3) > 0.7 && abs(m.y - 0.5) < 0.05) { col = vec3(1.0) - base * 0.55; }
+		if (scarf > 0.5 && abs(m.y - 0.66) < 0.035) { col = vec3(1.0) - tint * 0.6; }
 	}
-	if (scarf > 0.5 && body < 0.0 && abs(m.y - 0.66) < 0.035) {
-		col = vec3(1.0) - tint * 0.6;
-	}
-	ALBEDO = col * (0.82 + 0.18 * m.y) * light_k;
+	// alt kısım öndeki koltukların gölgesinde
+	shade *= mix(0.55, 1.0, smoothstep(0.08, 0.45, m.y));
+	ALBEDO = col * shade * light_k;
 	ROUGHNESS = 0.95;
 }

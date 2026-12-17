@@ -65,6 +65,10 @@ class Geo:
 		root.add_child(mi)
 		return mi
 
+## Telefon görünümü (OS mobile; masaüstünde DERBI_MOBILE=1 ile denenir)
+static func phone() -> bool:
+	return OS.has_feature("mobile") or OS.get_environment("DERBI_MOBILE") == "1"
+
 static func tod() -> int:
 	if time_of_day >= 0:
 		return time_of_day
@@ -201,7 +205,8 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = [1.0, 1.1, 1.08][t]
 	env.tonemap_white = 8.0
-	env.glow_enabled = q >= 1 and not OS.has_feature("mobile")
+	# 3.2: telefonda da en yüksek kalitede parlama (mobil işleyici destekler)
+	env.glow_enabled = q >= (2 if phone() else 1)
 	env.glow_intensity = [0.35, 0.6, 0.85][t]
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.03 if t == 0 else 0.08
@@ -212,8 +217,9 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.fog_density = [0.0007, 0.0011, 0.0013][t] * (2.2 if rain else 1.0)
 	env.fog_sky_affect = 0.25
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.05
-	env.adjustment_saturation = [0.98, 1.02, 0.94][t] * (0.88 if rain else 1.0)
+	# Telefonda yayın rengi katmanı (ekran kopyası) kapalı: kontrast/doygunluk burada telafi edilir (3.2)
+	env.adjustment_contrast = 1.15 if phone() else 1.05
+	env.adjustment_saturation = [0.98, 1.02, 0.94][t] * (0.88 if rain else 1.0) * (1.06 if phone() else 1.0)
 	we.environment = env
 	root.add_child(we)
 	var sun := DirectionalLight3D.new()
@@ -240,10 +246,10 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 		fill.rotation_degrees = Vector3(-60, 152, 0)
 		fill.light_color = Color(0.9, 0.94, 1.0)
 		fill.light_energy = 0.55
-	sun.shadow_enabled = q >= (2 if OS.has_feature("mobile") else 1)
+	sun.shadow_enabled = q >= (2 if phone() else 1)
 	sun.shadow_opacity = 0.8 if t != 2 else 0.7
 	sun.shadow_blur = 1.2
-	sun.directional_shadow_max_distance = 70.0 if OS.has_feature("mobile") else 95.0
+	sun.directional_shadow_max_distance = 70.0 if phone() else 95.0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # tek gölge geçişi (telefonda deri hesaplı oyuncular iki kez çizilmesin)
 	root.add_child(sun)
 	root.add_child(fill)
@@ -424,7 +430,7 @@ void fragment(){
 	_crowd(root, q, rows_info, out, home_a, home_b, away_a, away_b)
 
 static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home_a: Color, home_b: Color, away_a: Color, away_b: Color) -> void:
-	var density: float = ([0.18, 0.3, 0.45] if OS.has_feature("mobile") else [0.3, 0.55, 0.86])[q]
+	var density: float = ([0.2, 0.45, 0.7] if phone() else [0.3, 0.55, 0.86])[q]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var nl := _loop_n()

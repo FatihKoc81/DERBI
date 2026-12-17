@@ -187,6 +187,19 @@
   `drib_tgt=1` yazar, Footballer.tick yumuşatır; sol ayak iç dokunuşu + baş aşağı + kollar açık), yeni sevinçler `cel_plane`
   (uçak) ve `cel_fist` (haykırma; parmak kemiği yok, eller açık). Sevinç listesi 7 elemanlı, yine tek rng çağrısı. `_face_shot.gd`
   ANIM/T/CY/CZ/LY ortam değişkenleri. Cihazda denenmedi.
+- 3.2.0 (sahip 2026-12-17: "topu rakipten zor alıyorum, kolay kaptırıyorum; pas/orta/ara pas adamımı, şut kaleyi bulmuyor; adam
+  değiştirince topun arkasındakini seçiyor; süre ayarlanabilsin, 5 dk başlasın, 30 dk seçilebilsin"): oynanış. `_try_tackle`: insan
+  menzili +0.35 m, şans +0.32 ve en az 0.55, kazanınca %88 topa sahip olur, başarısızlıkta sersemleme yarı; YZ insan top sürücüsüne
+  −0.24 (önden değilse −0.34), deneme sıklığı yarı, `_steal_checks` insan çarpanı 0.2, insanın ağır dokunuşu ×0.4. Yalnız A (baskı)
+  1.7 m'de kendiliğinden faulsüz ayak uzatır. İnsan pası: sapma 0.07 rad×hata (eskiden 0.15), hız sapması 0.05, baskı çarpanı 1.15;
+  orta hatası ×0.7 ve orta alıcısı `recv_auto` ile topa koşar. Şut 23-35 m/s (eskiden 21-33), insan hatası ×0.4, aşırı güç eşiği 1.12,
+  insan nişan yüksekliği ≤1.85 m. `_switch_cost`: "ön" savunmada kendi kalemiz yönü (top hızlıysa top yönüyle karışık), topun
+  gerisindeki oyuncu cezalı (eskiden tersiydi). `DURATIONS` [3,5,8,10,15,20,30], varsayılan 5; kayıt anahtarı `sure_dk` (dakika),
+  eski `sure` okunmaz (herkes bir kez 5 dk). Ölçüm aracı `_play_test.gd` (eski→yeni: şut 80 denemede gol 21→36, insan müdahalesi
+  143→~170/200, YZ'nin insandan alması 111→~70-90/200, değiştirme doğru). Telefon görüntüsü: `Stadium.phone()` (masaüstünde
+  DERBI_MOBILE=1 ile denenir), telefonda FSR 1 [0.7, 0.85, 1.0], en yüksek kalitede parlama, kontrast 1.15/doygunluk ×1.06 (yayın
+  katmanı telefonda kapalı), seyirci yoğunluğu [0.2, 0.45, 0.7]; seyirci kartında boy/en farkı, gövde/baş gölgesi, saç, şapka, yüz,
+  yaka; LED pano ızgarası uzakta söner (hare). Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

@@ -21,9 +21,13 @@ void fragment() {
 		col = mix(c1.rgb, c2.rgb, step(0.5, ch));
 	}
 	// LED ızgara dokusu
-	vec2 g = fract(vec2(wp.x + wp.z, wp.y) * 22.0);
+	vec2 gk = vec2(wp.x + wp.z, wp.y) * 22.0;
+	vec2 g = fract(gk);
 	float led = smoothstep(0.0, 0.2, g.x) * smoothstep(0.0, 0.2, g.y) * (1.0 - smoothstep(0.8, 1.0, g.x)) * (1.0 - smoothstep(0.8, 1.0, g.y));
-	col *= 0.78 + 0.22 * led;
+	// 3.2: ızgara piksel boyutuna yaklaşınca ortalamaya söner (yakın/yan açıda hare deseni olmasın)
+	vec2 fw = fwidth(gk);
+	float fade = 1.0 - smoothstep(0.25, 0.6, max(fw.x, fw.y));
+	col *= mix(0.88, 0.78 + 0.22 * led, fade);
 	float fl = flash * (0.6 + 0.4 * step(0.5, fract(TIME * 4.0)));
 	col = mix(col, flash_col.rgb, fl);
 	ALBEDO = col * bright;

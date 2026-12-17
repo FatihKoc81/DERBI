@@ -1,17 +1,17 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 35
-const VERSION_NAME := "3.1.0"
+const VERSION_CODE := 36
+const VERSION_NAME := "3.2.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
-const DURATIONS := [4, 6, 8, 10]          # gerçek dakika (iki yarı toplamı)
+const DURATIONS := [3, 5, 8, 10, 15, 20, 30]   # gerçek dakika (iki yarı toplamı); 3.2: varsayılan 5, en çok 30
 const CAMERA_NAMES := ["TV YAYINI", "DİNAMİK GENİŞ", "YAYIN", "YAKIN", "GENİŞ"]
 const QUALITY_NAMES := ["DÜŞÜK", "ORTA", "YÜKSEK"]
 
 var difficulty := 1
-var duration_idx := 0
+var duration_idx := 1
 var camera_mode := 0
 var quality := 2
 var night := false
@@ -66,11 +66,13 @@ func _ready() -> void:
 var _loaded_once := false
 
 ## Kare hızı: 60 FPS (varsayılan), 30 FPS pil tasarrufu, ya da ekran yenileme hızı (fizik adımı ekrana eşit, 90/120 Hz).
-## Telefonda 3B sahne biraz düşük çözünürlükte çizilir (arayüz tam çözünürlükte); kalite kademesine göre.
+## Telefonda 3B sahne düşük/orta kalitede biraz düşük çözünürlükte çizilir (FSR) (arayüz tam çözünürlükte); kalite kademesine göre.
 func apply_render_scale(vp: Viewport) -> void:
-	if OS.has_feature("mobile") and vp:
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		vp.scaling_3d_scale = [0.7, 0.8, 0.9][clampi(quality, 0, 2)]
+	if Stadium.phone() and vp:
+		# 3.2: FSR 1 (keskinleştirerek büyütür); en yüksek kalitede tam çözünürlük
+		vp.scaling_3d_scale = [0.7, 0.85, 1.0][clampi(quality, 0, 2)]
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if vp.scaling_3d_scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+		vp.fsr_sharpness = 0.3
 
 func apply_fps() -> void:
 	if OS.has_feature("editor"):
@@ -169,7 +171,8 @@ func _load() -> void:
 		return
 	_loaded_once = true
 	difficulty = int(cfg.get_value("ayar", "zorluk", difficulty))
-	duration_idx = int(cfg.get_value("ayar", "sure", duration_idx))
+	# 3.2: süre dakika olarak saklanır; eski sıra numarası (4/6/8/10 dk) yerine bir kez 5 dk ile başlar
+	duration_idx = maxi(0, DURATIONS.find(int(cfg.get_value("ayar", "sure_dk", 5))))
 	camera_mode = int(cfg.get_value("ayar", "kamera", camera_mode))
 	if not bool(cfg.get_value("ayar", "kamera3", false)):
 		camera_mode = 0          # 3.0.0: yeni varsayılan TV YAYINI kamerası (yakın konsol yayın açısı)
@@ -208,7 +211,7 @@ func save() -> void:
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("ayar", "zorluk", difficulty)
-	cfg.set_value("ayar", "sure", duration_idx)
+	cfg.set_value("ayar", "sure_dk", DURATIONS[duration_idx])
 	cfg.set_value("ayar", "kamera", camera_mode)
 	cfg.set_value("ayar", "kamera2", true)
 	cfg.set_value("ayar", "kamera3", true)

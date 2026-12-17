@@ -168,7 +168,7 @@ func _ready() -> void:
 		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var pm := ShaderMaterial.new()
 		pm.shader = load("res://shaders/broadcast.gdshader")
-		post.visible = not OS.has_feature("mobile")   # telefonda ekran kopyası pahalı (2.14: ağır çekim)
+		post.visible = not Stadium.phone()   # telefonda ekran kopyası pahalı (2.14: ağır çekim)
 		pm.set_shader_parameter("sharpen", 0.2 if GS.quality == 1 else 0.35)
 		pr.material = pm
 		post.add_child(pr)
@@ -779,6 +779,9 @@ func _human_update(delta: float) -> void:
 		p.stamina = clampf(p.stamina - 0.05 * delta, 0.0, 1.0)
 		if opp_ball and dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and not p.busy():
 			_try_tackle(p, false, true)
+	# 3.2: yalnız A ile baskıda da top sahibine 1.7 m'den yakınken kendiliğinden faulsüz ayak uzatır
+	if pressing and not full_press and opp_ball and dist2d(p.position, holder.position) < 1.7 and p.tackle_cd <= 0.0 and not p.busy():
+		_try_tackle(p, false, true)
 	if jockey:
 		p.turn_toward(flat(holder.position - p.position), 10.0, delta)
 	if auto_recv and dist2d(p.position, ball.position) < 12.0:
@@ -866,8 +869,19 @@ func _call_second_press() -> void:
 
 ## Adam değiştirme maliyeti: topa uzaklık + topun gerisinde (kendi kalemize doğru) kalan adama güçlü ceza (L1 öndeki adamı seçer).
 func _switch_cost(q: Footballer, target: Vector3) -> float:
-	var behind := maxf(0.0, -rel_x(human_team, q.position.x - target.x) - 1.5)
-	return dist2d(q.position, target) + behind * 1.1
+	# 3.2 (sahip: "topun önündeki değil arkasındaki oyuncuyu seçiyor"): "ön" savunmada topla kendi kalemiz
+	# arasındaki taraf, top hızlı gidiyorsa topun gittiği yön. Topun gerisinde kalan (yetişemeyecek) oyuncu cezalı.
+	var ahead := Vector3(-dir_of(human_team), 0, 0)
+	var bv := flat(ball.vel)
+	if holder != null and holder.team == human_team:
+		ahead = Vector3(dir_of(human_team), 0, 0)
+	elif holder == null and bv.length() > 5.0:
+		ahead = (bv.normalized() * 0.7 + ahead * 0.3).normalized()
+	elif holder != null:
+		ahead = (ahead * 0.7 + flat(holder.vel).limit_length(1.0) * 0.3).normalized()
+	var rel := flat(q.position - target)
+	var behind := maxf(0.0, -rel.dot(ahead) - 1.0)
+	return rel.length() + behind * 1.4
 
 func _manual_switch(stick: Vector3) -> void:
 	var best: Footballer = null
@@ -1269,10 +1283,11 @@ func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {})
 	var d := to.length()
 	# Baskı altında ve uzun paslarda isabet düşer; hız da biraz sapar (top bazen taca / kale vuruşuna gider)
 	if _nearest_opp_dist(p) < 2.5:
-		acc_err *= 1.5
+		acc_err *= 1.15 if p.team == human_team else 1.5
 	acc_err *= 1.0 + clampf((d - 18.0) / 40.0, 0.0, 0.8)
-	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * (0.15 if p.team == human_team else 0.3))
-	var sp_err := 1.0 + rng.randf_range(-1, 1) * acc_err * (0.1 if p.team == human_team else 0.18)
+	# 3.2: insan pası adamını bulsun (sapma eskinin yarısı)
+	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * (0.07 if p.team == human_team else 0.3))
+	var sp_err := 1.0 + rng.randf_range(-1, 1) * acc_err * (0.05 if p.team == human_team else 0.18)
 	var v: Vector3
 	if kind == "lob":
 		var ang_d := _lob_ang(d, ch, p.team == human_team)
@@ -1400,6 +1415,8 @@ func _cross(p: Footballer, stick: Vector3) -> void:
 			bs = sc
 			best = q
 	pass_kind = "cross"
+	recv_auto = true      # 3.2: ortanın alıcısı (insan) topun ineceği yere kendiliğinden koşar
+	recv_free = false
 	# Uzun basış: daha sert ve düz (yarı yükseklikte kesme orta); kısa basış: yüksek, yumuşak orta
 	var ch := clampf(charge, 0.0, 1.2) if p.team == human_team else 0.4
 	var ang_d := lerpf(30.0, 17.0, clampf(ch / 1.2, 0.0, 1.0))
@@ -1412,7 +1429,8 @@ func _cross(p: Footballer, stick: Vector3) -> void:
 			sol = _lob_solve(dist2d(ball.position, bt), ang_d, 1.6)
 			bt = _clamp_pitch(best.position + flat(best.vel) * minf(sol.y, 1.4) * 0.75, 1.0)
 		box_target = bt
-	var cerr: float = (1.15 - p.stat("passing")) * (1.4 if p.team == human_team else 4.0)
+		pass_pt = bt
+	var cerr: float = (1.15 - p.stat("passing")) * (0.7 if p.team == human_team else 4.0)
 	box_target += Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * cerr
 	var to := flat(box_target - ball.position)
 	var d := to.length()
@@ -1438,8 +1456,9 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 		aim_z = -signf(p.position.z + rng.randf_range(-0.5, 0.5)) * 2.3
 	var pw := clampf(power, 0.15, 1.2)
 	# 2.16: şutlar sert ve düz (eskiden 14-29 m/s ve yüksek kavis: orta gibi görünüyordu)
-	var speed := lerpf(21.0, 33.0, minf(pw, 1.0)) * (0.84 if finesse else 1.0) * float({"bicycle": 0.92, "volley": 1.08, "half_volley": 1.06}.get(air_kind, 1.0))
-	var err: float = (1.12 - p.stat("shooting")) * 2.6 + d * 0.04 + maxf(0.0, pw - 0.95) * 4.0
+	# 3.2: daha sert (23-35 m/s)
+	var speed := lerpf(23.0, 35.0, minf(pw, 1.0)) * (0.84 if finesse else 1.0) * float({"bicycle": 0.92, "volley": 1.08, "half_volley": 1.06}.get(air_kind, 1.0))
+	var err: float = (1.12 - p.stat("shooting")) * 2.6 + d * 0.04 + maxf(0.0, pw - (1.12 if p.team == human_team else 0.95)) * 4.0
 	err *= float({"bicycle": 1.7, "volley": 1.3, "half_volley": 1.12}.get(air_kind, 1.0))
 	if p.team != human_team:
 		err *= float(diff.shot_err)
@@ -1448,16 +1467,18 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	if finesse:
 		err *= 0.7
 	if p.team == human_team:
-		err *= 0.6   # 2.17: insan şutları daha isabetli
+		err *= 0.4   # 2.17/3.2: insan şutları daha isabetli
 	if pen_active:
 		err *= 0.45
 	var pressure := _nearest_opp_dist(p)
 	if pressure < 2.0:
 		err *= 1.4
 	var aim_y := lerpf(0.3, 1.75, clampf(pw * 0.9, 0.0, 1.0)) + maxf(0.0, pw - 1.0) * 2.0 - (0.25 if air_kind == "volley" else 0.0)
+	if p.team == human_team:
+		aim_y = minf(aim_y, 1.85 + maxf(0.0, pw - 1.15) * 4.0)   # 3.2: dolu basış topu auta değil üst köşeye
 	var tgt := Vector3(g.x, aim_y, aim_z + rng.randf_range(-1, 1) * err)
 	if p.team == human_team:
-		tgt.y += rng.randf_range(-0.6, 0.8) * err * 0.5
+		tgt.y += rng.randf_range(-0.6, 0.5) * err * 0.5
 	else:
 		tgt.y += rng.randf_range(-0.6, 1.0) * err * 0.7
 	var flat_to := flat(tgt - ball.position)
@@ -1579,7 +1600,8 @@ func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 		return
 	if holder == null or holder.team == p.team or holder.role == "GK" and keeper_hold > 0.0:
 		return
-	if dist2d(p.position, holder.position) > (2.2 if clean else 2.1):
+	var reach := (2.2 if clean else 2.1) + (0.35 if p.team == human_team else 0.0)   # 3.2: insan ayağı biraz daha uzağa yetişir
+	if dist2d(p.position, holder.position) > reach:
 		return
 	var front := flat(p.position - holder.position).normalized().dot(holder.forward())
 	var chance := 0.28 + (p.stat("defending") - holder.stat("dribbling") * 0.6 - 0.2) + front * 0.12 + (0.1 if p.stance == PlayerModel.ST_JOCKEY else 0.0)
@@ -1588,15 +1610,17 @@ func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 	if clean:
 		chance += 0.06
 	# 2.17: insan topu daha kolay kapar, YZ insandan daha zor alır
+	# 3.2 (sahip: "topu rakipten zor alıyorum, kolay kaptırıyorum"): insan +0.3 ve en az %45; YZ insandan çok daha zor alır,
+	# arkadan gelen / yandan gelen YZ insan top sürücüsünü kolay düşüremez (top koruma)
 	if p.team == human_team:
-		chance += 0.16
+		chance = maxf(chance + 0.32, 0.55)
 	elif holder.team == human_team:
-		chance -= 0.08
+		chance -= 0.24 + (0.1 if front < 0.2 else 0.0)
 	p.play("kick", 1.0)
 	if rng.randf() < chance:
 		var loser := holder
 		p.ms.kapma += 1
-		if rng.randf() < (0.75 if p.team == human_team else 0.55):
+		if rng.randf() < (0.88 if p.team == human_team else 0.55):
 			_gain(p)
 		else:
 			holder = null
@@ -1605,7 +1629,7 @@ func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 		loser.stun = 0.45
 		sfx.play("soft", -8)
 	else:
-		p.stun = 0.25 if clean else 0.4
+		p.stun = (0.25 if clean else 0.4) * (0.5 if p.team == human_team else 1.0)
 		if clean:
 			return
 		var foul_p := 0.13 + (0.25 if front < -0.4 else (0.08 if front < 0.2 else 0.0)) + (0.05 if styles[p.team] == "press" else 0.0) - p.stat("defending") * 0.08
@@ -1622,7 +1646,7 @@ func _slide_contact(p: Footballer) -> void:
 		var victim := holder
 		var ball_d := dist2d(foot, ball.position)
 		var body_d := dist2d(foot, victim.position)
-		if ball_d < (1.4 if p.team == human_team else 1.15):
+		if ball_d < (1.65 if p.team == human_team else 1.15):
 			holder = null
 			last_touch = p
 			p.ms.kapma += 1
@@ -2047,7 +2071,7 @@ func _ai_update(delta: float) -> void:
 			continue
 		# İkili mücadele: top sürene çok yakın (önünde/yanında) her savunmacı omuz omuza girer ya da ayağını uzatır
 		if holder != null and holder.team != p.team and p.tackle_cd <= 0.0 and holder.role != "GK":
-			if dist2d(p.position, holder.position) < 1.25 and rng.randf() < delta * 2.4:
+			if dist2d(p.position, holder.position) < 1.25 and rng.randf() < delta * (1.1 if holder.team == human_team else 2.4):
 				_try_tackle(p, false)
 				if p.busy():
 					continue
@@ -2075,7 +2099,7 @@ func _ai_update(delta: float) -> void:
 				sprint = dist2d(p.position, holder.position) > 4.5 - 1.6 * tac(p.team, "baski")
 				if not sprint and dist2d(p.position, holder.position) < 3.2:
 					target = p.position.lerp(target, 0.85)
-				if dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and rng.randf() < delta / float(diff.react if p.team != human_team else 0.4) * 0.55:
+				if dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and rng.randf() < delta / float(diff.react if p.team != human_team else 0.4) * (0.3 if holder.team == human_team else 0.55):
 					if rng.randf() < 0.08 and not _in_own_box(p, holder.position):
 						p.facing = atan2(holder.position.x - p.position.x, holder.position.z - p.position.z)
 						_try_tackle(p, true)
@@ -2639,7 +2663,7 @@ func _heavy_touch(p: Footballer, sp: float, ctrl: float) -> bool:
 	if _nearest_opp_dist(p) < 1.8:
 		chance += 0.06 * (1.2 - ctrl)
 	if p.team == human_team:
-		chance *= 0.7
+		chance *= 0.4
 	if chance <= 0.0 or rng.randf() >= chance:
 		return false
 	var dirv := (flat(ball.vel).normalized() * 0.6 + p.forward() * 0.4).normalized()
@@ -2658,7 +2682,7 @@ func _steal_checks() -> void:
 		if o.busy() or o == controlled:
 			continue
 		var d: float = dist2d(o.position, ball.position)
-		if d < 0.55 and rng.randf() < 0.006 * o.stat("defending") * (1.0 if o.team == human_team else float(diff.tackle) * 2.0 * (0.5 if holder.team == human_team else 1.0)):
+		if d < 0.55 and rng.randf() < 0.006 * o.stat("defending") * (1.0 if o.team == human_team else float(diff.tackle) * 2.0 * (0.2 if holder.team == human_team else 1.0)):
 			_gain(o)
 			return
 
