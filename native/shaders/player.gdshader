@@ -44,6 +44,7 @@ varying float part;
 varying vec4 wc;
 varying vec3 rp;
 varying vec2 kuv;
+#include "res://shaders/roof_shadow.gdshaderinc"
 
 void vertex() {
 	part = COLOR.r * 16.0;
@@ -258,8 +259,16 @@ void fragment() {
 	}
 	if (skin) {
 		BACKLIGHT = skin_c * vec3(0.5, 0.25, 0.18);
-		spec = 0.3;
+		// 3.3: ten daha mat (plastik parlaması yok), hafif kırmızımsı deri altı tonu
+		spec = 0.22;
+		rough = max(rough, 0.64);
+		col *= vec3(1.0, 0.97, 0.95);
+	} else if (pt != 6 && pt != 14) {
+		// 3.3: kumaş boya doygunluğu (saf ekran rengi değil)
+		col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.88);
 	}
+	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	col *= roof_tint(roof_shadow(wpos));
 	ALBEDO = col;
 	ROUGHNESS = mix(rough, rough * 0.55, wet);
 	SPECULAR = spec;

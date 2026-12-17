@@ -15,6 +15,7 @@ uniform float checker = 0.0;
 uniform float wet = 0.0;
 uniform float wear = 1.0;
 varying vec3 wp;
+#include "res://shaders/roof_shadow.gdshaderinc"
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -111,6 +112,7 @@ void fragment() {
 	L *= 0.88 + 0.12 * n3;
 	col = mix(col, vec3(0.74, 0.76, 0.72) * (0.92 + 0.08 * n2), L * 0.86);
 	col *= 1.0 - wet * 0.22;
+	col *= roof_tint(roof_shadow(wp));
 	ALBEDO = col;
 	ROUGHNESS = mix(0.82, 0.42, wet) - L * 0.12;
 	SPECULAR = mix(0.12, 0.6, wet);

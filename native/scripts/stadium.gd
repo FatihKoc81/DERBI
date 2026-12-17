@@ -197,7 +197,9 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	sky.sky_material = sm
 	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	# 3.3: ortam ışığı kısmen gökyüzünden (üst mavi, alt zemin): düz, karikatür gölgelendirme yerine yön duygusu
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.55 if t != 2 else 0.25
 	env.ambient_light_color = amb
 	env.ambient_light_energy = [0.42, 0.55, 0.5][t] * (0.85 if rain else 1.0)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -218,21 +220,23 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.fog_sky_affect = 0.25
 	env.adjustment_enabled = true
 	# Telefonda yayın rengi katmanı (ekran kopyası) kapalı: kontrast/doygunluk burada telafi edilir (3.2)
-	env.adjustment_contrast = 1.15 if phone() else 1.05
-	env.adjustment_saturation = [0.98, 1.02, 0.94][t] * (0.88 if rain else 1.0) * (1.06 if phone() else 1.0)
+	# 3.3: daha doğal yayın rengi (eski 1.15 / ×1.06 telefonda çizgi film gibi doygundu)
+	env.adjustment_contrast = 1.09 if phone() else 1.04
+	env.adjustment_saturation = [0.93, 0.98, 0.92][t] * (0.88 if rain else 1.0)
 	we.environment = env
 	root.add_child(we)
 	var sun := DirectionalLight3D.new()
 	var fill := DirectionalLight3D.new()
 	if t == 0:
-		sun.rotation_degrees = Vector3(-56, -34, 0)
-		sun.light_color = Color(1.0, 0.96, 0.88)
-		sun.light_energy = 1.25 if not rain else 0.75
+		# 3.3: biraz daha alçak güneş: uzun oyuncu gölgeleri, yakın taç çizgisinde çatı gölgesi
+		sun.rotation_degrees = Vector3(-45, -26, 0)
+		sun.light_color = Color(1.0, 0.95, 0.86)
+		sun.light_energy = 1.4 if not rain else 0.75
 		fill.rotation_degrees = Vector3(-40, 150, 0)
 		fill.light_color = Color(0.7, 0.8, 1.0)
 		fill.light_energy = 0.28
 	elif t == 1:
-		sun.rotation_degrees = Vector3(-24, -60, 0)
+		sun.rotation_degrees = Vector3(-30, -55, 0)
 		sun.light_color = Color(1.0, 0.68, 0.42)
 		sun.light_energy = 1.15 if not rain else 0.6
 		fill.rotation_degrees = Vector3(-70, 120, 0)
@@ -253,6 +257,10 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL   # tek gölge geçişi (telefonda deri hesaplı oyuncular iki kez çizilmesin)
 	root.add_child(sun)
 	root.add_child(fill)
+	# 3.3: çatı gölgesi için güneş yönü (ışık -Z yönünde gider; güneşe doğru +Z)
+	var to_sun := Basis.from_euler(sun.rotation).z.normalized()
+	var roof_k: float = 0.0 if t == 2 else ([1.0, 0.85, 0.0][t] * (0.35 if rain else 1.0))
+	RenderingServer.global_shader_parameter_set("sun_g", Vector4(to_sun.x, to_sun.y, to_sun.z, roof_k))
 	out["sun"] = sun
 	out["env"] = env
 
@@ -271,8 +279,10 @@ static func _pitch(root: Node3D, q: int) -> ShaderMaterial:
 		mat.set_shader_parameter("g1", Color(0.15, 0.4, 0.09))
 		mat.set_shader_parameter("g2", Color(0.11, 0.32, 0.07))
 	else:
-		mat.set_shader_parameter("g1", Color(0.15, 0.34, 0.08))
-		mat.set_shader_parameter("g2", Color(0.11, 0.265, 0.06))
+		mat.set_shader_parameter("g1", Color(0.135, 0.3, 0.075))
+		mat.set_shader_parameter("g2", Color(0.108, 0.25, 0.062))
+	# 3.3: saha dışı çim sahadan koyu ve mat (açık yeşil şerit oyuncak gibi görünüyordu)
+	mat.set_shader_parameter("surround", Color(0.07, 0.155, 0.048) if t != 2 else Color(0.05, 0.12, 0.035))
 	mat.set_shader_parameter("pattern", 1.0 if (hash(team_names[0]) % 3 == 0) else 0.0)
 	mat.set_shader_parameter("wet", 0.85 if rain else 0.0)
 	mi.material_override = mat
@@ -352,7 +362,8 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	var home_b: Color = fan_colors[1] if fan_colors.size() > 1 else Color(0.9, 0.9, 0.9)
 	var away_a: Color = fan_colors[2] if fan_colors.size() > 2 else Color(0.7, 0.1, 0.1)
 	var away_b: Color = fan_colors[3] if fan_colors.size() > 3 else Color(0.1, 0.1, 0.1)
-	var concrete := Color(0.5, 0.51, 0.55) if not night_like else Color(0.34, 0.35, 0.39)
+	# 3.3: koyu beton (açık gri basamaklar boş koltukları oyuncak gibi parlatıyordu)
+	var concrete := Color(0.3, 0.31, 0.34) if not night_like else Color(0.22, 0.23, 0.26)
 	var gt := Geo.new()       # basamaklar
 	var gr := Geo.new()       # koltuk yüzleri
 	var gw := Geo.new()       # duvarlar
@@ -385,8 +396,8 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	_ring(gt, top_d, 29.0, top_y, top_y)
 	var stand_mat := ShaderMaterial.new()
 	stand_mat.shader = load("res://shaders/stand.gdshader")
-	stand_mat.set_shader_parameter("seat_a", home_a.darkened(0.1))
-	stand_mat.set_shader_parameter("seat_b", home_b)
+	stand_mat.set_shader_parameter("seat_a", home_a.darkened(0.35).lerp(Color(0.2, 0.2, 0.22), 0.25))
+	stand_mat.set_shader_parameter("seat_b", home_b.darkened(0.25))
 	stand_mat.set_shader_parameter("concrete", concrete)
 	gr.instance(root, stand_mat)
 	gt.instance(root, _m(concrete * 0.92, 0.95))
@@ -400,7 +411,7 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	rmat.set_shader_parameter("c2", home_b)
 	rmat.set_shader_parameter("style", 1.0)
 	rmat.set_shader_parameter("speed", 0.12)
-	rmat.set_shader_parameter("bright", 1.3 if t == 0 else 1.9)
+	rmat.set_shader_parameter("bright", 0.85 if t == 0 else 1.5)
 	rib.instance(root, rmat)
 	out["ribbon"] = rmat
 	# VIP camları (en üst sıra ile çatı arası)
@@ -434,7 +445,9 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var nl := _loop_n()
-	var palette := [Color(0.9, 0.9, 0.9), Color(0.1, 0.1, 0.12), Color(0.3, 0.32, 0.38), Color(0.55, 0.42, 0.3), Color(0.2, 0.35, 0.6), Color(0.6, 0.15, 0.15)]
+	# 3.3: gündelik giysiler (koyu mont, kot, gri, bej, beyaz) ağırlıklı; takım rengi oranı daha az
+	var palette := [Color(0.82, 0.82, 0.8), Color(0.07, 0.07, 0.08), Color(0.24, 0.25, 0.29), Color(0.42, 0.36, 0.28), Color(0.16, 0.24, 0.4),
+		Color(0.45, 0.13, 0.13), Color(0.12, 0.2, 0.14), Color(0.55, 0.5, 0.42), Color(0.1, 0.12, 0.2), Color(0.35, 0.35, 0.36)]
 	var buf := PackedFloat32Array()
 	var n := 0
 	for R in rows_info:
@@ -464,10 +477,10 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 				var col: Color
 				var r := rng.randf()
 				if away:
-					col = away_a if r < 0.7 else (away_b if r < 0.85 else palette[rng.randi() % palette.size()])
+					col = away_a if r < 0.55 else (away_b if r < 0.68 else palette[rng.randi() % palette.size()])
 				else:
-					col = home_a if r < 0.6 else (home_b if r < 0.75 else palette[rng.randi() % palette.size()])
-				col = col * rng.randf_range(0.82, 1.08)
+					col = home_a if r < 0.42 else (home_b if r < 0.52 else palette[rng.randi() % palette.size()])
+				col = col * rng.randf_range(0.66, 1.0)
 				var o := Vector3(pos.x, y - 0.06, pos.y)
 				buf.append_array([x.x, 0.0, z.x, o.x, x.y, 1.0, z.y, o.y, x.z, 0.0, z.z, o.z,
 					col.r, col.g, col.b, 1.0, rng.randf(), rng.randf(), rng.randf(), 1.0 if away else 0.0])

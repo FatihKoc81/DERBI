@@ -200,6 +200,12 @@
   DERBI_MOBILE=1 ile denenir), telefonda FSR 1 [0.7, 0.85, 1.0], en yüksek kalitede parlama, kontrast 1.15/doygunluk ×1.06 (yayın
   katmanı telefonda kapalı), seyirci yoğunluğu [0.2, 0.45, 0.7]; seyirci kartında boy/en farkı, gövde/baş gölgesi, saç, şapka, yüz,
   yaka; LED pano ızgarası uzakta söner (hare). Cihazda denenmedi.
+- 3.3.0 (sahip 2026-12-17: "hâlâ çocuk oyunu gibi", "düzgün yap"): görüntü gerçekçiliği. Çatı gölgesi analitik
+  (`shaders/roof_shadow.gdshaderinc`, genel uniform `sun_g` = güneşe yön + güç, project.godot [shader_globals]; `Stadium._environment`
+  ayarlar, gece 0): saha, tribün, seyirci ve oyuncular çatının altında soğuk gölgede; gölge haritası gerekmez, tüm kalitelerde.
+  Ortam ışığı %55 gökyüzünden (gece %25). Telefonda kontrast 1.09, doygunluk [0.93,0.98,0.92] (eski 1.15/×1.06 neon). Gündüz
+  güneşi (-45,-26), akşam (-30,-55). Çim zeytin tonu, saha dışı koyu. Ten mat (spec 0.22, rough ≥0.64), kumaş doygunluğu 0.88.
+  Beton koyu (0.3), koltuklar soluk, seyircide gündelik giysi ağırlıklı ve koyu; tribün şerit ekranı sönük. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

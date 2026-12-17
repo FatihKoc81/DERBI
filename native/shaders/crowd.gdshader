@@ -13,6 +13,8 @@ varying vec3 skin;
 varying float arms;
 varying float scarf;
 varying float rnd;
+varying vec3 cwp;
+#include "res://shaders/roof_shadow.gdshaderinc"
 
 void vertex() {
 	vec4 c = INSTANCE_CUSTOM;
@@ -21,6 +23,7 @@ void vertex() {
 	rnd = c.y;
 	float ph = c.y * 6.2831853;
 	vec3 o = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	cwp = o + vec3(0.0, 0.9, 0.0);
 	float ang = atan(o.z, o.x);
 	float w = 0.0;
 	if (wave > -5.0) {
@@ -103,6 +106,6 @@ void fragment() {
 	}
 	// alt kısım öndeki koltukların gölgesinde
 	shade *= mix(0.55, 1.0, smoothstep(0.08, 0.45, m.y));
-	ALBEDO = col * shade * light_k;
+	ALBEDO = col * shade * light_k * roof_tint(roof_shadow(cwp));
 	ROUGHNESS = 0.95;
 }

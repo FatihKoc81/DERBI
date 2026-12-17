@@ -6,6 +6,7 @@ uniform vec3 seat_b : source_color = vec3(0.85, 0.85, 0.88);
 uniform vec3 concrete : source_color = vec3(0.45, 0.46, 0.5);
 uniform float block = 26.0;
 varying vec3 wp;
+#include "res://shaders/roof_shadow.gdshaderinc"
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float cell = fract(UV.x);
@@ -25,7 +26,7 @@ void fragment() {
 	}
 	seat *= 1.0 - aisle;
 	vec3 col = mix(concrete * (0.9 + 0.1 * UV.y), sc * (0.75 + 0.35 * UV.y), seat);
-	ALBEDO = col;
+	ALBEDO = col * roof_tint(roof_shadow(wp));
 	ROUGHNESS = mix(0.92, 0.5, seat);
 	SPECULAR = mix(0.15, 0.4, seat);
 }

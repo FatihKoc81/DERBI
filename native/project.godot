@@ -40,3 +40,10 @@ anti_aliasing/quality/screen_space_aa.mobile=1
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/directional_shadow/size.mobile=2048
 environment/defaults/default_clear_color=Color(0.015, 0.025, 0.045, 1)
+
+[shader_globals]
+
+sun_g={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
