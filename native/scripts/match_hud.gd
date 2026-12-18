@@ -1037,13 +1037,17 @@ func _build_touch() -> void:
 	pause_b.focus_mode = Control.FOCUS_NONE
 	pause_b.anchor_left = 1.0
 	pause_b.anchor_right = 1.0
-	pause_b.offset_left = -130
-	pause_b.offset_right = -40
-	pause_b.offset_top = 28
-	pause_b.offset_bottom = 108
-	pause_b.add_theme_font_size_override("font_size", 40)
-	pause_b.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0.3), 10))
-	pause_b.add_theme_stylebox_override("hover", _sb(Color(0, 0, 0, 0.3), 10))
+	# 3.18.0: kalabalık tribün üstünde görünmüyordu; diğer dokunmatik tuşlar gibi koyu, çerçeveli yuvarlak tuş
+	pause_b.offset_left = -126
+	pause_b.offset_right = -42
+	pause_b.offset_top = 96
+	pause_b.offset_bottom = 180
+	pause_b.add_theme_font_size_override("font_size", 34)
+	pause_b.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	pause_b.add_theme_constant_override("outline_size", 0)
+	pause_b.add_theme_stylebox_override("normal", _sb(Color(0.02, 0.04, 0.1, 0.62), 42, Color(1, 1, 1, 0.45), 3))
+	pause_b.add_theme_stylebox_override("hover", _sb(Color(0.02, 0.04, 0.1, 0.62), 42, Color(1, 1, 1, 0.45), 3))
+	pause_b.add_theme_stylebox_override("pressed", _sb(Color(0.1, 0.14, 0.25, 0.8), 42, Color(1, 1, 1, 0.7), 3))
 	pause_b.pressed.connect(toggle_pause)
 	touch_root.add_child(pause_b)
 	_update_touch_visibility()
