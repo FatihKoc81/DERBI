@@ -764,6 +764,20 @@ func _run() -> void:
 		_fail(["Analog + düğme aynı anda çalışmadı (%s, analog %.2f)" % [want, hud.touch_stick.length()]])
 		return
 	print("MULTITOUCH OK: " + want)
+	# Analog tabanı parmağı izler: sağa çok çekip hemen sola dönünce analog anında sola dönmeli
+	var c0 := Vector2(vp.x * 0.2, vp.y * 0.75)
+	_touch(0, c0, true)
+	_drag(0, c0 + Vector2(300, 0))
+	var right_v: Vector2 = hud.touch_stick
+	_drag(0, c0 + Vector2(100, 0))
+	var left_v: Vector2 = hud.touch_stick
+	_drag(0, c0 + Vector2(187, 0))
+	var small_v: Vector2 = hud.touch_stick
+	_touch(0, c0 + Vector2(187, 0), false)
+	if right_v.x < 0.99 or left_v.x > -0.6 or small_v.length() > 0.001:
+		_fail(["Analog tabanı parmağı izlemiyor: sağ %.2f, geri dönüş %.2f, ölü bölge %.2f" % [right_v.x, left_v.x, small_v.length()]])
+		return
+	print("STICK FOLLOW OK: sağ %.2f → geri dönüş %.2f" % [right_v.x, left_v.x])
 	h.queue_free()
 	await process_frame
 	paused = false

@@ -29,6 +29,7 @@ var _stick_base: Panel
 var _btns := {}
 var _attacking := true
 const STICK_HOME := Vector2(324, 804)
+const STICK_R := 110.0
 var _home: Dictionary
 var _away: Dictionary
 var font_big := 46
@@ -1065,9 +1066,17 @@ func _input(event: InputEvent) -> void:
 			_place_stick(STICK_HOME)
 	elif event is InputEventScreenDrag and event.index == _stick_idx:
 		var pos2: Vector2 = event.position
-		var v := (pos2 - _stick_center) / 110.0
-		touch_stick = v.limit_length(1.0)
-		_knob.position = _stick_center + touch_stick * 110.0 - _knob.size * 0.5
+		# 3.6: parmak halkanın dışına çıkınca analog tabanı parmağı izler (ters yöne dönmek için geri yürümek gerekmez);
+		# küçük ölü bölge, tam hız halkanın %80'inde
+		var dv := pos2 - _stick_center
+		if dv.length() > STICK_R * 1.1:
+			_stick_center = pos2 - dv.normalized() * STICK_R * 1.1
+			_stick_base.position = _stick_center - _stick_base.size * 0.5
+			dv = pos2 - _stick_center
+		var raw := dv.length() / STICK_R
+		var mag := clampf((raw - 0.1) / 0.7, 0.0, 1.0)
+		touch_stick = dv.normalized() * maxf(mag, 0.09) if raw > 0.1 else Vector2.ZERO
+		_knob.position = _stick_center + dv.limit_length(STICK_R) - _knob.size * 0.5
 
 var _touch_btn := {}   # parmak -> düğme
 

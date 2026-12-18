@@ -221,6 +221,9 @@
 - 3.6.0 (tur 3, tribün): `stand.gdshader` kartı olmayan koltuklarda oturan seyirci çizer (baş + omuz silüeti, koltuk hash'i
   ile `fill` oranında; ev/deplasman renkleri, gündelik giysi, saç/şapka). Ek geometri yok; `fill` telefon 0.45/0.7/0.75,
   masaüstü 0.5/0.72/0.8. Tribünler boş mavi koltuk yerine dolu görünür. Cihazda denenmedi.
+- 3.7.0 (tur 4, dokunmatik analog): parmak halkanın 1.1 katından dışarı çıkınca analog tabanı parmağı izler (ters yöne
+  dönmek için parmağı geri yürütmek gerekmez); %10 ölü bölge, tam hız halkanın %80'inde (`STICK_R` 110). validate:
+  STICK FOLLOW testi. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.
