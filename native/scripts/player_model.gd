@@ -89,6 +89,8 @@ var kick_wu := 0.0
 var _mq_r: Array = []
 ## 3.1.0: top sürerken ayak dokunuşu (0..1, maç her kare ayarlar) ve kişiye özgü duruş evresi
 var dribble := 0.0
+## 3.12: kalecinin hazır duruşu (0..1, yumuşak geçiş): dizler bükük, gövde önde, eller açık
+var gk_ready := 0.0
 var _seed := randf() * TAU
 
 # ------------------------------------------------------------------ kurulum
@@ -382,6 +384,19 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 		r[B_UARM_R] = Vector3(-0.6, 0.0, -0.55)
 		r[B_FARM_L] = Vector3(-0.7, 0, 0)
 		r[B_FARM_R] = Vector3(-0.7, 0, 0)
+	elif stance == ST_NONE and gk_ready > 0.01 and a == "run":
+		var gw := gk_ready * (1.0 - mw)
+		r[B_THIGH_L] += Vector3(-0.5, 0, 0.1) * gw
+		r[B_THIGH_R] += Vector3(-0.5, 0, -0.1) * gw
+		r[B_SHIN_L].x += 0.95 * gw
+		r[B_SHIN_R].x += 0.95 * gw
+		r[B_SPINE].x += 0.3 * gw
+		r[B_CHEST].x += 0.06 * gw
+		r[B_HEAD].x -= 0.26 * gw
+		r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.55, 0.0, 0.6), gw)
+		r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.55, 0.0, -0.6), gw)
+		r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.75, 0, 0), gw)
+		r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.75, 0, 0), gw)
 	elif stance == ST_HOLD:
 		r[B_UARM_L] = Vector3(-0.85, 0.0, 0.22)
 		r[B_UARM_R] = Vector3(-0.85, 0.0, -0.22)

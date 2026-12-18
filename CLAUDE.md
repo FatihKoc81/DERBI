@@ -242,6 +242,12 @@
   yalnız ~11'i ekranda. `match._cull_poses` kamera görüş hacmiyle (pay 3 m, gerçek güneş gölgesinde 8 m)
   `Footballer.on_screen` ayarlar; ekran dışındakinin pozu ekrana girdiği karede güncellenir (kirli bayrak kalır).
   Tekrar/sinematik `apply_state` etkilenmez. Analitik güneş gölgesi pozdan bağımsız. İskelet işi ~yarıya indi.
+- 3.12.0 (tur 9, kaleci duruşu): kaleci hareket yönüne dönüyordu (yana kayarken topa yan/arka dönük) ve sıradan
+  oyuncu gibi dik koşuyordu. Artık topa dönük kalıp yana adımlarla kayıyor (`_accel` hizalama yavaşlaması kalecide
+  yok; uzak/hızlı koşuda ve topa çıkarken hareket yönüne döner). Top 34 m içinde ve kendi yarısındaysa hazır duruş:
+  `PlayerModel.gk_ready` (0..1, `Footballer.gk_tgt`'e saniyede 3 hızla yaklaşır; yalnız "run" animinde, ileri
+  koşuda sönümlenir). Konum: top ile iki direk arasındaki açıortay üzerinde. Araç: `scripts/_keeper_shot.gd`.
+  Ölçüm (YZ-YZ, 4×30000 kare): gol/şut önce %24, sonra %29 (örnek küçük, fark gürültü sınırında).
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

@@ -2142,6 +2142,7 @@ func _ai_update(delta: float) -> void:
 	for p in players:
 		p.wants_ball = false
 		if p == controlled and not (p.role == "GK" and (shot_live or p.anim == "dive")):
+			p.gk_tgt = 0.0
 			continue
 		if p.role == "GK" and p.anim == "dive":
 			_keeper_ai(p, delta)
@@ -2506,6 +2507,7 @@ func _runner_ready(p: Footballer) -> bool:
 func _keeper_ai(k: Footballer, delta: float) -> void:
 	var g := own_goal(k.team)
 	var d := dir_of(k.team)
+	k.gk_tgt = 0.0
 	if holder == k:
 		keeper_hold -= delta
 		_accel(k, Vector3.ZERO, delta, true)
@@ -2546,6 +2548,7 @@ func _keeper_ai(k: Footballer, delta: float) -> void:
 				keeper_plan[k.team] = {"t": t, "z": pz, "y": py, "will": will, "on": on_target or pen_active, "react": (0.05 if pen_active else 0.12 + (1.0 - skill) * 0.2), "dz": dive_z}
 	var plan: Dictionary = keeper_plan.get(k.team, {})
 	if not plan.is_empty():
+		k.gk_tgt = 1.0
 		plan.react -= delta
 		if absf(ball.vel.x) > 1.0:
 			var tk2 := (k.position.x - ball.position.x) / ball.vel.x
@@ -2581,7 +2584,11 @@ func _keeper_ai(k: Footballer, delta: float) -> void:
 	var to_ball := flat(bp - g)
 	var dist := to_ball.length()
 	var out := clampf(dist * 0.1, 0.8, 6.5)
-	var tgt := g + to_ball.normalized() * out
+	# 3.12: açıortay: top ile iki direk arasındaki açının ortasında durur (yandan gelen topta yakın direğe kayar)
+	var d1 := dist2d(bp, Vector3(g.x, 0, -GOAL_W))
+	var d2 := dist2d(bp, Vector3(g.x, 0, GOAL_W))
+	var gp := Vector3(g.x, 0, (d2 * -GOAL_W + d1 * GOAL_W) / maxf(d1 + d2, 0.01))
+	var tgt := gp + flat(bp - gp).normalized() * out
 	tgt.z = clampf(tgt.z, -GOAL_W + 0.3, GOAL_W - 0.3)
 	var sprint := false
 	if holder == null and _in_own_box(k, bp) and bp.y < 2.6 and (ball.vel.length() < 14.0 or dist2d(k.position, bp) < 3.0):
@@ -2594,7 +2601,15 @@ func _keeper_ai(k: Footballer, delta: float) -> void:
 	elif holder != null and holder.team != k.team and _in_own_box(k, holder.position) and dist2d(holder.position, g) < 11.0:
 		tgt = holder.position.lerp(g, 0.35)
 		sprint = true
+	var f0 := k.facing
 	_move_to(k, tgt, sprint, delta, true)
+	# 3.12: kaleci topa dönük kalır, yana adımlarla kayar; tehlike yaklaşınca hazır duruşa geçer
+	var far := dist2d(k.position, tgt) > 6.0 and flat(k.vel).length() > 4.5
+	if not far and not (sprint and tgt == bp):
+		k.facing = f0
+		k.turn_toward(flat(bp - k.position), 8.0, delta)
+	if not sprint and dist < 34.0 and rel_x(1 - k.team, bp.x) > 0.0:
+		k.gk_tgt = lerpf(0.55, 1.0, smoothstep(34.0, 16.0, dist))
 
 func _keeper_save(k: Footballer, catch: bool) -> void:
 	keeper_plan.clear()
@@ -2674,7 +2689,7 @@ func _accel(p: Footballer, target_v: Vector3, delta: float, with_ball: bool) -> 
 		p.turn_toward(target_v, rate, delta)
 		# Dönüşte hız kaybı (ağırlık hissi)
 		var align := p.forward().dot(target_v.normalized())
-		if align < 0.3:
+		if align < 0.3 and p.role != "GK":          # kaleci topa dönük yana kayar: yavaşlamaz
 			p.vel *= 1.0 - (0.3 - align) * 2.0 * delta
 
 # ---------------------------------------------------------------- top

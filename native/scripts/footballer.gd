@@ -442,6 +442,7 @@ func tick(delta: float) -> void:
 	_prev_facing = facing
 	_prev_speed = spd
 	model.dribble = move_toward(model.dribble, drib_tgt, delta * 5.0)
+	model.gk_ready = move_toward(model.gk_ready, gk_tgt if anim == "run" else 0.0, delta * 3.0)
 	drib_tgt = 0.0
 	if _wu_hold > 0.0:
 		_wu_hold -= delta
@@ -474,6 +475,8 @@ var ip_cur := Vector3.ZERO
 var ip_vis := Vector3.INF
 
 var on_screen := true
+## Kaleci hazır duruş hedefi (Match ayarlar)
+var gk_tgt := 0.0
 func _process(_d: float) -> void:
 	if _pose_dirty and on_screen:
 		_pose_dirty = false
