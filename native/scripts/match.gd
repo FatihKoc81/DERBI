@@ -1772,8 +1772,11 @@ func _header(p: Footballer) -> void:
 	var in_box := absf(p.position.x - g.x) < 17.0 and absf(p.position.z) < 18.0
 	p.play("header")
 	if in_box:
-		var tgt := Vector3(g.x, rng.randf_range(0.3, 2.2), rng.randf_range(-3.2, 3.2))
-		var v := (tgt - ball.position).normalized() * rng.randf_range(12.0, 18.0)
+		# 3.22: kafa vuruşu mesafeye ve şut gücüne göre dağılır; uzaktan kafa yavaş ve çoğu zaman çerçeve dışı
+		var hd := dist2d(p.position, g)
+		var spread := 2.4 + hd * 0.11 + (1.0 - p.stat("shooting")) * 1.2
+		var tgt := Vector3(g.x, rng.randf_range(0.2, 2.3 + hd * 0.05), rng.randf_range(-spread, spread))
+		var v := (tgt - ball.position).normalized() * rng.randf_range(11.0, 17.0) * clampf(1.15 - hd * 0.02, 0.8, 1.05)
 		stats.shots[p.team] += 1
 		if absf(tgt.z) < GOAL_W:
 			stats.on_target[p.team] += 1
@@ -2208,6 +2211,7 @@ func _interceptor(team: int) -> Footballer:
 				break
 	return best
 
+var cross_marker: Footballer = null
 func _ai_update(delta: float) -> void:
 	var chasers := [null, null]
 	var pressers := [null, null]
@@ -2215,6 +2219,7 @@ func _ai_update(delta: float) -> void:
 	var chasers2 := [null, null]
 	var recv_ok := false
 	var supp: Array = []
+	cross_marker = null
 	if holder == null:
 		chasers[0] = _interceptor(0)
 		chasers[1] = _interceptor(1)
@@ -2223,10 +2228,21 @@ func _ai_update(delta: float) -> void:
 			recv_ok = pass_target == controlled or _receive_point(pass_target).need != INF
 			if recv_ok:
 				chasers[pass_target.team] = pass_target
+		# 3.22: ortada savunma, ortanın hedefindeki hücumcuyu topun ineceği yere kadar takip eder (hava topu mücadelesi)
+		if pass_kind == "cross" and pass_target != null and is_instance_valid(pass_target) and last_touch != null and last_touch.team == pass_target.team:
+			var dtm := 1 - pass_target.team
+			var bm := INF
+			for q in teams[dtm]:
+				if q.role == "GK" or q == controlled or q == chasers[dtm] or q.busy():
+					continue
+				var dm: float = dist2d(q.position, pass_target.position) + dist2d(q.position, pass_pt) * 0.5
+				if dm < bm:
+					bm = dm
+					cross_marker = q
 		for tm in 2:
 			var bd2 := INF
 			for q in teams[tm]:
-				if q == chasers[tm] or q.role == "GK" or q == controlled:
+				if q == chasers[tm] or q.role == "GK" or q == controlled or q == cross_marker:
 					continue
 				var dq: float = dist2d(q.position, ball.position)
 				if dq < bd2:
@@ -2293,6 +2309,9 @@ func _ai_update(delta: float) -> void:
 			if recv_ok and _receiver_move(p, delta):
 				p.stance = PlayerModel.ST_NONE
 				continue
+		elif holder == null and p == cross_marker:
+			target = pass_pt.lerp(own_goal(p.team), 0.05) + flat(pass_target.vel) * 0.15
+			sprint = true
 		elif holder == null and p == chasers2[p.team]:
 			# İkinci adam: sahipsiz topa destek için yaklaşır (sekenleri toplar)
 			var t2 := clampf(dist2d(p.position, ball.position) / max_speed(p, true), 0.0, 2.0)
@@ -2875,6 +2894,15 @@ func _ball_update(delta: float) -> void:
 			elif near_goal and (ball.position.y > 0.5 or pass_kind == "cross"):
 				want = rng.randf() < 0.5
 			if want:
+				if _aerial_duel(p):
+					return
+				# 3.22: YZ yüksek topa çoğunlukla kafa vurur; rövaşata seyrek (sırtı kaleye ise %10)
+				if not (p.team == human_team and p == controlled) and ball.position.y > 1.2 and ball.position.y < 2.28:
+					var back := p.forward().dot(flat(opp_goal(p.team) - p.position).normalized()) < 0.15
+					if not (back and rng.randf() < 0.1):
+						_header(p)
+						p.touch_cd = 0.5
+						return
 				_air_shot(p)
 				return
 		if d < reach and ball.position.y < hmax:
@@ -2900,12 +2928,38 @@ func _ball_update(delta: float) -> void:
 				shot_live = false
 				return
 		elif d < 0.9 and ball.position.y >= 1.2 and ball.position.y < (2.28 if shot_live and ball.vel.length() > 16.0 else 2.5) and not (recv and pass_kind != "cross") and (p == pass_target or p.team != (last_touch.team if last_touch else -1)) and p.role != "GK":
-			if p.team == human_team and p == controlled:
-				_header(p)
-			elif p.team != human_team or p != controlled:
-				_header(p)
+			if _aerial_duel(p):
+				return
+			_header(p)
 			p.touch_cd = 0.5
 			return
+
+## 3.22: ortada hava topu mücadelesi. Hücumcunun 1.7 m yakınındaki savunmacı fizik/savunma gücüyle topa önce yükselebilir ve
+## uzaklaştırır (eskiden savunmacı bekliyor, kornerlerin ~%38'i gol oluyordu). Savunmacı kazanırsa true.
+func _aerial_duel(p: Footballer) -> bool:
+	if pass_kind != "cross" or last_touch == null or p.team != last_touch.team:
+		return false
+	var duel: Footballer = null
+	var dbest := 1.7
+	for q in teams[1 - p.team]:
+		if q.role == "GK" or q.busy() or q.touch_cd > 0.0:
+			continue
+		var dq := dist2d(q.position, p.position)
+		if dq < dbest:
+			dbest = dq
+			duel = q
+	if duel == null:
+		return false
+	var win := 0.5 + (duel.stat("defending") * 0.6 + duel.stat("physical") * 0.4 - p.stat("shooting") * 0.5 - p.stat("physical") * 0.5) * 0.8 - dbest * 0.12
+	if p.team == human_team and p == controlled:
+		win -= 0.08
+	if rng.randf() >= win:
+		return false
+	_header(duel)
+	duel.touch_cd = 0.5
+	p.touch_cd = 0.5
+	p.play("header")
+	return true
 
 ## 3.4: dokunuşlu top sürme. Top artık ayağa yapışık değil: koşarken oyuncu topa dokunur, top kendi hızıyla
 ## önde yuvarlanıp yavaşlar, oyuncu yetişince yeniden dokunur (yönü yalnız dokunuşta değişir). Yön değiştirirken

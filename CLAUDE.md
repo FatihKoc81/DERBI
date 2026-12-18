@@ -268,6 +268,11 @@
   artar; dağılım err×1.1+0.35. İnsan serbest vuruşta ŞUT'u basılı tutarak güç ayarlar (kısa: falsolu aşırtma, uzun: sert); YZ de aynı vuruşu
   kullanır. Hızlı şutta (shot_live, >16 m/s) kafa erişimi 2.28 m (eskiden 2.5). Sonuç 144 vuruş: gol %22, baraj %42 (güç 0.5'te gol %33,
   1.0'da %19). Cihazda denenmedi.
+- 3.22.0 (tur 20): kornerler ve hava topu. Araç `_corner_test.gd` (YZ kornerleri, 40 deneme): eskiden %38'i gol (savunmacı yerinde
+  bekliyor, hücumcu topun ineceği yere koşuyordu; YZ yüksek topa sık rövaşata). Yeni: ortada savunmanın `cross_marker`'ı hedefteki
+  hücumcuyu topun ineceği yere izler; `_aerial_duel` (1.7 m içindeki savunmacı savunma/fizik gücüyle kafaya önce çıkar, uzaklaştırır;
+  insan hücumcuya −0.08); YZ 1.2-2.28 m topa çoğunlukla kafa, sırtı kaleye ise %10 rövaşata; `_header` dağılımı mesafeye/şut gücüne
+  bağlı ve uzaktan yavaş. Sonuç 120 korner: gol %11, savunma uzaklaştırır %45. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

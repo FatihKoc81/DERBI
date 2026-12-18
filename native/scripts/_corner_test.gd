@@ -1,0 +1,60 @@
+extends SceneTree
+## Geliştirici aracı: YZ kornerlerinin sonucu (gol / şut / hücum topu tutar / savunma uzaklaştırır / kaleci alır).
+func _initialize() -> void:
+	call_deferred("_run")
+func _run() -> void:
+	var gs = root.get_node("GameState")
+	gs.demo = true
+	gs.quality = 0
+	var m: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
+	root.add_child(m)
+	for i in 5:
+		await physics_frame
+	if m.has_method("skip_intro"):
+		m.skip_intro()
+	for i in 5:
+		await physics_frame
+	var res := {}
+	var N := 40
+	for k in N:
+		var team := k % 2
+		var g: Vector3 = m.opp_goal(team)
+		var pos := Vector3(g.x, 0, (1.0 if (k / 2) % 2 == 0 else -1.0) * (m.HZ - 0.3))
+		m.state = "play"
+		m.shot_live = false
+		m._begin_restart("corner", team, pos)
+		var s0: int = m.stats.shots[team]
+		var g0: int = m.score[team]
+		var started := false
+		var out := "?"
+		for f in 600:
+			await physics_frame
+			if m.state == "play":
+				started = true
+			if not started:
+				continue
+			if m.score[team] != g0:
+				out = "gol"
+				break
+			if m.stats.shots[team] != s0:
+				out = "şut"
+				for f2 in 240:
+					await physics_frame
+					if m.score[team] != g0:
+						out = "şut→gol"
+						break
+					if m.state != "play" and m.state != "goal":
+						break
+				break
+			if m.holder != null:
+				out = "hücum tutar" if m.holder.team == team else ("kaleci alır" if m.holder.role == "GK" else "savunma alır")
+				break
+			if m.last_touch != null and m.last_touch.team != team:
+				out = "savunma uzaklaştırır"
+				break
+			if m.state != "play":
+				out = "dışarı"
+				break
+		res[out] = res.get(out, 0) + 1
+	print("KORNER (%d): %s" % [N, str(res)])
+	quit()
