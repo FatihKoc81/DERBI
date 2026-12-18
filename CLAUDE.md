@@ -218,6 +218,9 @@
   (20/16 m/s²); kaleci, jokey ve insanın topsuz oyuncusu (baskı/müdahale çevikliği) eski davranışta. Ölçüm `_feel_test`: hız ile
   bakış arası > 60° olan hızlı kareler %2.7-3.4 → %0.8. İnsan pas/şut tuşunu basılı tutarken top ayağın önüne alınır; `_kick` top
   sahibinin önündeki topu en çok 0.85 m'ye çeker (vuruş topa değsin). Cihazda denenmedi.
+- 3.6.0 (tur 3, tribün): `stand.gdshader` kartı olmayan koltuklarda oturan seyirci çizer (baş + omuz silüeti, koltuk hash'i
+  ile `fill` oranında; ev/deplasman renkleri, gündelik giysi, saç/şapka). Ek geometri yok; `fill` telefon 0.45/0.7/0.75,
+  masaüstü 0.5/0.72/0.8. Tribünler boş mavi koltuk yerine dolu görünür. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.
