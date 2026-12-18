@@ -11,6 +11,7 @@ uniform vec3 worn : source_color = vec3(0.34, 0.3, 0.17);
 uniform vec3 surround : source_color = vec3(0.1, 0.27, 0.07);
 uniform float pattern = 0.0;
 uniform float stripe_w = 5.4;
+uniform float stripe_k = 0.68;          // 3.13: şerit karşıtlığı (yayındaki gibi belirgin ama yumuşak)
 uniform float checker = 0.0;
 uniform float wet = 0.0;
 uniform float wear = 1.0;
@@ -45,8 +46,8 @@ void fragment() {
 	}
 	float dirs = s > 0.5 ? 1.0 : -1.0;
 	float blade = dirs * clamp(vw.x * 1.6, -1.0, 1.0);
-	vec3 col = mix(g1, g2, mix(0.5, s, edge));
-	col *= 1.0 + 0.08 * blade * edge;
+	vec3 col = mix(g1, g2, 0.5 + (s - 0.5) * edge * stripe_k);
+	col *= 1.0 + 0.06 * blade * edge;
 	float across = step(0.5, fract((p.y + half_z) / 10.0 * 0.5));
 	col *= 1.0 + (across - 0.5) * checker * (s > 0.5 ? -1.0 : 1.0);
 	// doku katmanları

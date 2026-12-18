@@ -248,6 +248,7 @@
   `PlayerModel.gk_ready` (0..1, `Footballer.gk_tgt`'e saniyede 3 hızla yaklaşır; yalnız "run" animinde, ileri
   koşuda sönümlenir). Konum: top ile iki direk arasındaki açıortay üzerinde. Araç: `scripts/_keeper_shot.gd`.
   Ölçüm (YZ-YZ, 4×30000 kare): gol/şut önce %24, sonra %29 (örnek küçük, fark gürültü sınırında).
+- 3.13.0 (code 47): çim biçme şeritleri yumuşatıldı (pitch.gdshader `stripe_k` 0.68, çim dokusu 0.06); koyu gölge bandı gibi durmuyor. `_feel_test.gd` artık `KALECİ: şut, isabetli, kurtarış, gol` satırı yazar (4×30000 karede ~%73 kurtarış, %19 gol/şut — gerçekçi).
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

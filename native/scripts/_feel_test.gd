@@ -97,5 +97,13 @@ func _run() -> void:
 	print("DRIB: %d kare, top-ayak ort %.2f m, en çok %.2f m, top yönü dönen kare %d (>8° %d), top sahipliği %d, skor %s, şut %s, pas %s" % [drib, dsum / maxf(drib, 1), dmax, ball_turns, turn_big, poss, str(m.score), str(m.stats.shots) if "stats" in m else "?", str(m.stats.passes) if "stats" in m else "?"])
 	print("DOKUNUŞ: %d (hızlı top sürme %d kare)" % [m.drib_touches, fdrib])
 	print("KAYIP: %s, oyun durması %d" % [str(causes), restarts])
+	var sv := 0
+	var ont := 0
+	var sh := 0
+	for pl in m.players:
+		sv += int(pl.ms.kurtaris)
+		ont += int(pl.ms.isabet)
+		sh += int(pl.ms.sut)
+	print("KALECİ: şut %d, isabetli %d, kurtarış %d, gol %d" % [sh, ont, sv, m.score[0] + m.score[1]])
 	print("KOŞU: savunma arkasına koşu %s, pas türleri %s" % [str(runs), str(pk)])
 	quit(0)
