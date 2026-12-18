@@ -213,6 +213,11 @@
   878 → 117, saniyede ~2.9 dokunuş, top kaybı artmadı; `_play_test` YZ'nin insandan kapması 86 → 73/200. Güneş gölgesi gölge haritası
   kapalıyken (telefonda DÜŞÜK/ORTA) her oyuncuya analitik silüet gölgesi (`Footballer._sun_mat`, `sun_g` yönünden, çatı gölgesinde
   yok; `Stadium.real_sun_shadow(q)`). validate: `DRIBBLE TOUCH OK`. Cihazda denenmedi.
+- 3.5.0 (tur 2, hareket hissi): `_accel` koşu yayı — 2.2 m/s üstünde hedef yön hız yönünden > 0.55 rad (insan top sürerken
+  0.7) sapınca hız vektörü yanal ivme sınırıyla döner (YZ 11/9 m/s² × hız özelliği, insan ×1.4), keskin dönüşte önce fren
+  (20/16 m/s²); kaleci, jokey ve insanın topsuz oyuncusu (baskı/müdahale çevikliği) eski davranışta. Ölçüm `_feel_test`: hız ile
+  bakış arası > 60° olan hızlı kareler %2.7-3.4 → %0.8. İnsan pas/şut tuşunu basılı tutarken top ayağın önüne alınır; `_kick` top
+  sahibinin önündeki topu en çok 0.85 m'ye çeker (vuruş topa değsin). Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

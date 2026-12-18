@@ -1247,6 +1247,11 @@ func _human_shoot(ch: float) -> void:
 # ---------------------------------------------------------------- vuruşlar
 func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> void:
 	var in_hands := p.role == "GK" and holder == p and ball.position.y > 0.6
+	if holder == p and not in_hands:
+		# 3.5: dokunuşlu sürmede top önde olabilir; vuruş ayağın yetiştiği yerden olsun
+		var rel := flat(ball.position - p.position)
+		if rel.length() > 0.85:
+			ball.position = Vector3(p.position.x, ball.position.y, p.position.z) + rel.normalized() * 0.85
 	holder = null
 	last_touch = p
 	last_kicker = p
@@ -2564,7 +2569,26 @@ func _accel(p: Footballer, target_v: Vector3, delta: float, with_ball: bool) -> 
 	var a := 12.0 if target_v.length() > p.vel.length() else 16.0
 	if with_ball:
 		a *= 0.85
-	p.vel = p.vel.move_toward(target_v, a * delta)
+	var sp := flat(p.vel).length()
+	var tl := target_v.length()
+	var cut := 0.0
+	# insanın topsuz oyuncusu (baskı/müdahale) eski çevik dönüşü korur
+	if sp > 2.2 and tl > 0.5 and p.role != "GK" and p.stance != PlayerModel.ST_JOCKEY and (with_ball or p != controlled):
+		cut = absf(p.vel.signed_angle_to(target_v, Vector3.UP))
+	var hm := p == controlled
+	if cut > (0.7 if hm else 0.55):
+		# 3.4.1: koşu yayı ve ayak basıp dönme. Hızlı koşan oyuncunun hız yönü bir anda dönmez (buz üstünde kayar
+		# gibi yan gitmez): yanal ivme sınırıyla yay çizer, keskin dönüşte önce fren yapar, yavaşlayınca hızla döner.
+		var lat_a := (11.0 if not with_ball else 9.0) * (0.85 + 0.3 * p.stat("pace")) * (1.4 if hm else 1.0)
+		var w := lat_a / maxf(sp, 1.0)
+		var ang := p.vel.signed_angle_to(target_v, Vector3.UP)
+		var dirv := flat(p.vel).normalized().rotated(Vector3.UP, clampf(ang, -w * delta, w * delta))
+		var keep := tl * cos(minf(cut, PI * 0.5))
+		var brake := (20.0 if not with_ball else 16.0) * clampf((cut - 0.55) / 1.2, 0.35, 1.0) * (1.3 if hm else 1.0)
+		var nsp := move_toward(sp, minf(keep, sp), brake * delta) if keep < sp else move_toward(sp, tl, a * delta)
+		p.vel = dirv * nsp
+	else:
+		p.vel = p.vel.move_toward(target_v, a * delta)
 	if target_v.length() > 0.3:
 		var rate := 9.0 if not with_ball else (6.5 if p.vel.length() < 7.0 else 4.6)
 		p.turn_toward(target_v, rate, delta)
@@ -2663,11 +2687,13 @@ func _dribble(p: Footballer, delta: float) -> void:
 		drib_owner = p
 		drib_bv = flat(ball.vel).limit_length(spd + 1.0)
 		drib_force = true
-	if spd < 1.6 or p.busy() and p.anim != "skill" and p.anim != "drag":
+	# insan pas/şut tuşunu basılı tutarken (bacak kurulurken) topu ayağının önüne alır: vuruş topa değer
+	var setting := p == controlled and charging != ""
+	if spd < 1.6 or setting or p.busy() and p.anim != "skill" and p.anim != "drag":
 		# yakın kontrol: top ayağın önünde
-		var tgt := p.position + fwd * (0.42 + spd * 0.04) + p.vel * 0.02
+		var tgt := p.position + fwd * (0.42 + spd * 0.04) + p.vel * (0.02 if not setting else 0.06)
 		tgt.y = Ball.R
-		ball.position = ball.position.lerp(tgt, 1.0 - exp(-14.0 * delta))
+		ball.position = ball.position.lerp(tgt, 1.0 - exp(-(14.0 if not setting else 9.0) * delta))
 		ball.vel = p.vel
 		drib_bv = p.vel
 		return
