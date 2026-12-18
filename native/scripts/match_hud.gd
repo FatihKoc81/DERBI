@@ -46,6 +46,7 @@ var tag_pw: ColorRect
 var _sub_pick: Footballer = null
 var _tidx := [0, 1]               # kulüp sırası (arma çizimi için)
 var opp_box: Control              # sağ alt: rakip oyuncu (top sahibi / topa en yakın)
+var my_box: Control               # sol alt: kontrol edilen oyuncu
 var opp_lbl: Label
 var opp_bar: ProgressBar
 var live_badge: Control
@@ -208,6 +209,7 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	var pb := _name_box(0)
 	player_lbl = pb[0]
 	stamina_bar = pb[1]
+	my_box = pb[2]
 	var ob := _name_box(1)
 	opp_lbl = ob[0]
 	opp_bar = ob[1]
@@ -582,6 +584,17 @@ func replay(on: bool) -> void:
 	if on:
 		banner("", 0)
 
+var _cine := false
+## 3.16.0: seremoni, gol sevinci ve tekrar yayın gibi temiz görünür: mini harita ve oyuncu kutuları gizli (her kare çağrılır).
+func cine(on: bool) -> void:
+	if on == _cine:
+		return
+	_cine = on
+	my_box.visible = not on
+	radar.visible = not on and so_panel == null
+	if on:
+		opp_box.visible = false
+
 func refresh(delta: float) -> void:
 	var m = match_node
 	live_badge.queue_redraw()
@@ -619,7 +632,7 @@ func refresh(delta: float) -> void:
 				if d < bd:
 					bd = d
 					op = p
-	opp_box.visible = op != null and not (touch_root != null and touch_root.visible)   # dokunmatik tuşların altında kalmasın
+	opp_box.visible = op != null and not _cine and not (touch_root != null and touch_root.visible)   # dokunmatik tuşların altında kalmasın
 	if op:
 		opp_lbl.text = "%d  %s" % [op.number, op.pname.to_upper()]
 		opp_bar.value = op.stamina * 100.0

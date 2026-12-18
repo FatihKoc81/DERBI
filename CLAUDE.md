@@ -251,6 +251,7 @@
 - 3.13.0 (code 47): çim biçme şeritleri yumuşatıldı (pitch.gdshader `stripe_k` 0.68, çim dokusu 0.06); koyu gölge bandı gibi durmuyor. `_feel_test.gd` artık `KALECİ: şut, isabetli, kurtarış, gol` satırı yazar (4×30000 karede ~%73 kurtarış, %19 gol/şut — gerçekçi).
 - 3.14.0 (code 48): takımlar arası adalet. Boştaki topa artık en yakın oyuncu sahip çıkar (önceden `players` sırası → 1. takım hep önce; BOĞ-BAŞ demo şutları 12–38 idi, şimdi ~24–25). YZ güncelleme sırası her fizik karesinde tersine döner. `_feel_test.gd` HOME_T/AWAY_T ortam değişkenleriyle takım seçer (aynı takım iki tarafta = taraf yanlılığı testi).
 - 3.15.0 (code 49): dönüşte yan kayma giderildi. `_accel` yay dalında gövde hedefe değil hız yönüne bakar (dönüş içine en çok 0.45 rad önden); bu dalda hizalama freni ikinci kez uygulanmaz. FEEL kayma>30° %6.2 → %0.4 (kalan çoğu jockey/omuz omuza, bilerek). `_feel_test.gd` KAYMA türü satırı (ai/holder/jockey).
+- 3.16.0 (code 50): yayın temizliği. `hud.cine(on)` her `_process` karesinde çağrılır; intro, gol ve tekrar durumlarında mini harita (radar) ile sol/sağ alt oyuncu kutuları gizlenir (refresh bu durumlarda çağrılmadığı için ayrı fonksiyon).
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

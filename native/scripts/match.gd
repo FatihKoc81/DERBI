@@ -3017,6 +3017,7 @@ func _process(delta: float) -> void:
 		_perf_check(delta)
 		_interp_apply()
 		_cull_poses()
+		hud.cine(state == "intro" or state == "replay" or state == "goal")
 
 # ---------------------------------------------------------------- görsel ara değerleme
 ## Oyun mantığı 60 Hz fizik adımında; telefon 60 FPS tutturamayınca bir karede 0, 1 ya da 2 adım işlenir ve görüntü
