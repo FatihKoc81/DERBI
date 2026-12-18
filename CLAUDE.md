@@ -284,6 +284,7 @@
   analogla (boşsa kalecinin uzak tarafı) aşağı ve sert; hava topu düellosunda insan hücumcuya +0.2, kaleci insan ortasına daha az çıkar.
   `_corner_test.gd` HUMAN=1 (SHOOT=1): insan korner golü %12 → %25-33, YZ ~%5-10. Normal zorluk: tepki 0.31, hız 0.99, müdahale 0.52
   (`_run_test` düz deparla ceza sahasına 21/30 → 18/30; Zor 15/30). Cihazda denenmedi.
+- 3.26.0: top sürme animasyonu dokunuşa bağlı: Match her dokunuşta `Footballer.drib_touch(side)` çağırır, `PlayerModel.touch_t/touch_side` ile topun bulunduğu taraftaki ayak 0.3 s topa uzanır (eskiden yalnız sol ayak, koşu evresine göre). Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

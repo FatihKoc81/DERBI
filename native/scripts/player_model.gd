@@ -89,6 +89,9 @@ var kick_wu := 0.0
 var _mq_r: Array = []
 ## 3.1.0: top sürerken ayak dokunuşu (0..1, maç her kare ayarlar) ve kişiye özgü duruş evresi
 var dribble := 0.0
+# 3.26: top sürmede dokunuş anı (Match dokunduğunda sıfırlanır) ve dokunan ayak (1 sağ, -1 sol)
+var touch_t := 9.0
+var touch_side := -1.0
 ## 3.12: kalecinin hazır duruşu (0..1, yumuşak geçiş): dizler bükük, gövde önde, eller açık
 var gk_ready := 0.0
 var _seed := randf() * TAU
@@ -353,10 +356,14 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 		r[B_HEAD].y += 0.35 * sin(tt * 0.23 + _seed * 2.0) * pow(absf(sin(tt * 0.23 + _seed * 2.0)), 2.0) * w
 	# --- 3.1.0 Top sürme: iki adımda bir öndeki ayak topa dokunur (iç ayakla), baş topa bakar, kollar dengede açılır
 	if dribble > 0.01 and stance == ST_NONE and mw > 0.01:
-		var pm := fposmod(ph, TAU * 2.0)
-		var env := sin(clampf(pm / 2.1, 0.0, 1.0) * PI) * dribble * mw
-		r[B_THIGH_L] += Vector3(-0.22 * env, -0.35 * env, 0.05 * env)
-		r[B_SHIN_L].x -= 0.35 * env
+		# 3.26: bacak gerçek dokunuş anında topa uzanır; top hangi taraftaysa o ayak (sağ-sol değişir)
+		var env := sin(clampf(touch_t / 0.3, 0.0, 1.0) * PI) * dribble * mw
+		if touch_side < 0.0:
+			r[B_THIGH_L] += Vector3(-0.26 * env, -0.35 * env, 0.05 * env)
+			r[B_SHIN_L].x -= 0.35 * env
+		else:
+			r[B_THIGH_R] += Vector3(-0.26 * env, 0.35 * env, -0.05 * env)
+			r[B_SHIN_R].x -= 0.35 * env
 		r[B_HEAD].x += 0.18 * dribble * mw
 		r[B_UARM_L].z += 0.15 * dribble * mw
 		r[B_UARM_R].z -= 0.15 * dribble * mw

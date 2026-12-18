@@ -3044,6 +3044,8 @@ func _dribble(p: Footballer, delta: float) -> void:
 		var T := 2.0 * rv / DRIB_DECEL
 		var aim := p.position + p.vel * T + dirv * touch_at
 		# 3.25: dokunuşlar sağ-sol değişir (top hafif zikzak çizer) ve top yerden sekerek gider
+		var cur_lat := rel.dot(dirv.cross(Vector3.UP))
+		p.drib_touch(1.0 if cur_lat > 0.02 else (-1.0 if cur_lat < -0.02 else drib_side))
 		drib_side = -drib_side
 		aim += dirv.cross(Vector3.UP) * drib_side * (0.1 + 0.015 * minf(spd, 6.0))
 		var to := flat(aim - ball.position)

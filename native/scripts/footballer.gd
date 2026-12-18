@@ -442,6 +442,7 @@ func tick(delta: float) -> void:
 	_prev_facing = facing
 	_prev_speed = spd
 	model.dribble = move_toward(model.dribble, drib_tgt, delta * 5.0)
+	model.touch_t += delta
 	model.gk_ready = move_toward(model.gk_ready, gk_tgt if anim == "run" else 0.0, delta * 3.0)
 	drib_tgt = 0.0
 	if _wu_hold > 0.0:
@@ -502,3 +503,8 @@ func apply_state(a: Array, b: Array, f: float) -> void:
 ## Eski kayıt biçimi ile uyum (anim, t, evre, hız, taraf, eğilme)
 func apply_pose(a: String, t: float, ph: float, spd: float, side: float, ln := Vector2.ZERO) -> void:
 	model.pose(a, t, ph, spd, side, ln, Vector2(0, spd), Vector2.ZERO, 0)
+
+## 3.26: top sürmede dokunuş (side: 1 sağ ayak, -1 sol ayak)
+func drib_touch(side: float) -> void:
+	model.touch_t = 0.0
+	model.touch_side = side
