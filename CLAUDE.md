@@ -277,6 +277,13 @@
   kontrol ettiği kaleci hariç); top kaleye 7.5 m ve |z|<8.5 içine iniyorsa kaleci `pass_pt`'ye depar atar (GK erişimi 1.3 m / 2.5 m
   ile alır). `_corner_test` 240 korner: gol %13, kaleci alır %4, savunma uzaklaştırır %45. Cihazda denenmedi.
 - 3.24.0: korner yakın çekimi atıcının arkasından, omzunun üstünden ceza sahasına (eskiden kamera kale arkası panoların ardındaydı, panolar görüşü kapatıyor ve atıcı görünmüyordu); fov 50. Cihazda denenmedi.
+- 3.25.0 (sahip 2026-12-18: "top yerde zıplayıp sağa sola gitmiyor, havada kayıyor gibi", "ortada oyuncum kafa/rövaşata atıp gol atmıyor", Normal'de savunma sertleşsin: "Evet"):
+  top sürme: her dokunuşta top yerden sekiyor (`Ball.bounce`/`hop`, yalnız ağ `mesh.position.y`; mantıksal top yerde) ve dokunuşlar sağ-sol
+  değişiyor (`drib_side`, ±0.1-0.19 m). Orta: insanın ŞUT tuşu ortada top gelene dek akılda (2.4 s, eskiden 0.7 s unutuluyordu); ceza
+  sahasında ortayı karşılayan insan oyuncu tuşa basmasa da vurur (A basılıysa kontrol eder), sırtı kaleye ise %45 rövaşata; insan kafası
+  analogla (boşsa kalecinin uzak tarafı) aşağı ve sert; hava topu düellosunda insan hücumcuya +0.2, kaleci insan ortasına daha az çıkar.
+  `_corner_test.gd` HUMAN=1 (SHOOT=1): insan korner golü %12 → %25-33, YZ ~%5-10. Normal zorluk: tepki 0.31, hız 0.99, müdahale 0.52
+  (`_run_test` düz deparla ceza sahasına 21/30 → 18/30; Zor 15/30). Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

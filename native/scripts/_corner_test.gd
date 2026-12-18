@@ -4,7 +4,10 @@ func _initialize() -> void:
 	call_deferred("_run")
 func _run() -> void:
 	var gs = root.get_node("GameState")
-	gs.demo = true
+	var hum := OS.get_environment("HUMAN") == "1"
+	var shoot_btn := OS.get_environment("SHOOT") == "1"
+	gs.demo = not hum
+	gs.human_side = 0
 	gs.quality = 0
 	var m: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(m)
@@ -15,9 +18,10 @@ func _run() -> void:
 	for i in 5:
 		await physics_frame
 	var res := {}
+	var kinds := {}
 	var N := 40
 	for k in N:
-		var team := k % 2
+		var team: int = m.human_team if hum else k % 2
 		var g: Vector3 = m.opp_goal(team)
 		var pos := Vector3(g.x, 0, (1.0 if (k / 2) % 2 == 0 else -1.0) * (m.HZ - 0.3))
 		m.state = "play"
@@ -27,16 +31,28 @@ func _run() -> void:
 		var g0: int = m.score[team]
 		var started := false
 		var out := "?"
+		var pressed := false
 		for f in 600:
 			await physics_frame
+			if hum and m.state == "restart" and m.state_t > 1.3:
+				m._restart_go()
+				m._cross(m.restart_taker, Vector3.ZERO)
 			if m.state == "play":
 				started = true
+			if hum and shoot_btn and started and not pressed and m.holder == null and m.pass_target != null \
+					and m.dist2d(m.ball.position, m.pass_target.position) < 6.0:
+				pressed = true
+				m.buffered = "shoot"
+				m.buffered_t = 0.7
 			if not started:
 				continue
 			if m.score[team] != g0:
 				out = "gol"
 				break
 			if m.stats.shots[team] != s0:
+				var lk = m.last_kicker
+				var kind: String = String(lk.anim) if lk else "?"
+				kinds[kind] = kinds.get(kind, 0) + 1
 				out = "şut"
 				for f2 in 240:
 					await physics_frame
@@ -56,5 +72,5 @@ func _run() -> void:
 				out = "dışarı"
 				break
 		res[out] = res.get(out, 0) + 1
-	print("KORNER (%d): %s" % [N, str(res)])
+	print("KORNER%s (%d): %s" % [(" İNSAN" + (" ŞUT" if shoot_btn else "")) if hum else "", N, str(res)], " türler ", str(kinds))
 	quit()

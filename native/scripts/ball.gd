@@ -10,6 +10,9 @@ var vel := Vector3.ZERO
 var spin := Vector3.ZERO
 var mesh: MeshInstance3D
 var shadow: MeshInstance3D
+# 3.25: top sürmede görsel sekme (yalnız ağ kayar; mantıksal konum yerde kalır)
+var hop := 0.0
+var hop_v := 0.0
 
 func _ready() -> void:
 	mesh = MeshInstance3D.new()
@@ -113,7 +116,21 @@ func step(delta: float) -> void:
 			vel.z *= nf / f
 	roll_visual(delta)
 
+## Top sürmede dokunuşta top yerden hafifçe sekip yuvarlanır (görsel).
+func bounce(v: float) -> void:
+	hop_v = maxf(hop_v, v)
+
 func roll_visual(delta: float) -> void:
+	if hop > 0.0 or hop_v > 0.0:
+		hop_v -= G * delta
+		hop += hop_v * delta
+		if hop <= 0.0:
+			hop = 0.0
+			hop_v = -hop_v * 0.38 if hop_v < -0.45 else 0.0
+		if position.y > R + 0.05:
+			hop = 0.0
+			hop_v = 0.0
+	mesh.position.y = hop
 	var flat := Vector3(vel.x, 0, vel.z)
 	if flat.length() > 0.05:
 		var axis := Vector3.UP.cross(flat.normalized())

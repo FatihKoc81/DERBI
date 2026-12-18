@@ -116,11 +116,12 @@ func _ready() -> void:
 	cam_mode = GS.camera_mode
 	var d: int = GS.difficulty
 	diff = {
-		"react": [0.55, 0.38, 0.24, 0.14][d],
-		"speed": [0.88, 0.96, 1.02, 1.07][d],
+		# 3.25 (sahip: Normal'de savunma sertleşsin): Normal tepki 0.38 → 0.31, hız 0.96 → 0.99, müdahale 0.45 → 0.52
+		"react": [0.55, 0.31, 0.24, 0.14][d],
+		"speed": [0.88, 0.99, 1.02, 1.07][d],
 		"pass_err": [0.16, 0.09, 0.05, 0.025][d],
 		"shot_err": [1.7, 1.15, 0.8, 0.55][d],
-		"tackle": [0.3, 0.45, 0.58, 0.7][d],
+		"tackle": [0.3, 0.52, 0.58, 0.7][d],
 		"keeper": [0.55, 0.72, 0.84, 0.92][d],
 	}
 	time_rate = HALF_GAME / (GS.match_seconds() * 0.5)
@@ -841,7 +842,8 @@ func _human_update(delta: float) -> void:
 			for a in ["pass_ball", "shoot", "through_ball", "lob"]:
 				if Input.is_action_just_pressed(a):
 					buffered = a
-					buffered_t = 0.7
+					# 3.25: ortada tuş top gelene dek akılda kalır (orta 1-2 s uçar; eskiden 0.7 s'de unutuluyordu)
+					buffered_t = 2.4 if pass_kind == "cross" and pass_target == p else 0.7
 			buffered_t -= delta
 			if buffered != "" and buffered_t > 0.0:
 				return
@@ -1523,7 +1525,7 @@ func _cross(p: Footballer, stick: Vector3) -> void:
 			best = q
 	pass_kind = "cross"
 	var ok := keeper_of(1 - p.team)
-	cross_claim = ok != null and ok != controlled and rng.randf() < ok.stat("keeping") * 0.8
+	cross_claim = ok != null and ok != controlled and rng.randf() < ok.stat("keeping") * (0.45 if p.team == human_team else 0.8)
 	recv_auto = true      # 3.2: ortanın alıcısı (insan) topun ineceği yere kendiliğinden koşar
 	recv_free = false
 	# Uzun basış: daha sert ve düz (yarı yükseklikte kesme orta); kısa basış: yüksek, yumuşak orta
@@ -1778,7 +1780,16 @@ func _header(p: Footballer) -> void:
 		var hd := dist2d(p.position, g)
 		var spread := 2.4 + hd * 0.11 + (1.0 - p.stat("shooting")) * 1.2
 		var tgt := Vector3(g.x, rng.randf_range(0.2, 2.3 + hd * 0.05), rng.randf_range(-spread, spread))
-		var v := (tgt - ball.position).normalized() * rng.randf_range(11.0, 17.0) * clampf(1.15 - hd * 0.02, 0.8, 1.05)
+		var hsp := rng.randf_range(11.0, 17.0)
+		if p.team == human_team and p == controlled:
+			# 3.25: insan kafası analogla nişanlanır (analog boşsa kalecinin uzak tarafı), aşağı doğru, daha sert
+			var st := _stick()
+			var gk := keeper_of(1 - p.team)
+			var side := signf(st.z) if absf(st.z) > 0.3 else (-signf(gk.position.z - g.z) if gk and absf(gk.position.z - g.z) > 0.3 else (1.0 if rng.randf() < 0.5 else -1.0))
+			var herr := 0.9 + hd * 0.07 + (1.0 - p.stat("shooting")) * 0.8
+			tgt = Vector3(g.x, rng.randf_range(0.25, 1.6), side * (GOAL_W - 1.1) + rng.randf_range(-herr, herr))
+			hsp = rng.randf_range(14.0, 18.5)
+		var v := (tgt - ball.position).normalized() * hsp * clampf(1.15 - hd * 0.02, 0.8, 1.05)
 		stats.shots[p.team] += 1
 		if absf(tgt.z) < GOAL_W:
 			stats.on_target[p.team] += 1
@@ -2900,15 +2911,22 @@ func _ball_update(delta: float) -> void:
 			var want := false
 			if p.team == human_team and p == controlled:
 				want = buffered == "shoot" and buffered_t > 0.0
+				# 3.25 (sahip: "ortada oyuncum kafa atsın, rövaşata çeksin"): ceza sahasında ortayı karşılayan insan oyuncu
+				# tuşa basmasa da vurur (A/pas basılıysa topu kontrol eder)
+				if not want and pass_kind == "cross" and p == pass_target and ball.position.y > 0.6 \
+						and dist2d(p.position, opp_goal(p.team)) < 18.0 and buffered != "pass_ball" and not Input.is_action_pressed("pass_ball"):
+					want = true
 			elif near_goal and (ball.position.y > 0.5 or pass_kind == "cross"):
 				want = rng.randf() < 0.5
 			if want:
 				if _aerial_duel(p):
 					return
 				# 3.22: YZ yüksek topa çoğunlukla kafa vurur; rövaşata seyrek (sırtı kaleye ise %10)
-				if not (p.team == human_team and p == controlled) and ball.position.y > 1.2 and ball.position.y < 2.28:
+				if ball.position.y > 1.2 and ball.position.y < 2.28:
 					var back := p.forward().dot(flat(opp_goal(p.team) - p.position).normalized()) < 0.15
-					if not (back and rng.randf() < 0.1):
+					# 3.25: insan oyuncu sırtı kaleye ise sık sık rövaşata (%45), değilse kafa; YZ rövaşatası seyrek (%10)
+					var bike := 0.45 if p.team == human_team and p == controlled else 0.1
+					if not (back and rng.randf() < bike):
 						_header(p)
 						p.touch_cd = 0.5
 						return
@@ -2961,7 +2979,7 @@ func _aerial_duel(p: Footballer) -> bool:
 		return false
 	var win := 0.5 + (duel.stat("defending") * 0.6 + duel.stat("physical") * 0.4 - p.stat("shooting") * 0.5 - p.stat("physical") * 0.5) * 0.8 - dbest * 0.12
 	if p.team == human_team and p == controlled:
-		win -= 0.08
+		win -= 0.2       # 3.25: kullanıcının ortası daha sık kendi oyuncusuna ulaşır
 	if rng.randf() >= win:
 		return false
 	_header(duel)
@@ -2978,6 +2996,7 @@ var drib_owner: Footballer = null
 var drib_force := false
 var drib_touches := 0
 var drib_cd := 0.0
+var drib_side := 1.0
 const DRIB_DECEL := 5.5
 func _dribble(p: Footballer, delta: float) -> void:
 	var spd := flat(p.vel).length()
@@ -3024,9 +3043,13 @@ func _dribble(p: Footballer, delta: float) -> void:
 		var rv := sqrt(2.0 * DRIB_DECEL * lead)
 		var T := 2.0 * rv / DRIB_DECEL
 		var aim := p.position + p.vel * T + dirv * touch_at
+		# 3.25: dokunuşlar sağ-sol değişir (top hafif zikzak çizer) ve top yerden sekerek gider
+		drib_side = -drib_side
+		aim += dirv.cross(Vector3.UP) * drib_side * (0.1 + 0.015 * minf(spd, 6.0))
 		var to := flat(aim - ball.position)
 		var u := to.length() / T + DRIB_DECEL * T * 0.5
 		drib_bv = to.normalized() * clampf(u, spd * 0.6, spd + rv * 1.6)
+		ball.bounce(0.55 + spd * 0.11 + rng.randf() * 0.35)
 	ball.position += drib_bv * delta
 	ball.position.y = Ball.R
 	drib_bv = drib_bv.move_toward(Vector3.ZERO, DRIB_DECEL * delta)
