@@ -262,6 +262,12 @@
   yerine çoğunlukla çizgiye iner (wing tarzı 0.75, diğer 0.55 karışım), orta eşiği |z|>17 (eskiden 20). `_feel_test` yeni satır
   `PAS SONUCU` (pas türüne göre arkadaşa ulaşan ya da şuta dönen). 4 maç: orta 6→8.25/maç, ortaların %76'sı ulaşıyor; yerden pas %94.
   Cihazda denenmedi.
+- 3.21.0 (tur 19): direkt serbest vuruş. Ölçüm aracı `_fk_test.gd` (POW, OLD=1 eski yol, FKDBG): eskiden 48 insan vuruşunun ~42'si
+  barajda (gol ~%2; düz şut + barajdakiler 2.5 m'ye kadar kafa vuruyordu). Yeni `_fk_solve`/`_fk_sim` (`fk_shot` bayrağı, `_shoot` içinde):
+  hedef ~2.0 m köşe, yan falso barajın dışından yay, topspin düşürür; top fiziğiyle atış yöntemi, baraj hizası < 2.3 m ise topspin/yükseklik
+  artar; dağılım err×1.1+0.35. İnsan serbest vuruşta ŞUT'u basılı tutarak güç ayarlar (kısa: falsolu aşırtma, uzun: sert); YZ de aynı vuruşu
+  kullanır. Hızlı şutta (shot_live, >16 m/s) kafa erişimi 2.28 m (eskiden 2.5). Sonuç 144 vuruş: gol %22, baraj %42 (güç 0.5'te gol %33,
+  1.0'da %19). Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

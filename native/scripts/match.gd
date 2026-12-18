@@ -624,6 +624,21 @@ func _restart_update(delta: float) -> void:
 			elif charging == "shoot":
 				charge = minf(charge + delta, 1.2)
 			return
+		if restart_kind == "free_kick" and not wall.is_empty() and dist2d(taker.position, opp_goal(taker.team)) < 32.0:
+			# 3.21: direkt serbest vuruşta şut gücü basılı tutarak ayarlanır (kısa = falsolu aşırtma, uzun = sert)
+			if Input.is_action_just_pressed("shoot"):
+				charging = "shoot"
+				charge = 0.0
+			if charging == "shoot":
+				if Input.is_action_just_released("shoot") or timeout:
+					_restart_go()
+					fk_shot = true
+					_human_shoot(maxf(charge, 0.35))
+					charging = ""
+				else:
+					charge = minf(charge + delta, 1.2)
+					taker.set_windup(0.45 + 0.55 * charge / 1.2, clampf(0.5 + charge, 0.5, 1.0), 0.0)
+				return
 		var act := ""
 		for a in ["pass_ball", "lob", "through_ball", "shoot"]:
 			if Input.is_action_just_pressed(a):
@@ -634,6 +649,7 @@ func _restart_update(delta: float) -> void:
 			return
 		_restart_go()
 		if act == "shoot" and restart_kind == "free_kick" and dist2d(taker.position, opp_goal(taker.team)) < 32.0:
+			fk_shot = not wall.is_empty()
 			_human_shoot(0.75)
 		elif restart_kind == "corner" or (restart_kind == "throw_in" and act == "lob"):
 			_cross(taker, _stick())
@@ -653,6 +669,7 @@ func _restart_update(delta: float) -> void:
 				_ai_long_ball(taker)
 			"free_kick":
 				if dist2d(taker.position, g) < 28.0 and rng.randf() < 0.65:
+					fk_shot = not wall.is_empty()
 					_ai_shoot(taker, 0.75)
 				else:
 					_ai_pass(taker, true)
@@ -1578,6 +1595,13 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	var spin := Vector3.ZERO
 	if finesse:
 		spin = Vector3.UP * signf(aim_z - p.position.z) * -6.0 * dir_of(p.team)
+	if fk_shot:
+		# 3.21: direkt serbest vuruş barajın üstünden, falso ve düşen (topspin) vuruşla
+		fk_shot = false
+		var fk := _fk_solve(p, aim_z, pw, err)
+		v = fk.v
+		spin = fk.spin
+		tgt = fk.tgt
 	stats.shots[p.team] += 1
 	p.ms.sut += 1
 	if absf(tgt.z) < GOAL_W and tgt.y < GOAL_H:
@@ -1597,6 +1621,91 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 		commentary({"bicycle": "RÖVAŞATA! %s havada!" % sn, "volley": "%s voleyi gönderdi!" % sn, "half_volley": "%s yarım voleyle vurdu!" % sn}[ak])
 		return
 	commentary(["%s şutunu çekti!" % sn, "%s kaleyi yokluyor!" % sn, "Sert vurdu %s!" % sn, ("%s plase denedi!" if finesse else "%s füze gibi vurdu!") % sn][rng.randi() % 4])
+
+## 3.21: direkt serbest vuruş çözümü. Hedef üst köşe/köşe hizası (y ~2.05), yan falso barajın dışından yay çizer,
+## topspin topu barajdan sonra düşürür. Top fiziğiyle (Ball.step ile aynı model) atış yöntemi: kale çizgisindeki varış
+## noktası hedefe oturana dek yön ve dikey hız düzeltilir; barajın üstü 2.3 m'den alçaksa topspin ve hedef yüksekliği artar.
+var fk_shot := false
+func _fk_solve(p: Footballer, aim_z: float, pw: float, err: float) -> Dictionary:
+	var g := opp_goal(p.team)
+	var b0 := ball.position
+	var speed := lerpf(21.0, 28.0, minf(pw, 1.0))
+	var e2 := err * 1.1 + 0.35   # serbest vuruş zor: temel dağılım
+	var ty := clampf(2.0 + rng.randf_range(-0.7, 0.5) * e2 + maxf(0.0, pw - 1.0) * 1.6, 0.4, 3.4)
+	var tz := aim_z + rng.randf_range(-1.0, 1.0) * e2 * 1.1
+	var tgt := Vector3(g.x, ty, tz)
+	var wc := Vector3.ZERO
+	for q in wall:
+		wc += q.position
+	var has_wall := not wall.is_empty()
+	if has_wall:
+		wc /= float(wall.size())
+	var whalf := float(wall.size()) * 0.3 + 0.35
+	var top := 6.0
+	var aimp := Vector3(tgt.x, 0, tgt.z)
+	var t0 := flat(tgt - b0).length() / speed * 1.12
+	var vy := (tgt.y - b0.y + 0.5 * (Ball.G + top * 0.0105 * speed) * t0 * t0) / t0
+	var best := {}
+	for attempt in 4:
+		for it in 8:
+			var fwd := flat(aimp - b0).normalized()
+			var side := fwd.cross(Vector3.UP)
+			var curl := 0.0
+			if has_wall:
+				var off := (wc - b0).dot(side)
+				curl = -signf(off if absf(off) > 0.3 else (tz - b0.z) * side.z + 0.001) * 7.0
+			var sp := Vector3.UP * curl + Vector3.UP.cross(fwd) * top
+			var v0 := fwd * speed + Vector3.UP * vy
+			var r := _fk_sim(b0, v0, sp, g.x, wc, has_wall)
+			if r.is_empty():
+				vy += 1.5
+				continue
+			best = {"v": v0, "spin": sp, "hw": r.hw, "wl": r.wl}
+			var hit: Vector3 = r.hit
+			aimp.z += tgt.z - hit.z
+			vy += (tgt.y - hit.y) / maxf(0.25, float(r.t))
+		if best.is_empty() or not has_wall:
+			break
+		if float(best.hw) >= 2.3 or absf(float(best.wl)) > whalf:
+			break
+		top += 5.0
+		tgt.y = minf(tgt.y + 0.1, 2.38 + maxf(0.0, pw - 1.0) * 1.6)
+		vy += 0.8
+	if best.is_empty():
+		var t := flat(tgt - b0).length() / speed
+		return {"v": flat(tgt - b0).normalized() * speed + Vector3.UP * ((tgt.y - b0.y + 0.5 * 9.81 * t * t) / t), "spin": Vector3.ZERO, "tgt": tgt}
+	return {"v": best.v, "spin": best.spin, "tgt": tgt}
+
+## Serbest vuruş benzetimi: kale çizgisine varış noktası/süresi, baraj hizasındaki yükseklik ve barajın ortasına yanal uzaklık.
+func _fk_sim(b0: Vector3, v0: Vector3, sp0: Vector3, gx: float, wc: Vector3, has_wall: bool) -> Dictionary:
+	var pp := b0
+	var v := v0
+	var sp := sp0
+	var dt := 1.0 / 120.0
+	var wd := flat(wc - b0).length()
+	var hw := 99.0
+	var wl := 99.0
+	var passed := not has_wall
+	var sgn := signf(gx - b0.x)
+	var t := 0.0
+	for i in 480:
+		var s := v.length()
+		v += (Vector3(0, -Ball.G, 0) - v * (0.0105 * s) + sp.cross(v) * 0.0105) * dt
+		sp *= 1.0 - 0.45 * dt
+		var prev := pp
+		pp += v * dt
+		t += dt
+		if not passed and flat(pp - b0).length() >= wd:
+			passed = true
+			hw = pp.y
+			var fw := flat(v).normalized()
+			wl = flat(pp - wc).dot(fw.cross(Vector3.UP))
+		if (pp.x - gx) * sgn >= 0.0:
+			var k := (gx - prev.x) / (pp.x - prev.x) if absf(pp.x - prev.x) > 1e-5 else 1.0
+			return {"hit": prev.lerp(pp, k), "t": t, "hw": hw, "wl": wl}
+		if pp.y < Ball.R:
+			return {}
+	return {}
 
 ## Havadaki topa vuruş: rövaşata (sırtı kaleye, top ≥ 1.2 m), vole (≥ 0.75 m), yarım vole (sekerken, alçak).
 var air_kind := ""
@@ -2790,7 +2899,7 @@ func _ball_update(delta: float) -> void:
 				p.touch_cd = 0.4
 				shot_live = false
 				return
-		elif d < 0.9 and ball.position.y >= 1.2 and ball.position.y < 2.5 and not (recv and pass_kind != "cross") and (p == pass_target or p.team != (last_touch.team if last_touch else -1)) and p.role != "GK":
+		elif d < 0.9 and ball.position.y >= 1.2 and ball.position.y < (2.28 if shot_live and ball.vel.length() > 16.0 else 2.5) and not (recv and pass_kind != "cross") and (p == pass_target or p.team != (last_touch.team if last_touch else -1)) and p.role != "GK":
 			if p.team == human_team and p == controlled:
 				_header(p)
 			elif p.team != human_team or p != controlled:
