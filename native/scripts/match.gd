@@ -952,6 +952,11 @@ func _choose_pass(p: Footballer, aim: Vector3, kind: String, strict: bool, ch: f
 			if strict and al < cone:
 				continue
 			var sc: float = al * (3.0 if strict else 0.8) - float(plan.risk) * (3.2 if p.team == human_team else 2.6) - dd * 0.018
+			if strict and p.team == human_team:
+				# 3.17.0: insan analogla kimi gösterdiyse pas ona gider. Açı farkı baskın ceza (10° ≈ -1.2, 30° ≈ -3.7);
+				# risk/boş alan/ilerleme yalnız aynı yöndeki adaylar arasında karar verir (önceden %35 isabet).
+				var ang := acos(clampf(al, -1.0, 1.0))
+				sc = -ang * 7.0 - float(plan.risk) * 1.2 - dd * 0.012
 			if p.team == human_team and ch > 0.55:
 				sc += (ch - 0.55) * dd * 0.09          # tuşa uzun basış: uzaktaki arkadaş
 			sc += clampf(rel_x(p.team, plan.point.x - p.position.x), -10.0, 25.0) * (0.05 if kind == "through_ball" else 0.025)
