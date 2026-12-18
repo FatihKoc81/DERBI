@@ -224,6 +224,12 @@
 - 3.7.0 (tur 4, dokunmatik analog): parmak halkanın 1.1 katından dışarı çıkınca analog tabanı parmağı izler (ters yöne
   dönmek için parmağı geri yürütmek gerekmez); %10 ölü bölge, tam hız halkanın %80'inde (`STICK_R` 110). validate:
   STICK FOLLOW testi. Cihazda denenmedi.
+- 3.8.0 (tur 5, ayak kilidi): CMU koşu kaydında ayak devrin yarısında yerde kalıp yavaş süpürüyordu; 6 m/s koşuda yere
+  değen ayak yere göre ~4.2 m/s kayıyordu. `player_model._plant_legs` (≥2.4 m/s ileri koşu): bacak başına basış penceresi
+  (merkez evre 3.4 / 3.4+π, yarı genişlik min(1.05, 0.42·devir/hız)); pencerede iki kemikli ters kinematik ayak bileğini
+  yerde, kalçanın altından hız × süre kadar geriye süpürür; dışında diz bükülüp ayak kalkar. Kalça basış ortasında en alçak
+  (-0.075), uçuşta yüksek (-0.012); iki ayak havada evresi var. Kayma 0.5 m/s (validate: FOOT PLANT). Geliştirme aracı
+  `scripts/_slide_test.gd`. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

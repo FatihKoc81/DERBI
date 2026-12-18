@@ -71,6 +71,10 @@ var variant := 0
 var mat: ShaderMaterial
 var hair_style := 0
 var hip_off := Vector3.ZERO
+## 3.8 ayak kilidi: bacak başına yere basma ağırlığı (0..1), uçuşta tutulan kalça yüksekliği
+var plant := [0.0, 0.0]
+var plant_base := [0.0, 0.0]
+var plant_on := false
 var _r := PackedVector3Array()
 var _rest_hips: Vector3 = BONE_OFS[B_HIPS]
 const Mocap := preload("res://scripts/mocap.gd")
@@ -309,6 +313,9 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 	r[B_HEAD] = Vector3(-lean_f * 0.4 + look.y, look.x * 0.5, 0.0)
 	# --- Gerçek hareket yakalama (CMU yürüme/koşu): ileri harekette prosedürel döngünün yerini alır
 	var mw := mov * clampf((fw - 0.2) / 0.5, 0.0, 1.0)
+	plant[0] = 0.0
+	plant[1] = 0.0
+	plant_on = false
 	if mw > 0.01 and stance == ST_NONE:
 		if _mq_w.is_empty():
 			_mq_w.resize(B_COUNT)
@@ -319,6 +326,7 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 		for b in range(B_HIPS, B_COUNT):
 			var q: Quaternion = (_mq_w[b] as Quaternion).slerp(_mq_r[b], rw)
 			r[b] = r[b].lerp(q.get_euler(), mw)
+		_plant_legs(r, ph, spd, mw)
 		r[B_SPINE] += Vector3(0.12 * run * mw, look.x * 0.12 * mw, 0.0)
 		r[B_CHEST].y += look.x * 0.15 * mw
 		r[B_NECK] += Vector3(-0.05 * run * mw, look.x * 0.25 * mw, 0.0)
@@ -752,11 +760,55 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			var cz := cos(r[T].z + r[B_HIPS].z + r[B_ROOT].z)
 			reqs[leg] = (L_THIGH * cos(th) + L_SHIN * cos(th + r[T + 1].x)) * cz - LEG
 		var base := maxf(reqs[0], reqs[1])
+		# 3.8: koşuda kalça yüksekliği basış eğrisinden (ortada en alçak), iki ayak havadayken (uçuş) yüksek tutulur;
+		# en alçak ayak yere çekilmez (yerde kayan ayak olmaz)
+		if plant_on:
+			var pl := 0 if plant[0] >= plant[1] else 1
+			var want := lerpf(-0.012, plant_base[pl], smoothstep(0.3, 0.95, plant[pl]))
+			var other: float = reqs[1 - pl] if plant[pl] > 0.5 else -INF
+			base = maxf(want, other)
 		var bob := run * fwd_amt * (0.05 * absf(s) - 0.02)
 		hip_off = Vector3(0.0, maxf(base, base + bob) + jump, 0.0)
 	for i in B_COUNT:
 		skel.set_bone_pose_rotation(i, Quaternion.from_euler(r[i]))
 	skel.set_bone_pose_position(B_HIPS, _rest_hips + hip_off)
+
+## 3.8 Koşuda ayak kilidi: kayıttaki (CMU) koşuda ayak yarım devir yerde kalıyor ve geriye yavaş süpürüyordu; hızlı koşuda
+## ayak yerde kayıyordu. Basış penceresi hızla kısalır; pencerede bacak kalçadan döndürülerek ayak bileği yere göre sabit
+## tutulur (kalçanın altından hız × süre kadar geriye süpürür); pencere dışında diz bükülüp ayak yerden kaldırılır.
+func _plant_legs(r: PackedVector3Array, ph: float, spd: float, w: float) -> void:
+	var ks := smoothstep(2.4, 3.8, spd) * w
+	if ks <= 0.01:
+		return
+	var rate := 4.6 + 0.75 * spd
+	var hw := minf(1.05, 0.42 * rate / spd)          # basış yarı genişliği (evre, radyan): süpürme en çok ~0.84 m
+	var ab := r[B_ROOT].x + r[B_HIPS].x
+	for leg in 2:
+		var T := B_THIGH_L if leg == 0 else B_THIGH_R
+		var c := 3.4 + (0.0 if leg == 0 else PI)
+		var d := wrapf(ph - c, -PI, PI)
+		var ad := absf(d)
+		var lock := 1.0 - smoothstep(hw, hw + 0.22, ad)
+		var u := clampf(d / hw, -1.0, 1.0)
+		# kalça basışın ortasında en alçak (diz esner), uçlarda yükselir
+		plant_base[leg] = -0.075 + 0.04 * u * u
+		if lock > 0.0:
+			# iki kemikli ters kinematik: ayak bileği yerde, kalçanın altından hız × süre kadar geriye süpürür
+			var cz := cos(r[T].z + r[B_HIPS].z + r[B_ROOT].z)
+			var back := 0.03 + spd * clampf(d, -hw - 0.22, hw + 0.22) / rate
+			var down: float = (LEG + plant_base[leg]) / maxf(cz, 0.5)
+			var L := clampf(sqrt(back * back + down * down), 0.2, L_THIGH + L_SHIN - 0.004)
+			var ck := clampf((L_THIGH * L_THIGH + L_SHIN * L_SHIN - L * L) / (2.0 * L_THIGH * L_SHIN), -1.0, 1.0)
+			var kn := PI - acos(ck)
+			var th := atan2(back, down) - asin(clampf(L_SHIN * sin(kn) / L, -1.0, 1.0))
+			var k := lock * ks
+			r[T].x = lerpf(r[T].x, th - ab, k)
+			r[T + 1].x = lerpf(r[T + 1].x, kn, k)
+		# pencere dışında ayak yerden kalkar (kayıtta yerde kalan geç salınım ve itiş evreleri)
+		var lift := smoothstep(hw, hw + 0.35, ad) * (1.0 - smoothstep(1.7, 2.4, ad))
+		r[T + 1].x += 0.55 * lift * ks
+		plant[leg] = lock * ks
+	plant_on = true
 
 ## Vuruş: k 0..1, right: sağ ayak, power: güç, loft: havalı, low: yerden sert.
 func _kick(r: PackedVector3Array, k: float, right: bool, power: float, loft: float, low: float, inside := 0.0) -> void:

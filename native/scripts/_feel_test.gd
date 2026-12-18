@@ -33,6 +33,11 @@ func _run() -> void:
 	var causes := {}
 	var restarts := 0
 	var was_play := true
+	var runs := [0, 0]
+	var was_run := {}
+	var thr := [0, 0]
+	var pk := {}
+	var was_pass := false
 	for f in N:
 		await physics_frame
 		if m.state != "play":
@@ -42,6 +47,14 @@ func _run() -> void:
 			own_team = -1
 			continue
 		was_play = true
+		for q in m.players:
+			if q.run_t > 0.0 and not was_run.get(q, false):
+				runs[q.team] += 1
+			was_run[q] = q.run_t > 0.0
+		var ip: bool = m.pass_target != null
+		if ip and not was_pass:
+			pk[m.pass_kind] = pk.get(m.pass_kind, 0) + 1
+		was_pass = ip
 		var hh = m.holder
 		if hh == null and last_holder != null:
 			free_cause = ("pas_" + m.pass_kind) if m.pass_target != null else ("şut" if m.shot_live else "serbest")
@@ -84,4 +97,5 @@ func _run() -> void:
 	print("DRIB: %d kare, top-ayak ort %.2f m, en çok %.2f m, top yönü dönen kare %d (>8° %d), top sahipliği %d, skor %s, şut %s, pas %s" % [drib, dsum / maxf(drib, 1), dmax, ball_turns, turn_big, poss, str(m.score), str(m.stats.shots) if "stats" in m else "?", str(m.stats.passes) if "stats" in m else "?"])
 	print("DOKUNUŞ: %d (hızlı top sürme %d kare)" % [m.drib_touches, fdrib])
 	print("KAYIP: %s, oyun durması %d" % [str(causes), restarts])
+	print("KOŞU: savunma arkasına koşu %s, pas türleri %s" % [str(runs), str(pk)])
 	quit(0)

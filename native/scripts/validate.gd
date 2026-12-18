@@ -505,6 +505,36 @@ func _run() -> void:
 		_fail(["Kol ile oyuncu hareket etmedi (%.2f m)" % moved])
 		return
 	print("PAD MOVE OK: %.1f m" % moved)
+	# Koşuda ayak kayması (3.8): yere değen ayak 6 m/s koşuda yere göre neredeyse durmalı
+	var fm := PlayerModel.new()
+	root.add_child(fm)
+	fm.build({"hair_style": 0, "hair_color": 1, "skin": 0}, {"shirt": Color(1, 0, 0), "shirt2": Color(1, 1, 1), "pattern": 0, "trim": Color(1, 1, 1), "shorts": Color(1, 1, 1), "socks": Color(1, 0, 0)}, 1, false)
+	var fsk: Skeleton3D = fm.skel
+	var ffw := (fm.global_transform.basis * Vector3(0, 0, 1)).normalized()
+	var fsm := []
+	var fph := 0.0
+	for i in 480:
+		fph += (4.6 + 0.75 * 6.0) / 240.0
+		fm.pose("run", 0.0, fph, 6.0, 1.0, Vector2.ZERO, Vector2(0, 6.0), Vector2.ZERO, 0)
+		fsm.append([fsk.global_transform * fsk.get_bone_global_pose(PlayerModel.B_FOOT_L).origin, fsk.global_transform * fsk.get_bone_global_pose(PlayerModel.B_FOOT_R).origin])
+	var fy := 9.0
+	for e in fsm:
+		fy = minf(fy, minf((e[0] as Vector3).y, (e[1] as Vector3).y))
+	var fslip := 0.0
+	var fn := 0
+	for i in range(1, fsm.size()):
+		for k in 2:
+			var b: Vector3 = fsm[i][k]
+			if b.y < fy + 0.02:
+				var gv: Vector3 = (b - (fsm[i - 1][k] as Vector3)) * 240.0 + ffw * 6.0
+				fslip += Vector2(gv.x, gv.z).length()
+				fn += 1
+	fm.queue_free()
+	fslip /= maxf(fn, 1)
+	if fslip > 1.2 or fn < 60:
+		_fail(["Koşuda ayak yerde kayıyor: %.2f m/s (%d kare)" % [fslip, fn]])
+		return
+	print("FOOT PLANT OK: 6 m/s koşuda yere basan ayak %.2f m/s kayıyor" % fslip)
 	# 3.4 dokunuşlu top sürme: kolla depar, sonra 90° dönüş; top kaybedilmez, ayaktan 2 m'den fazla uzaklaşmaz, dokunuş sayısı makul
 	var dp = h.controlled
 	for o in h.teams[1 - dp.team]:
