@@ -1925,6 +1925,7 @@ func _skill_move(p: Footballer, stick: Vector3) -> void:
 		p.play("skill", side)
 		p.vel = fwd.rotated(Vector3.UP, side * 0.85) * maxf(p.vel.length(), 5.0) * 1.08
 		p.skill_cd = 1.1
+	drib_force = true
 	var q := p.stat("dribbling") + p.skill_stars * 0.04
 	for o in teams[1 - p.team]:
 		if o.role == "GK":
@@ -2583,16 +2584,7 @@ func _ball_update(delta: float) -> void:
 			ball.roll_visual(delta)
 			return
 		p.drib_tgt = 1.0
-		var spd := flat(p.vel).length()
-		var run := clampf(spd / 8.0, 0.0, 1.3)
-		# Her iki adımda bir dokunuş: top önde salınır, koşu hızlandıkça daha uzağa itilir.
-		var touch := 0.5 + 0.5 * sin(p.phase * 0.5)
-		var off := 0.45 + spd * 0.05 + touch * 0.32 * run
-		var tgt := p.position + p.forward() * off + p.vel * 0.02
-		tgt.y = Ball.R
-		var k := 1.0 - exp(-(12.0 + 6.0 * (1.0 - run)) * delta)
-		ball.position = ball.position.lerp(tgt, k)
-		ball.vel = p.vel
+		_dribble(p, delta)
 		ball.roll_visual(delta)
 		_steal_checks()
 		return
@@ -2654,6 +2646,66 @@ func _ball_update(delta: float) -> void:
 				_header(p)
 			p.touch_cd = 0.5
 			return
+
+## 3.4: dokunuşlu top sürme. Top artık ayağa yapışık değil: koşarken oyuncu topa dokunur, top kendi hızıyla
+## önde yuvarlanıp yavaşlar, oyuncu yetişince yeniden dokunur (yönü yalnız dokunuşta değişir). Yön değiştirirken
+## top erişimdeyse hemen dokunulur (kontrol gecikmez). Yavaşken/dururken top ayakta kalır (eski yakın kontrol).
+var drib_bv := Vector3.ZERO
+var drib_owner: Footballer = null
+var drib_force := false
+var drib_touches := 0
+var drib_cd := 0.0
+const DRIB_DECEL := 5.5
+func _dribble(p: Footballer, delta: float) -> void:
+	var spd := flat(p.vel).length()
+	var fwd := p.forward()
+	if drib_owner != p:
+		drib_owner = p
+		drib_bv = flat(ball.vel).limit_length(spd + 1.0)
+		drib_force = true
+	if spd < 1.6 or p.busy() and p.anim != "skill" and p.anim != "drag":
+		# yakın kontrol: top ayağın önünde
+		var tgt := p.position + fwd * (0.42 + spd * 0.04) + p.vel * 0.02
+		tgt.y = Ball.R
+		ball.position = ball.position.lerp(tgt, 1.0 - exp(-14.0 * delta))
+		ball.vel = p.vel
+		drib_bv = p.vel
+		return
+	var dirv := flat(p.vel).normalized()
+	var rel := flat(ball.position - p.position)
+	var ahead := rel.dot(dirv)
+	var lat := absf(rel.dot(dirv.cross(Vector3.UP)))
+	var human := p.team == human_team
+	# hedeflenen en büyük öne gidiş (dokunuş sonrası top ile oyuncu arası)
+	var lead := clampf(0.18 + spd * (0.035 if human else 0.045), 0.25, 0.55)
+	var touch_at := 0.36 + spd * 0.02
+	var bdir := drib_bv.normalized() if drib_bv.length() > 0.3 else dirv
+	drib_cd -= delta
+	var off_dir := bdir.dot(dirv) < cos(deg_to_rad(28.0 if human else 34.0))
+	var reach := ahead > -0.2 and ahead < 1.5 and lat < 0.9
+	var touch := drib_force and reach or drib_cd <= 0.0 and (ahead < touch_at or lat > 0.7 or (off_dir and reach))
+	if ahead > 2.6 or lat > 1.4 or ahead < -0.6:
+		# top kaçtı (ani duruş/dönüş): oyuncu topa uzanır (güvenlik sınırı)
+		touch = true
+		ball.position = ball.position.lerp(p.position + dirv * touch_at, 0.35)
+		ball.position.y = Ball.R
+		rel = flat(ball.position - p.position)
+		ahead = rel.dot(dirv)
+	if touch:
+		drib_force = false
+		drib_touches += 1
+		drib_cd = 0.2 if human else 0.26
+		# top, oyuncunun yarım dokunuş döngüsü sonraki yolunun önüne gönderilir (yan sapma kendiliğinden düzelir)
+		var rv := sqrt(2.0 * DRIB_DECEL * lead)
+		var T := 2.0 * rv / DRIB_DECEL
+		var aim := p.position + p.vel * T + dirv * touch_at
+		var to := flat(aim - ball.position)
+		var u := to.length() / T + DRIB_DECEL * T * 0.5
+		drib_bv = to.normalized() * clampf(u, spd * 0.6, spd + rv * 1.6)
+	ball.position += drib_bv * delta
+	ball.position.y = Ball.R
+	drib_bv = drib_bv.move_toward(Vector3.ZERO, DRIB_DECEL * delta)
+	ball.vel = drib_bv
 
 ## İlk kontrol: çok sert gelen top (oyuncunun kontrol yeteneğine ve baskıya göre) ayaktan biraz sekebilir;
 ## alıcı topu kovalamaya devam eder. Planlı paslar yumuşak vardığı için çoğu temiz kontrol edilir.

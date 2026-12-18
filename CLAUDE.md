@@ -206,6 +206,13 @@
   Ortam ışığı %55 gökyüzünden (gece %25). Telefonda kontrast 1.09, doygunluk [0.93,0.98,0.92] (eski 1.15/×1.06 neon). Gündüz
   güneşi (-45,-26), akşam (-30,-55). Çim zeytin tonu, saha dışı koyu. Ten mat (spec 0.22, rough ≥0.64), kumaş doygunluğu 0.88.
   Beton koyu (0.3), koltuklar soluk, seyircide gündelik giysi ağırlıklı ve koyu; tribün şerit ekranı sönük. Cihazda denenmedi.
+- 3.4.0 (sahip 2026-12-18: "F speed ve Derbi senin işin… geliştir sürekli"; turlar hâlinde): dokunuşlu top sürme `Match._dribble`:
+  top ayağa yapışık değil, koşarken dokunuşla öne gider ve kendi hızıyla yavaşlar (`DRIB_DECEL` 5.5), oyuncu yetişince yeniden
+  dokunur; yönü yalnız dokunuşta değişir; yön değişiminde top erişimdeyse hemen dokunulur (`drib_cd` insan 0.2 / YZ 0.26 s),
+  çalımda `drib_force`; 1.6 m/s altında eski yakın kontrol. Ölçüm (`_feel_test.gd`, CPU maçı 8000 kare): top yönü değişen kare
+  878 → 117, saniyede ~2.9 dokunuş, top kaybı artmadı; `_play_test` YZ'nin insandan kapması 86 → 73/200. Güneş gölgesi gölge haritası
+  kapalıyken (telefonda DÜŞÜK/ORTA) her oyuncuya analitik silüet gölgesi (`Footballer._sun_mat`, `sun_g` yönünden, çatı gölgesinde
+  yok; `Stadium.real_sun_shadow(q)`). validate: `DRIBBLE TOUCH OK`. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

@@ -116,6 +116,16 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	blob.material_override = _blob_mat(0.42 if q == 0 else 0.26)
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(blob)
+	# 3.4: gündüz/akşam gölge haritası kapalıyken (telefonda düşük/orta) güneşin düşürdüğü uzun oyuncu gölgesi
+	if Stadium.tod() != 2 and not Stadium.real_sun_shadow(q) and role != "_":
+		var ss := MeshInstance3D.new()
+		var sp := PlaneMesh.new()
+		sp.size = Vector2(7.5, 7.5)
+		ss.mesh = sp
+		ss.position.y = 0.013
+		ss.material_override = _sun_mat()
+		ss.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ss)
 	# Gece projektörleri: dört köşe direğinden düşen soluk, uzamış gölgeler (gerçek maç yayını görünümü).
 	if q >= 1 and Stadium.tod() == 2 and role != "_":
 		var fs := MeshInstance3D.new()
@@ -231,6 +241,57 @@ void fragment() {
 		_flood = ShaderMaterial.new()
 		_flood.shader = sh
 	return _flood
+
+static var _sun: ShaderMaterial
+
+## Analitik güneş gölgesi: oyuncu silüeti (bacak, gövde, omuz, baş) güneşin tersine yere izdüşürülür. Uzunluk güneş
+## yüksekliğinden, genişlik oyuncunun güneşe göre duruşundan (omuz/yan) gelir; çatı gölgesinde duran oyuncunun gölgesi yok.
+static func _sun_mat() -> ShaderMaterial:
+	if _sun == null:
+		var sh := Shader.new()
+		sh.code = """
+shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
+#include "res://shaders/roof_shadow.gdshaderinc"
+varying vec2 o;
+varying vec2 fw;
+varying vec3 root;
+void vertex() {
+	o = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - MODEL_MATRIX[3].xz;
+	fw = normalize(MODEL_MATRIX[2].xz);
+	root = MODEL_MATRIX[3].xyz;
+}
+void fragment() {
+	if (sun_g.w <= 0.0 || sun_g.y <= 0.08) discard;
+	vec2 s = -sun_g.xz / sun_g.y;          // yerdeki gölge: boyun her metresi için
+	float sl = length(s);
+	vec2 sd = s / max(sl, 1e-4);
+	vec2 sp = vec2(-sd.y, sd.x);
+	float u = dot(o, sd);
+	float v = dot(o, sp);
+	float h = u / max(sl, 0.05);           // gölgedeki noktanın vücuttaki yüksekliği
+	// güneşe göre duruş: güneş yandan geliyorsa gölge omuz genişliğinde, önden/arkadan dar
+	float side = abs(dot(fw, sp));
+	float wide = mix(1.0, 0.62, side);
+	float w;
+	if (h < 0.85) w = mix(0.17, 0.22, h / 0.85);               // bacaklar
+	else if (h < 1.42) w = mix(0.2, 0.25, (h - 0.85) / 0.57) * wide + 0.02; // gövde
+	else if (h < 1.52) w = 0.11;                               // boyun
+	else w = 0.12 * sqrt(max(0.0, 1.0 - pow((h - 1.66) / 0.15, 2.0))); // baş
+	float edge = 0.05 + max(u, 0.0) * 0.035;                    // uzaklaştıkça yumuşar
+	float a = 1.0 - smoothstep(w - edge, w + edge, abs(v));
+	a *= smoothstep(-0.12, 0.05, u) * (1.0 - smoothstep(1.8, 1.86, h));
+	// ayak dibinde biraz daha koyu
+	a *= mix(1.0, 0.8, smoothstep(0.0, 0.6, h));
+	a *= sun_g.w * (1.0 - roof_shadow(root + vec3(0.0, 1.0, 0.0)));
+	if (a < 0.005) discard;
+	ALBEDO = vec3(0.02, 0.03, 0.05);
+	ALPHA = a * 0.62;
+}
+"""
+		_sun = ShaderMaterial.new()
+		_sun.shader = sh
+	return _sun
 
 static func _blob_mat(strength: float) -> ShaderMaterial:
 	if not _blobs.has(strength):

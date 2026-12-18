@@ -505,6 +505,43 @@ func _run() -> void:
 		_fail(["Kol ile oyuncu hareket etmedi (%.2f m)" % moved])
 		return
 	print("PAD MOVE OK: %.1f m" % moved)
+	# 3.4 dokunuşlu top sürme: kolla depar, sonra 90° dönüş; top kaybedilmez, ayaktan 2 m'den fazla uzaklaşmaz, dokunuş sayısı makul
+	var dp = h.controlled
+	for o in h.teams[1 - dp.team]:
+		if o.role != "GK":
+			o.position = Vector3(-h.dir_of(dp.team) * 45.0, 0, -30.0 + 3.0 * o.get_index())
+			o.vel = Vector3.ZERO
+	h.state = "play"
+	h.state_t = 10.0
+	h.pass_target = null
+	h.kick_lock = 0.0
+	dp.position = Vector3(0, 0, 0)
+	dp.vel = Vector3.ZERO
+	h.ball.position = dp.position + dp.forward() * 0.5 + Vector3(0, 0.11, 0)
+	h.ball.vel = Vector3.ZERO
+	h._gain(dp)
+	var t0: int = h.drib_touches
+	var dmax := 0.0
+	var lost := false
+	_pad_axis(JOY_AXIS_LEFT_X, h.dir_of(dp.team))
+	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, true)
+	for i in 180:
+		if i == 110:
+			_pad_axis(JOY_AXIS_LEFT_X, 0.0)
+			_pad_axis(JOY_AXIS_LEFT_Y, 1.0)
+		await physics_frame
+		if h.holder != dp:
+			lost = true
+			break
+		dmax = maxf(dmax, Vector2(h.ball.position.x - dp.position.x, h.ball.position.z - dp.position.z).length())
+	_pad_axis(JOY_AXIS_LEFT_X, 0.0)
+	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)
+	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	var tn: int = h.drib_touches - t0
+	if lost or dmax > 2.0 or tn < 4 or tn > 16:
+		_fail(["Top sürme: kayıp %s, en uzak %.2f m, dokunuş %d" % [str(lost), dmax, tn]])
+		return
+	print("DRIBBLE TOUCH OK: 3 sn'de %d dokunuş, en uzak %.2f m" % [tn, dmax])
 	# Pause (START) çalışıyor mu
 	_pad_button(JOY_BUTTON_START, true)
 	await process_frame

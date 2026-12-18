@@ -66,6 +66,10 @@ class Geo:
 		return mi
 
 ## Telefon görünümü (OS mobile; masaüstünde DERBI_MOBILE=1 ile denenir)
+## Gerçek (gölge haritalı) güneş gölgesi bu kalitede açık mı? Kapalıysa oyuncular analitik gölge çizer (3.4).
+static func real_sun_shadow(q: int) -> bool:
+	return q >= (2 if phone() else 1)
+
 static func phone() -> bool:
 	return OS.has_feature("mobile") or OS.get_environment("DERBI_MOBILE") == "1"
 
@@ -250,7 +254,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 		fill.rotation_degrees = Vector3(-60, 152, 0)
 		fill.light_color = Color(0.9, 0.94, 1.0)
 		fill.light_energy = 0.55
-	sun.shadow_enabled = q >= (2 if phone() else 1)
+	sun.shadow_enabled = real_sun_shadow(q)
 	sun.shadow_opacity = 0.8 if t != 2 else 0.7
 	sun.shadow_blur = 1.2
 	sun.directional_shadow_max_distance = 70.0 if phone() else 95.0
