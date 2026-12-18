@@ -238,6 +238,10 @@
 - 3.10.0 (tur 7, okunur yazılar): gol/korner/ofsayt bandı ve yorum satırı çim ve tribün üstünde zor okunuyordu.
   Bant yazıya göre genişleyen koyu, altın çerçeveli kutu (kalın kontur); yorum satırı koyu hap. Genişlik değişince
   `_center_lbl` ortalar (Label boyutu sol kenarı tutuyordu). Boşken ikisi de gizli.
+- 3.11.0 (tur 8, ekran dışı iskelet): 22 oyuncunun iskeleti her karede kuruluyordu, yayın kamerasında ortalama
+  yalnız ~11'i ekranda. `match._cull_poses` kamera görüş hacmiyle (pay 3 m, gerçek güneş gölgesinde 8 m)
+  `Footballer.on_screen` ayarlar; ekran dışındakinin pozu ekrana girdiği karede güncellenir (kirli bayrak kalır).
+  Tekrar/sinematik `apply_state` etkilenmez. Analitik güneş gölgesi pozdan bağımsız. İskelet işi ~yarıya indi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

@@ -473,8 +473,9 @@ var ip_prev := Vector3.ZERO
 var ip_cur := Vector3.ZERO
 var ip_vis := Vector3.INF
 
+var on_screen := true
 func _process(_d: float) -> void:
-	if _pose_dirty:
+	if _pose_dirty and on_screen:
 		_pose_dirty = false
 		_apply()
 

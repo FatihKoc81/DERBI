@@ -2981,6 +2981,7 @@ func _process(delta: float) -> void:
 		Stadium.tick(stadium_st, delta)
 		_perf_check(delta)
 		_interp_apply()
+		_cull_poses()
 
 # ---------------------------------------------------------------- görsel ara değerleme
 ## Oyun mantığı 60 Hz fizik adımında; telefon 60 FPS tutturamayınca bir karede 0, 1 ya da 2 adım işlenir ve görüntü
@@ -3040,6 +3041,22 @@ func _interp_apply() -> void:
 		if p.position == p.ip_cur and p.ip_prev.distance_to(p.ip_cur) < 1.5:
 			p.position = p.ip_prev.lerp(p.ip_cur, f)
 			p.ip_vis = p.position
+
+## 3.11: ekran dışındaki oyuncunun iskeleti her karede yeniden kurulmaz (ekrana girdiği karede güncellenir).
+## Gerçek güneş gölgesi açıkken pay geniş tutulur: ekran dışındaki oyuncunun gölgesi ekrana düşebilir.
+func _cull_poses() -> void:
+	if camera == null or not is_instance_valid(camera):
+		return
+	var planes := camera.get_frustum()
+	var r := 8.0 if Stadium.real_sun_shadow(GS.quality) else 3.0
+	for p in players:
+		var c: Vector3 = p.position + Vector3(0, 1.0, 0)
+		var vis := true
+		for pl in planes:
+			if pl.distance_to(c) > r:
+				vis = false
+				break
+		p.on_screen = vis
 
 ## Otomatik grafik: oyunun 8.-28. saniyeleri arasında ortalama FPS hedefin çok altındaysa kalite bir kademe iner
 ## (sonraki maçtan geçerli; maç ortasında sahne yeniden kurulmaz). Vitrin maçında da ölçer, kaydetmez.

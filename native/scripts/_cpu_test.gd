@@ -19,8 +19,12 @@ func _run() -> void:
 	var worst := 0
 	var prev := t0
 	var arr := []
+	var vis := 0
 	for i in N:
 		await process_frame
+		for pl in m.players:
+			if pl.on_screen:
+				vis += 1
 		var now := Time.get_ticks_usec()
 		arr.append(now - prev)
 		if now - prev > 5000:
@@ -28,6 +32,7 @@ func _run() -> void:
 		prev = now
 	arr.sort()
 	var tot := Time.get_ticks_usec() - t0
+	print("EKRANDA oyuncu ort. %.1f / %d" % [float(vis) / N, m.players.size()])
 	print("CPU: kare başına ort. %.2f ms, %%95 %.2f ms, en kötü %.2f ms" % [tot / 1000.0 / N, arr[int(N * 0.95)] / 1000.0, arr[N - 1] / 1000.0])
 	print("Performance: physics %.2f ms, process %.2f ms" % [Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0])
 	quit(0)
