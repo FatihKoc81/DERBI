@@ -21,6 +21,7 @@ func _run() -> void:
 	var skate30 := 0
 	var skate60 := 0
 	var back := 0
+	var sk_cat := {}
 	var drib := 0
 	var dsum := 0.0
 	var dmax := 0.0
@@ -74,7 +75,11 @@ func _run() -> void:
 				continue
 			fast += 1
 			var ang: float = absf(wrapf(atan2(v.x, v.z) - p.facing, -PI, PI))
-			if ang > deg_to_rad(30): skate30 += 1
+			if ang > deg_to_rad(30):
+				skate30 += 1
+				var cat := "jockey" if p.stance == 1 else ("holder" if p == m.holder else ("ctrl" if p == m.controlled else "ai"))
+				if p.stance != 0 and p.stance != 1: cat = "st%d" % p.stance
+				sk_cat[cat] = sk_cat.get(cat, 0) + 1
 			if ang > deg_to_rad(60): skate60 += 1
 			if ang > deg_to_rad(120): back += 1
 		var h = m.holder
@@ -97,6 +102,7 @@ func _run() -> void:
 			prev_bv = Vector3.ZERO
 		last_holder = h
 	print("FEEL: hızlı kare·oyuncu %d, kayma>30° %.1f%%, >60° %.1f%%, geri >120° %.1f%%" % [fast, 100.0 * skate30 / maxf(fast, 1), 100.0 * skate60 / maxf(fast, 1), 100.0 * back / maxf(fast, 1)])
+	print("KAYMA türü: %s" % str(sk_cat))
 	print("DRIB: %d kare, top-ayak ort %.2f m, en çok %.2f m, top yönü dönen kare %d (>8° %d), top sahipliği %d, skor %s, şut %s, pas %s" % [drib, dsum / maxf(drib, 1), dmax, ball_turns, turn_big, poss, str(m.score), str(m.stats.shots) if "stats" in m else "?", str(m.stats.passes) if "stats" in m else "?"])
 	print("DOKUNUŞ: %d (hızlı top sürme %d kare)" % [m.drib_touches, fdrib])
 	print("KAYIP: %s, oyun durması %d" % [str(causes), restarts])

@@ -2691,10 +2691,16 @@ func _accel(p: Footballer, target_v: Vector3, delta: float, with_ball: bool) -> 
 		p.vel = p.vel.move_toward(target_v, a * delta)
 	if target_v.length() > 0.3:
 		var rate := 9.0 if not with_ball else (6.5 if p.vel.length() < 7.0 else 4.6)
-		p.turn_toward(target_v, rate, delta)
+		var face_v := target_v
+		# 3.15.0: yay çizerken gövde hedefe değil gidiş yönüne bakar, dönüş içine en çok ~26° önden eğilir
+		# (önceden gövde hedefe dönüp hız yönü geride kalınca oyuncu yan yan kayıyordu).
+		if cut > (0.7 if hm else 0.55) and flat(p.vel).length() > 2.5:
+			var lead := clampf(p.vel.signed_angle_to(target_v, Vector3.UP), -0.45, 0.45)
+			face_v = flat(p.vel).rotated(Vector3.UP, lead)
+		p.turn_toward(face_v, rate, delta)
 		# Dönüşte hız kaybı (ağırlık hissi)
 		var align := p.forward().dot(target_v.normalized())
-		if align < 0.3 and p.role != "GK":          # kaleci topa dönük yana kayar: yavaşlamaz
+		if align < 0.3 and p.role != "GK" and face_v == target_v:   # yay dalı kendi frenini zaten uyguladı          # kaleci topa dönük yana kayar: yavaşlamaz
 			p.vel *= 1.0 - (0.3 - align) * 2.0 * delta
 
 # ---------------------------------------------------------------- top
