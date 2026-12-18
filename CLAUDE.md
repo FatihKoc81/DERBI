@@ -230,6 +230,11 @@
   yerde, kalçanın altından hız × süre kadar geriye süpürür; dışında diz bükülüp ayak kalkar. Kalça basış ortasında en alçak
   (-0.075), uçuşta yüksek (-0.012); iki ayak havada evresi var. Kayma 0.5 m/s (validate: FOOT PLANT). Geliştirme aracı
   `scripts/_slide_test.gd`. Cihazda denenmedi.
+- 3.9.0 (tur 6, düşünme takılması): yapay zekâ ara pas ararken her aday nokta için rakip bilgisini ve hızını
+  yeniden hesaplıyordu; tek karar masaüstünde 3+ ms (telefonda ~10-15 ms, bir kare düşer). Rakip bilgisi bir kez
+  toplanıyor (`_run_time_v`, `_pass_risk_v`), en iyiyi geçemeyecek noktalar erken eleniyor, yuvarlanma tablosuna
+  ters tablo (`ROLL_DS`) eklendi (ikili arama yok). Seçim sonucu aynı (`_ai_bench.gd` imzası değişmedi), ara pas
+  seçimi 7.7 → 2.0 ms. Araçlar: `scripts/_ai_bench.gd` (pas seçimi süresi), `scripts/_cpu_test.gd` (kare süresi).
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

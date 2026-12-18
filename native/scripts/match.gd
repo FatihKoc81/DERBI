@@ -980,6 +980,7 @@ func _roll_decel(f: float) -> float:
 ## yüzlerce kez sorduğu için adım adım entegrasyon yerine tablodan okunur (telefonda takılmayı önler).
 const ROLL_DV := 0.1
 const ROLL_N := 700
+const ROLL_DS := 0.05
 var _roll_tab := {}
 
 func _roll_table() -> Array:
@@ -1001,7 +1002,17 @@ func _roll_table() -> Array:
 		tt += (1.0 / a0 + 1.0 / a1) * 0.5 * ROLL_DV
 		S[i] = ss
 		T[i] = tt
-	_roll_tab[key] = [S, T]
+	# 3.9: ters tablo (yol → hız, 5 cm adım): ikili arama yerine doğrudan okunur (pas planı çok sık sorar)
+	var n := int(S[ROLL_N - 1] / ROLL_DS) + 2
+	var SI := PackedFloat32Array()
+	SI.resize(n)
+	var j := 0
+	for k in n:
+		var sk := k * ROLL_DS
+		while j < ROLL_N - 2 and S[j + 1] < sk:
+			j += 1
+		SI[k] = (j + clampf((sk - S[j]) / maxf(S[j + 1] - S[j], 1e-6), 0.0, 1.0)) * ROLL_DV
+	_roll_tab[key] = [S, T, SI]
 	return _roll_tab[key]
 
 func _tab_at(arr: PackedFloat32Array, v: float) -> float:
@@ -1009,20 +1020,13 @@ func _tab_at(arr: PackedFloat32Array, v: float) -> float:
 	var i := int(x)
 	return lerpf(arr[i], arr[i + 1], x - i)
 
-## S tablosunda s yoluna karşılık gelen hız (ikili arama).
-func _tab_speed(S: PackedFloat32Array, s: float) -> float:
+## S tablosunda s yoluna karşılık gelen hız (ters tablodan).
+func _tab_speed(S: PackedFloat32Array, SI: PackedFloat32Array, s: float) -> float:
 	if s >= S[ROLL_N - 1]:
 		return (ROLL_N - 1) * ROLL_DV + (s - S[ROLL_N - 1]) / 4.0
-	var lo := 0
-	var hi := ROLL_N - 1
-	while hi - lo > 1:
-		var mid := (lo + hi) >> 1
-		if S[mid] < s:
-			lo = mid
-		else:
-			hi = mid
-	var f := (s - S[lo]) / maxf(S[hi] - S[lo], 1e-6)
-	return (lo + f) * ROLL_DV
+	var x := maxf(s, 0.0) / ROLL_DS
+	var i := mini(int(x), SI.size() - 2)
+	return lerpf(SI[i], SI[i + 1], x - i)
 
 ## Topun dist metreye end_speed hızla varması için gereken ilk hız (x) ve süre (y).
 func _roll_solve(dist: float, end_speed: float) -> Vector2:
@@ -1030,7 +1034,7 @@ func _roll_solve(dist: float, end_speed: float) -> Vector2:
 	var S: PackedFloat32Array = tab[0]
 	var T: PackedFloat32Array = tab[1]
 	var v := maxf(end_speed, 0.5)
-	var v0 := _tab_speed(S, _tab_at(S, v) + dist)
+	var v0 := _tab_speed(S, tab[2], _tab_at(S, v) + dist)
 	return Vector2(v0, _tab_at(T, v0) - _tab_at(T, v))
 
 ## v0 ile atılan top dist metreye kaç saniyede (x), hangi hızla (y) varır; varamazsa x = INF.
@@ -1041,7 +1045,7 @@ func _roll_time(v0: float, dist: float) -> Vector2:
 	var rest := _tab_at(S, v0) - dist
 	if rest <= _tab_at(S, 0.05):
 		return Vector2(INF, 0.0)
-	var v := _tab_speed(S, rest)
+	var v := _tab_speed(S, tab[2], rest)
 	var t := _tab_at(T, v0) - _tab_at(T, v)
 	if t > 8.0:
 		return Vector2(INF, 0.0)
@@ -1126,6 +1130,28 @@ func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dic
 	var vmax := max_speed(q, true)
 	var runf := clampf(maxf(qv.dot(rd), 0.0) / vmax, 0.0, 1.0)
 	var smax := 4.5 + runf * 9.0 + ch * 7.0
+	# 3.9: rakip bilgisi bir kez toplanır (konum, hız, depar hızı, bakış); her aday nokta için yeniden
+	# hesaplanmaz. Telefonda ara pas düşünürken oluşan 10+ ms'lik takılmayı giderir (sonuç aynı).
+	var opps: Array = teams[1 - p.team]
+	var on := opps.size()
+	var op := PackedVector3Array()
+	var ov := PackedVector3Array()
+	var of := PackedVector3Array()
+	var om := PackedFloat32Array()
+	var og := PackedByteArray()
+	op.resize(on)
+	ov.resize(on)
+	of.resize(on)
+	om.resize(on)
+	og.resize(on)
+	for i in on:
+		var o: Footballer = opps[i]
+		op[i] = flat(o.position)
+		ov[i] = flat(o.vel)
+		of[i] = o.forward()
+		om[i] = max_speed(o, true)
+		og[i] = 1 if o.role == "GK" else 0
+	var qf := q.forward()
 	var best := {}
 	var bs := -INF
 	var s := 2.0
@@ -1135,7 +1161,7 @@ func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dic
 			var pt := _clamp_pitch(qp + rd * s + side * lat * clampf(s / 8.0, 0.0, 1.0), 2.2)
 			var dd := dist2d(from, pt)
 			var bdir := flat(pt - from).normalized()
-			var tr := _run_time(q, pt, 0.05, 0.5)
+			var tr := _run_time_v(qp, qv, qf, vmax, pt, 0.05, 0.5)
 			# Şiddet: topun varışı koşucunun varışıyla eşleşecek biçimde seçilir (uzak ara pas daha sert)
 			var v0 := 0.0
 			var tb := INF
@@ -1152,12 +1178,18 @@ func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dic
 					tb = ct
 				if ct <= tr + 0.35:
 					break
+			var sc := -absf(tb - tr - 0.15) * 2.5 + s * (0.04 + 0.06 * ch) - absf(lat) * 0.08
+			if sc + 2.0 <= bs:
+				continue          # rakip payı en çok +2 ekler: bu nokta en iyiyi geçemez
 			var opp := INF
-			for o in teams[1 - p.team]:
-				opp = minf(opp, _run_time(o, pt, 0.3, 1.3 if o.role == "GK" else 0.7))
+			for i in on:
+				opp = minf(opp, _run_time_v(op[i], ov[i], of[i], om[i], pt, 0.3, 1.3 if og[i] == 1 else 0.7))
 			var arrive := maxf(tb, tr)
-			var lane := _pass_risk(p, from, pt, v0, tb, "pass_ball")
-			var sc := -absf(tb - tr - 0.15) * 2.5 + clampf(opp - arrive, -1.0, 1.0) * 2.0 + s * (0.04 + 0.06 * ch) - lane * 2.2 - absf(lat) * 0.08
+			sc += clampf(opp - arrive, -1.0, 1.0) * 2.0
+			if sc <= bs:
+				continue          # koridor riski yalnız düşürür: bu nokta en iyiyi geçemez
+			var lane := _pass_risk_v(op, om, og, from, pt, v0, tb, false)
+			sc -= lane * 2.2
 			if sc > bs:
 				bs = sc
 				best = {"point": pt, "v0": v0, "t": tb, "tr": tr, "margin": opp - arrive, "kind": "through_ball", "lane": lane}
@@ -1165,6 +1197,54 @@ func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dic
 	best["risk"] = maxf(float(best.lane), clampf(0.5 - float(best.margin) * 1.25, 0.0, 1.0))
 	best["reach"] = float(best.tr) < float(best.t) + 0.7
 	return best
+
+## _run_time ile aynı hesap, önceden toplanmış konum/hız/bakış/depar hızıyla.
+func _run_time_v(pos: Vector3, vel: Vector3, fwd: Vector3, vmax: float, pt: Vector3, react: float, reach: float) -> float:
+	var to := pt - pos
+	to.y = 0.0
+	var L := to.length()
+	if L <= reach + 0.05:
+		return 0.0
+	var dir := to / L
+	L -= reach
+	var u := clampf(vel.dot(dir), 0.0, vmax)
+	var ta := (vmax - u) / 7.0
+	var da := (u + vmax) * 0.5 * ta
+	var t: float
+	if L <= da:
+		t = (-u + sqrt(u * u + 14.0 * L)) / 7.0
+	else:
+		t = ta + (L - da) / vmax
+	return t + (1.0 - fwd.dot(dir)) * 0.16 + react
+
+## _pass_risk ile aynı hesap, önceden toplanmış rakip bilgisiyle.
+func _pass_risk_v(op: PackedVector3Array, om: PackedFloat32Array, og: PackedByteArray, from: Vector3, pt: Vector3, v0: float, t: float, lob: bool) -> float:
+	var ab := flat(pt - from)
+	var D := ab.length()
+	if D < 0.5 or t <= 0.0:
+		return 0.0
+	var ve := maxf(2.0 * D / t - v0, 0.5)
+	var a := (v0 - ve) / t
+	var worst := 0.0
+	var dd2 := D * D
+	for i in op.size():
+		var ao := op[i] - from
+		var u := clampf(ao.dot(ab) / dd2, 0.0, 1.0)
+		if lob and u > 0.12 and u < 0.82:
+			continue
+		var dperp := (ao - ab * u).length()
+		var sd := u * D
+		var tb: float
+		if lob:
+			tb = t * u
+		elif a > 0.01:
+			tb = (v0 - sqrt(maxf(v0 * v0 - 2.0 * a * sd, 0.0))) / a
+		else:
+			tb = sd / maxf(v0, 0.1)
+		var reach := 1.4 if og[i] == 1 else 0.85
+		var td := maxf(0.0, dperp - reach) / (om[i] * 0.9) + 0.28
+		worst = maxf(worst, clampf(0.5 - (td - tb) * 1.25, 0.0, 1.0))
+	return worst
 
 ## Havadan pas: topun d metre ötede yere inmesi için gereken hız (x) ve uçuş süresi (y); hava direnciyle simülasyon.
 ## Havadan pas açısı; insan oyuncu tuşa uzun basarsa daha düz ve sert (uzun top).
