@@ -7,6 +7,9 @@ func _run() -> void:
 	var gs = root.get_node("GameState")
 	gs.demo = true
 	gs.quality = 0
+	if OS.get_environment("HOME_T") != "":
+		gs.home_team = int(OS.get_environment("HOME_T"))
+		gs.away_team = int(OS.get_environment("AWAY_T"))
 	var m: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(m)
 	for i in 5:

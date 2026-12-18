@@ -2139,7 +2139,12 @@ func _ai_update(delta: float) -> void:
 			_auto_switch()
 	elif human_team >= 0 and holder != null and holder.team != human_team:
 		_auto_switch()
-	for p in players:
+	# Sıra her karede tersine döner: aynı karedeki ikili mücadelede hep aynı takım önce davranmasın.
+	var order: Array = players
+	if Engine.get_physics_frames() % 2 == 1:
+		order = players.duplicate()
+		order.reverse()
+	for p in order:
 		p.wants_ball = false
 		if p == controlled and not (p.role == "GK" and (shot_live or p.anim == "dive")):
 			p.gk_tgt = 0.0
@@ -2714,13 +2719,22 @@ func _ball_update(delta: float) -> void:
 	# Kapma
 	if kick_lock > 0.0:
 		return
+	# Boştaki topa en yakın oyuncu önce bakar (liste sırası değil): yoksa çekişmeli toplarda hep 1. takım kazanır.
+	var cands: Array = []
 	for p in players:
 		if p.touch_cd > 0.0 or p.busy() and p.anim != "slide":
 			continue
 		if p == last_kicker and kick_lock > 0.0:
 			continue
 		# Bu karedeki top yolu (hızlı top oyuncunun yanından tek karede geçip gitmesin)
-		var d: float = _seg_dist2d(prev, ball.position, p.position)
+		var dd: float = _seg_dist2d(prev, ball.position, p.position)
+		if dd < 1.3:
+			cands.append([dd, p])
+	if cands.size() > 1:
+		cands.sort_custom(func(a, b): return a[0] < b[0])
+	for c in cands:
+		var d: float = c[0]
+		var p: Footballer = c[1]
 		var recv := p == pass_target and p.role != "GK"
 		var reach := (1.0 if recv else 0.75) if p.role != "GK" else (1.3 if _in_own_box(p, ball.position) else 0.75)
 		var hmax := (2.3 if recv and pass_kind != "cross" else (1.5 if recv else 1.0)) if p.role != "GK" else (2.5 if _in_own_box(p, ball.position) else 1.0)
