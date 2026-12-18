@@ -3930,9 +3930,12 @@ func _camera(delta: float) -> void:
 	if state == "restart" and restart_kind == "corner" and restart_taker and state_t < 1.5:
 		# Korner yakın çekimi: köşe bayrağının arkasından atıcı ve ceza sahası
 		var cp := Vector3(restart_pos.x, 0, restart_pos.z)
-		var out := Vector3(signf(cp.x) * 5.8, 0, signf(cp.z) * 2.4)
-		var wantc := cp + out + Vector3(0, 2.4, 0)
-		var lookc := opp_goal(restart_team).lerp(cp, 0.55) + Vector3(0, 0.9, 0)
+		# 3.24: atıcının arkasından, omzunun üstünden ceza sahasına (atıcı ön planda büyük, ceza sahası arkada)
+		var boxp := Vector3(opp_goal(restart_team).x - dir_of(restart_team) * 10.0, 0, signf(cp.z) * 1.5)
+		var fl := flat(boxp - cp).normalized()
+		var sh := fl.cross(Vector3.UP) * (0.9 if fl.cross(Vector3.UP).dot(-cp) > 0.0 else -0.9)
+		var wantc := restart_taker.position - fl * 4.0 + sh + Vector3(0, 2.2, 0)
+		var lookc := cp.lerp(boxp, 0.4) + Vector3(0, 1.0, 0)
 		if not cam_cut or state_t < delta * 1.5:
 			camera.position = wantc
 			cam_look = lookc
@@ -3940,7 +3943,7 @@ func _camera(delta: float) -> void:
 		camera.position = camera.position.lerp(wantc + Vector3(sin(state_t * 1.3) * 0.08, sin(state_t * 2.1) * 0.05, 0), 1.0 - exp(-3.0 * delta))
 		cam_look = cam_look.lerp(lookc, 1.0 - exp(-4.0 * delta))
 		camera.look_at(cam_look, Vector3.UP)
-		camera.fov = 42.0
+		camera.fov = 50.0
 		cam_focus = cp
 		cam_vel = Vector3.ZERO
 		return
