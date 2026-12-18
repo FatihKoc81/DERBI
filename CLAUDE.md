@@ -273,6 +273,9 @@
   hücumcuyu topun ineceği yere izler; `_aerial_duel` (1.7 m içindeki savunmacı savunma/fizik gücüyle kafaya önce çıkar, uzaklaştırır;
   insan hücumcuya −0.08); YZ 1.2-2.28 m topa çoğunlukla kafa, sırtı kaleye ise %10 rövaşata; `_header` dağılımı mesafeye/şut gücüne
   bağlı ve uzaktan yavaş. Sonuç 120 korner: gol %11, savunma uzaklaştırır %45. Cihazda denenmedi.
+- 3.23.0 (tur 21): kaleci ortaya çıkar. Orta atılırken savunan kalecinin kararı `cross_claim` (olasılık keeping×0.8; insanın
+  kontrol ettiği kaleci hariç); top kaleye 7.5 m ve |z|<8.5 içine iniyorsa kaleci `pass_pt`'ye depar atar (GK erişimi 1.3 m / 2.5 m
+  ile alır). `_corner_test` 240 korner: gol %13, kaleci alır %4, savunma uzaklaştırır %45. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

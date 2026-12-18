@@ -50,7 +50,7 @@ func _run() -> void:
 				out = "hücum tutar" if m.holder.team == team else ("kaleci alır" if m.holder.role == "GK" else "savunma alır")
 				break
 			if m.last_touch != null and m.last_touch.team != team:
-				out = "savunma uzaklaştırır"
+				out = "kaleci" if m.last_touch.role == "GK" else "savunma uzaklaştırır"
 				break
 			if m.state != "play":
 				out = "dışarı"

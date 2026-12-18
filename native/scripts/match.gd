@@ -1522,6 +1522,8 @@ func _cross(p: Footballer, stick: Vector3) -> void:
 			bs = sc
 			best = q
 	pass_kind = "cross"
+	var ok := keeper_of(1 - p.team)
+	cross_claim = ok != null and ok != controlled and rng.randf() < ok.stat("keeping") * 0.8
 	recv_auto = true      # 3.2: ortanın alıcısı (insan) topun ineceği yere kendiliğinden koşar
 	recv_free = false
 	# Uzun basış: daha sert ve düz (yarı yükseklikte kesme orta); kısa basış: yüksek, yumuşak orta
@@ -2212,6 +2214,7 @@ func _interceptor(team: int) -> Footballer:
 	return best
 
 var cross_marker: Footballer = null
+var cross_claim := false
 func _ai_update(delta: float) -> void:
 	var chasers := [null, null]
 	var pressers := [null, null]
@@ -2736,7 +2739,13 @@ func _keeper_ai(k: Footballer, delta: float) -> void:
 	var tgt := gp + flat(bp - gp).normalized() * out
 	tgt.z = clampf(tgt.z, -GOAL_W + 0.3, GOAL_W - 0.3)
 	var sprint := false
-	if holder == null and _in_own_box(k, bp) and bp.y < 2.6 and (ball.vel.length() < 14.0 or dist2d(k.position, bp) < 3.0):
+	# 3.23: kale önüne inen ortayı kaleci çıkıp alır (karar orta atılırken verilir: kaleci gücüne göre)
+	var claim := holder == null and cross_claim and pass_kind == "cross" and pass_target != null and last_touch != null \
+			and last_touch.team != k.team and absf(pass_pt.x - g.x) < 7.5 and absf(pass_pt.z) < 8.5 and ball.position.y > 0.8
+	if claim:
+		tgt = pass_pt
+		sprint = true
+	elif holder == null and _in_own_box(k, bp) and bp.y < 2.6 and (ball.vel.length() < 14.0 or dist2d(k.position, bp) < 3.0):
 		var nearest_att := INF
 		for o in teams[1 - k.team]:
 			nearest_att = minf(nearest_att, dist2d(o.position, bp))
