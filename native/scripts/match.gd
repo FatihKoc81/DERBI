@@ -2435,6 +2435,11 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 	var want := flat(g - p.position).normalized()
 	if rel_x(p.team, p.position.x) < 20.0:
 		want = Vector3(d, 0, -p.position.z * 0.01).normalized()
+	# 3.20: kanattaki top sürücü içeri kesmek yerine çoğunlukla çizgiye iner (orta için)
+	var rx := rel_x(p.team, p.position.x)
+	if absf(p.position.z) > 15.0 and rx > 10.0 and rx < 36.0 and p.role != "DEF" and p.role != "GK":
+		var kw := 0.75 if styles[p.team] == "wing" else 0.55
+		want = (want * (1.0 - kw) + Vector3(d, 0, signf(p.position.z) * 0.08).normalized() * kw).normalized()
 	for o in teams[1 - p.team]:
 		var to := flat(o.position - p.position)
 		var L := to.length()
@@ -2476,7 +2481,7 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 			_ai_shoot(p, clampf(0.5 + dist_g * 0.022, 0.55, 0.98))
 			return
 	var sty: String = styles[p.team]
-	if absf(p.position.z) > 20.0 and rel_x(p.team, p.position.x) > 30.0 and rng.randf() < (0.65 if sty == "wing" else 0.45):
+	if absf(p.position.z) > 17.0 and rel_x(p.team, p.position.x) > 30.0 and rng.randf() < (0.65 if sty == "wing" else 0.45):
 		_cross(p, Vector3.ZERO)
 		return
 	var pass_chance := (0.07 if pressure > 4.5 else 0.22) + (0.5 if pressure < 2.2 else 0.0) + (0.1 if rel_x(p.team, p.position.x) < -10.0 else 0.0) - (0.1 if dist_g < 32.0 else 0.0)

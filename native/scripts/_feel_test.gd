@@ -49,6 +49,10 @@ func _run() -> void:
 	var was_run := {}
 	var thr := [0, 0]
 	var pk := {}
+	var pk_ok := {}
+	var pend_kind := ""
+	var pend_team := -1
+	var pend_shots := 0
 	var was_pass := false
 	for f in N:
 		await physics_frame
@@ -72,6 +76,7 @@ func _run() -> void:
 				rk_k[m.restart_kind] = rk_k.get(m.restart_kind, 0) + 1
 			last_rk = m.restart_kind if m.state == "restart" else ""
 			was_play = false
+			pend_kind = ""
 			last_holder = null
 			own_team = -1
 			continue
@@ -83,7 +88,20 @@ func _run() -> void:
 		var ip: bool = m.pass_target != null
 		if ip and not was_pass:
 			pk[m.pass_kind] = pk.get(m.pass_kind, 0) + 1
+			if m.last_touch != null:
+				pend_kind = m.pass_kind
+				pend_team = m.last_touch.team
+				pend_shots = m.stats.shots[0] + m.stats.shots[1]
 		was_pass = ip
+		if pend_kind != "":
+			var ns2: int = m.stats.shots[0] + m.stats.shots[1]
+			if ns2 > pend_shots:
+				pk_ok[pend_kind] = pk_ok.get(pend_kind, 0) + 1
+				pend_kind = ""
+			elif m.holder != null:
+				if m.holder.team == pend_team:
+					pk_ok[pend_kind] = pk_ok.get(pend_kind, 0) + 1
+				pend_kind = ""
 		var hh = m.holder
 		if hh == null and last_holder != null:
 			free_cause = ("pas_" + m.pass_kind) if m.pass_target != null else ("şut" if m.shot_live else "serbest")
@@ -142,4 +160,5 @@ func _run() -> void:
 		sh += int(pl.ms.sut)
 	print("KALECİ: şut %d, isabetli %d, kurtarış %d, gol %d" % [sh, ont, sv, m.score[0] + m.score[1]])
 	print("KOŞU: savunma arkasına koşu %s, pas türleri %s" % [str(runs), str(pk)])
+	print("PAS SONUCU (arkadaşa ulaştı ya da şuta dönüştü): %s" % str(pk_ok))
 	quit(0)

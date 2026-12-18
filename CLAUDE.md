@@ -258,6 +258,10 @@
   çoğu 25 m+ ve bunların ~%26'sı gol oluyordu. YZ 24 m ötesinde şut olasılığı ×0.45; `_shoot` hatasına 20 m ötesi metre başına +0.08.
   Sonra: 25 m+ şut 60'ta 19, golü 3 (~%16), toplam gol maç başına ~2.75. validate CPU maçı kare sınırı +240 s pay (5 gollü maçta
   sevinç/tekrar yüzünden "Maç bitmedi" ara sıra düşüyordu). `_play_test` ŞUT 79/80, KAPMA 168/78 (değişmedi). Cihazda denenmedi.
+- 3.20.0 (tur 18): YZ kanat oyunu. `_carrier_ai`: kanattaki (|z|>15, rakip yarıda 10-36 m) DEF/GK olmayan top sürücü içeri kesmek
+  yerine çoğunlukla çizgiye iner (wing tarzı 0.75, diğer 0.55 karışım), orta eşiği |z|>17 (eskiden 20). `_feel_test` yeni satır
+  `PAS SONUCU` (pas türüne göre arkadaşa ulaşan ya da şuta dönen). 4 maç: orta 6→8.25/maç, ortaların %76'sı ulaşıyor; yerden pas %94.
+  Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.
