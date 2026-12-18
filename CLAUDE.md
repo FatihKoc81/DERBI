@@ -254,6 +254,10 @@
 - 3.16.0 (code 50): yayın temizliği. `hud.cine(on)` her `_process` karesinde çağrılır; intro, gol ve tekrar durumlarında mini harita (radar) ile sol/sağ alt oyuncu kutuları gizlenir (refresh bu durumlarda çağrılmadığı için ayrı fonksiyon).
 - 3.17.0 (code 51): insan pası analog yönüne gider. `_choose_pass` strict + insan takımında puan = -açı·7 - risk·1.2 - mesafe·0.012 (+ mevcut ofsayt/kaleci/şarj/koşucu ekleri). `_pass_aim.gd` (yeni): gerçek maç anlarında her arkadaşa nişan; isabet %35 → %87, başka arkadaştan ≥20° ayrık hedefte %98–100. `_gpu_stats.gd` (yeni, Vulkan): kare başına çizim çağrısı/üçgen; Q0 ~37 çizim 131k üçgen, Q1 ~43 çizim 174k üçgen.
 - 3.18.0 (code 52): dokunmatik duraklatma tuşu tribün üstünde görünmüyordu; koyu, çerçeveli yuvarlak tuş, CANLI rozetinin altında. Yeni ölçüm araçları: `_touch_shot.gd` (insanlı maç + dokunmatik arayüz görüntüsü), `_run_test.gd` (insan topla düz depar; DIFF ortam değişkeni) — Normal'de 23/30 ceza sahasına varıyor (3.2 sahip kararı: YZ insandan zor alır), Zor/Uzman'da 11/30. `_feel_test.gd` DURMA satırı (maç başına 17–22 durma, çoğu gol/taç).
+- 3.19.0 (sürekli geliştirme turu 17): uzaktan şut gerçekçiliği. Ölçüm (`_feel_test` yeni `ŞUT MESAFESİ` satırı, 4 maç): şutların en
+  çoğu 25 m+ ve bunların ~%26'sı gol oluyordu. YZ 24 m ötesinde şut olasılığı ×0.45; `_shoot` hatasına 20 m ötesi metre başına +0.08.
+  Sonra: 25 m+ şut 60'ta 19, golü 3 (~%16), toplam gol maç başına ~2.75. validate CPU maçı kare sınırı +240 s pay (5 gollü maçta
+  sevinç/tekrar yüzünden "Maç bitmedi" ara sıra düşüyordu). `_play_test` ŞUT 79/80, KAPMA 168/78 (değişmedi). Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

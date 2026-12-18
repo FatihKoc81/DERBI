@@ -280,7 +280,7 @@ func _run() -> void:
 	var sim_runs := 0
 	var sim_run := {}
 	var frames := 0
-	var max_frames := int((HALF_REAL * 2.0 + 120.0) * 60.0)
+	var max_frames := int((HALF_REAL * 2.0 + 240.0) * 60.0)   # golcü maçta sevinç+tekrar süresi için pay
 	while m.state != "fulltime" and frames < max_frames:
 		await physics_frame
 		frames += 1

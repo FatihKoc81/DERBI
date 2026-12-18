@@ -1548,7 +1548,7 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	# 2.16: şutlar sert ve düz (eskiden 14-29 m/s ve yüksek kavis: orta gibi görünüyordu)
 	# 3.2: daha sert (23-35 m/s)
 	var speed := lerpf(23.0, 35.0, minf(pw, 1.0)) * (0.84 if finesse else 1.0) * float({"bicycle": 0.92, "volley": 1.08, "half_volley": 1.06}.get(air_kind, 1.0))
-	var err: float = (1.12 - p.stat("shooting")) * 2.6 + d * 0.04 + maxf(0.0, pw - (1.12 if p.team == human_team else 0.95)) * 4.0
+	var err: float = (1.12 - p.stat("shooting")) * 2.6 + d * 0.04 + maxf(0.0, d - 20.0) * 0.08 + maxf(0.0, pw - (1.12 if p.team == human_team else 0.95)) * 4.0   # 3.19: 20 m ötesi uzaktan şut belirgin dağınık
 	err *= float({"bicycle": 1.7, "volley": 1.3, "half_volley": 1.12}.get(air_kind, 1.0))
 	if p.team != human_team:
 		err *= float(diff.shot_err)
@@ -2468,6 +2468,8 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 	var angle_ok := absf(p.position.z) < 17.0 or dist_g < 15.0
 	if dist_g < 36.0 and angle_ok:
 		var shoot_p := 0.22 + (36.0 - dist_g) * 0.05
+		if dist_g > 24.0:
+			shoot_p *= 0.45   # 3.19: YZ uzaktan daha seçici şut atar (önceden şutların yarısı 25 m+ idi)
 		if _lane_safety(p.position, g, 1 - p.team) < 0.4:
 			shoot_p *= 0.6
 		if rng.randf() < shoot_p:

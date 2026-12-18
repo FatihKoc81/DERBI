@@ -21,6 +21,11 @@ func _run() -> void:
 	var skate30 := 0
 	var skate60 := 0
 	var back := 0
+	var shot_n := [0, 0]
+	var sh_d := {}
+	var sh_g := {}
+	var last_shot_b := ""
+	var sc_prev := 0
 	var stop_k := {}
 	var rk_k := {}
 	var last_rk := ""
@@ -47,6 +52,18 @@ func _run() -> void:
 	var was_pass := false
 	for f in N:
 		await physics_frame
+		var ns: int = m.stats.shots[0] + m.stats.shots[1]
+		if ns > shot_n[0]:
+			var shooter = m.last_touch
+			if shooter != null:
+				var dg: float = m.dist2d(shooter.position, m.opp_goal(shooter.team))
+				last_shot_b = "<11" if dg < 11.0 else ("11-18" if dg < 18.0 else ("18-25" if dg < 25.0 else ">25"))
+				sh_d[last_shot_b] = sh_d.get(last_shot_b, 0) + 1
+			shot_n[0] = ns
+		var gsum: int = m.score[0] + m.score[1]
+		if gsum > sc_prev:
+			sc_prev = gsum
+			sh_g[last_shot_b] = sh_g.get(last_shot_b, 0) + 1
 		if m.state != "play":
 			if was_play:
 				restarts += 1
@@ -112,6 +129,7 @@ func _run() -> void:
 	print("FEEL: hızlı kare·oyuncu %d, kayma>30° %.1f%%, >60° %.1f%%, geri >120° %.1f%%" % [fast, 100.0 * skate30 / maxf(fast, 1), 100.0 * skate60 / maxf(fast, 1), 100.0 * back / maxf(fast, 1)])
 	print("KAYMA türü: %s" % str(sk_cat))
 	print("DURMA: %s, yeniden başlama: %s, oyun süresi %.0f sn" % [str(stop_k), str(rk_k), m.game_time])
+	print("ŞUT MESAFESİ: şut %s, gol %s" % [str(sh_d), str(sh_g)])
 	print("DRIB: %d kare, top-ayak ort %.2f m, en çok %.2f m, top yönü dönen kare %d (>8° %d), top sahipliği %d, skor %s, şut %s, pas %s" % [drib, dsum / maxf(drib, 1), dmax, ball_turns, turn_big, poss, str(m.score), str(m.stats.shots) if "stats" in m else "?", str(m.stats.passes) if "stats" in m else "?"])
 	print("DOKUNUŞ: %d (hızlı top sürme %d kare)" % [m.drib_touches, fdrib])
 	print("KAYIP: %s, oyun durması %d" % [str(causes), restarts])
