@@ -235,6 +235,9 @@
   toplanıyor (`_run_time_v`, `_pass_risk_v`), en iyiyi geçemeyecek noktalar erken eleniyor, yuvarlanma tablosuna
   ters tablo (`ROLL_DS`) eklendi (ikili arama yok). Seçim sonucu aynı (`_ai_bench.gd` imzası değişmedi), ara pas
   seçimi 7.7 → 2.0 ms. Araçlar: `scripts/_ai_bench.gd` (pas seçimi süresi), `scripts/_cpu_test.gd` (kare süresi).
+- 3.10.0 (tur 7, okunur yazılar): gol/korner/ofsayt bandı ve yorum satırı çim ve tribün üstünde zor okunuyordu.
+  Bant yazıya göre genişleyen koyu, altın çerçeveli kutu (kalın kontur); yorum satırı koyu hap. Genişlik değişince
+  `_center_lbl` ortalar (Label boyutu sol kenarı tutuyordu). Boşken ikisi de gizli.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

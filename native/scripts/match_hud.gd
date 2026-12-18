@@ -176,13 +176,34 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	banner_lbl.offset_left = 0
 	banner_lbl.offset_right = 0
 	banner_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# Yorum bandı
-	say_lbl = _label(root, "", 30, Color(0.92, 0.95, 1.0))
-	say_lbl.anchor_left = 0.25
-	say_lbl.anchor_right = 0.75
-	say_lbl.anchor_top = 0.11
-	say_lbl.anchor_bottom = 0.16
+	# 3.10: yayın bandı: yarı saydam koyu şerit + altın çizgiler, kalın kontur (çim ve tribün üstünde okunur)
+	var bsb := _sb(Color(0.02, 0.03, 0.08, 0.66), 18, Color(0.95, 0.75, 0.2, 0.85), 3)
+	bsb.content_margin_left = 46
+	bsb.content_margin_right = 46
+	bsb.content_margin_top = 6
+	bsb.content_margin_bottom = 10
+	banner_lbl.anchor_left = 0.5
+	banner_lbl.anchor_right = 0.5
+	banner_lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	banner_lbl.add_theme_stylebox_override("normal", bsb)
+	banner_lbl.add_theme_constant_override("outline_size", 10)
+	banner_lbl.visible = false
+	# Yorum bandı: yazıya göre genişleyen koyu hap (ortada)
+	say_lbl = _label(root, "", 30, Color(0.94, 0.96, 1.0))
+	say_lbl.anchor_left = 0.5
+	say_lbl.anchor_right = 0.5
+	say_lbl.anchor_top = 0.115
+	say_lbl.anchor_bottom = 0.115
+	say_lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	say_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ssb := _sb(Color(0.02, 0.04, 0.1, 0.72), 22, Color(1, 1, 1, 0.12), 1)
+	ssb.content_margin_left = 22
+	ssb.content_margin_right = 22
+	ssb.content_margin_top = 4
+	ssb.content_margin_bottom = 6
+	say_lbl.add_theme_stylebox_override("normal", ssb)
+	say_lbl.add_theme_constant_override("outline_size", 4)
+	say_lbl.visible = false
 	# Oyuncu adı + kondisyon (sol alt: senin oyuncun; sağ alt: rakip top sahibi / topa en yakın rakip)
 	var pb := _name_box(0)
 	player_lbl = pb[0]
@@ -432,12 +453,20 @@ func lineup_caption(main: String, sub: String, col: Color) -> void:
 		tw.tween_property(lineup_panel, "modulate:a", 1.0, 0.18)
 	lineup_panel.visible = true
 
+## Yazıya göre genişleyen etiketi ekranın ortasına yerleştir (sol kenar eski genişlikte kalmasın).
+func _center_lbl(l: Label) -> void:
+	var w := l.get_combined_minimum_size().x
+	l.offset_left = -w * 0.5
+	l.offset_right = w * 0.5
+
 func banner(text: String, t: float) -> void:
 	banner_lbl.text = text
+	banner_lbl.visible = text != ""
+	_center_lbl(banner_lbl)
 	banner_t = t
 	banner_lbl.modulate.a = 1.0
 	if text != "":
-		banner_lbl.pivot_offset = banner_lbl.size * 0.5
+		banner_lbl.pivot_offset = banner_lbl.get_combined_minimum_size() * 0.5
 		banner_lbl.scale = Vector2(1.6, 1.6)
 		var tw := create_tween()
 		tw.tween_property(banner_lbl, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
@@ -502,6 +531,8 @@ func goal_banner(team_short: String, scorer: String, minute: int) -> void:
 
 func say(text: String, important := false) -> void:
 	say_lbl.text = text
+	say_lbl.visible = text != ""
+	_center_lbl(say_lbl)
 	say_t = 3.0
 	# Sesli yorum: cihazın Türkçe TTS sesi; önemli anlar (gol, kart, devre) konuşmayı keser
 	if _tts_voice != "" and not get_tree().paused:
@@ -633,9 +664,12 @@ func _process(delta: float) -> void:
 		banner_lbl.modulate.a = clampf(banner_t * 3.0, 0.0, 1.0)
 		if banner_t <= 0.0:
 			banner_lbl.text = ""
+			banner_lbl.visible = false
 	if say_t > 0.0:
 		say_t -= delta
 		say_lbl.modulate.a = clampf(say_t * 2.0, 0.0, 1.0)
+		if say_t <= 0.0:
+			say_lbl.visible = false
 	if Input.is_action_just_pressed("pause") and match_node and match_node.state != "fulltime" and match_node.state != "replay":
 		toggle_pause()
 
