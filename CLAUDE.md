@@ -285,6 +285,13 @@
   `_corner_test.gd` HUMAN=1 (SHOOT=1): insan korner golü %12 → %25-33, YZ ~%5-10. Normal zorluk: tepki 0.31, hız 0.99, müdahale 0.52
   (`_run_test` düz deparla ceza sahasına 21/30 → 18/30; Zor 15/30). Cihazda denenmedi.
 - 3.26.0: top sürme animasyonu dokunuşa bağlı: Match her dokunuşta `Footballer.drib_touch(side)` çağırır, `PlayerModel.touch_t/touch_side` ile topun bulunduğu taraftaki ayak 0.3 s topa uzanır (eskiden yalnız sol ayak, koşu evresine göre). Cihazda denenmedi.
+- 3.27.0 (code 61, sahip 2026-12-19: "R2 çalım olsun, rakip topu alacakken değişik hareketler yapsın, kaptırmasın"): R2 (`JOY_AXIS_TRIGGER_RIGHT`)
+  artık `skill` (R3 ve L tuşu da); depar yalnız R1/Shift. `_skill_move` çeşitli çalımlar (`SKILL_MOVES`: vücut çalımı, makas, taban çekiş,
+  klasik, Marsilya dönüşü, elastiko; analog geri = geri çekme): insan hepsini yapar, art arda aynısı gelmez, rakip önde/yakınsa dönüşlü çalım
+  ağırlıklı; YZ yıldızına göre. Yön analoğun yanı, yoksa rakibin olmadığı taraf. `Footballer.skill_v/skill_dur` çalım yönü korunur (`_accel`),
+  top `_dribble`'da çalım yönünde ayakta. `evade_t` (süre + insan 0.15 s): müdahale şansı insan için −0.48 (YZ −0.16), boşa giden müdahaleci
+  0.5 s sendeler, kayan rakibi %80 atlar, omuz kapma yok. R2 basılı + rakip 2.6 m içinde: bekleme bitince sıradaki çalım. Yeni pozlar
+  `player_model` (stepover/roulette/elastico/ballroll/feint). validate: `R2 SKILL OK`. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

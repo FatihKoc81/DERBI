@@ -253,6 +253,11 @@ static func anim_length(a: String) -> float:
 		"trap": return 0.26
 		"skill": return 0.5
 		"drag": return 0.42
+		"stepover": return 0.52
+		"roulette": return 0.6
+		"elastico": return 0.44
+		"ballroll": return 0.48
+		"feint": return 0.38
 		"fall": return 1.6
 		"dejected": return 2.6
 		"card": return 1.8
@@ -647,6 +652,77 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[B_SPINE] = r[B_SPINE].lerp(Vector3(-0.12, 0, 0), w)
 			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.3, 0, 0.5), w)
 			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.3, 0, -0.5), w)
+		"stepover":
+			# makas: topun üstünden dışa doğru bacak dolanır, gövde aynı yana düşer, sonra öbür yana çıkar
+			var w := _env(k, 0.08, 0.2)
+			var sd := -1.0 if side > 0.0 else 1.0
+			var T := B_THIGH_R if side > 0.0 else B_THIGH_L
+			var arc := sin(minf(k * 1.6, 1.0) * PI)
+			r[T] = r[T].lerp(Vector3(-0.5 * arc, 0.0, -sd * 0.7 * sin(minf(k * 1.6, 1.0) * TAU)), w)
+			r[T + 1] = r[T + 1].lerp(Vector3(0.85 * arc, 0, 0), w)
+			r[T + 2] = r[T + 2].lerp(Vector3(-0.3 * arc, 0, 0), w)
+			var sway := sin(k * TAU) * (1.0 - k * 0.4)
+			r[B_ROOT].z += -sd * 0.26 * sway * w
+			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.18, 0, sd * 0.2 * sway), w)
+			r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.1, -sd * 0.35 * sway, 0), w)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.25, 0, 0.75), w)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.25, 0, -0.75), w)
+		"roulette":
+			# Marsilya dönüşü: tabanla topu çekip gövde topun etrafında tam tur döner
+			var w := _env(k, 0.08, 0.15)
+			var spin := smoothstep(0.05, 0.92, k)
+			r[B_ROOT].y += side * TAU * spin
+			var a1 := sin(clampf(k * 2.0, 0.0, 1.0) * PI)
+			var a2 := sin(clampf(k * 2.0 - 1.0, 0.0, 1.0) * PI)
+			r[B_THIGH_R] = r[B_THIGH_R].lerp(Vector3(-0.42 * a1 + 0.1 * a2, 0, -0.15 * a1), w)
+			r[B_SHIN_R] = r[B_SHIN_R].lerp(Vector3(0.5 * a1, 0, 0), w)
+			r[B_THIGH_L] = r[B_THIGH_L].lerp(Vector3(-0.42 * a2 + 0.1 * a1, 0, 0.15 * a2), w)
+			r[B_SHIN_L] = r[B_SHIN_L].lerp(Vector3(0.5 * a2, 0, 0), w)
+			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.22, 0, 0), w)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.15, 0, 1.0), w)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.15, 0, -1.0), w)
+		"elastico":
+			# elastiko: ayağın dışıyla dışarı, hemen içiyle içeri
+			var w := _env(k, 0.06, 0.2)
+			var sd := -1.0 if side > 0.0 else 1.0
+			var T := B_THIGH_R if side > 0.0 else B_THIGH_L
+			var flick := sin(minf(k * 1.4, 1.0) * TAU)
+			r[T] = r[T].lerp(Vector3(-0.32, 0, sd * 0.55 * flick), w)
+			r[T + 1] = r[T + 1].lerp(Vector3(0.6, 0, 0), w)
+			r[T + 2] = r[T + 2].lerp(Vector3(-0.35, sd * 0.6 * flick, 0), w)
+			r[B_ROOT].z += sd * 0.2 * flick * w
+			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.2, 0, -sd * 0.18 * flick), w)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.2, 0, 0.7), w)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.2, 0, -0.7), w)
+		"ballroll":
+			# taban çekiş: tabanla topu yana yuvarlar, öbür ayak yana adım atar
+			var w := _env(k, 0.1, 0.25)
+			var sd := -1.0 if side > 0.0 else 1.0
+			var T := B_THIGH_L if side > 0.0 else B_THIGH_R
+			var O := B_THIGH_R if side > 0.0 else B_THIGH_L
+			var q := smoothstep(0.05, 0.75, k)
+			r[T] = r[T].lerp(Vector3(-0.48, 0, lerpf(sd * 0.15, -sd * 0.45, q)), w)
+			r[T + 1] = r[T + 1].lerp(Vector3(0.4, 0, 0), w)
+			r[T + 2] = r[T + 2].lerp(Vector3(-0.55, 0, 0), w)
+			r[O] = r[O].lerp(Vector3(0.05, 0, -sd * 0.25 * q), w)
+			r[O + 1] = r[O + 1].lerp(Vector3(0.3, 0, 0), w)
+			r[B_ROOT].z += sd * 0.12 * w
+			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.15, -sd * 0.2 * q, 0), w)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.2, 0, 0.65), w)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.2, 0, -0.65), w)
+		"feint":
+			# vücut çalımı: omuz bir yana düşer, top öbür yana alınır
+			var w := _env(k, 0.08, 0.3)
+			var sd := -1.0 if side > 0.0 else 1.0
+			var arc := sin(k * PI)
+			r[B_ROOT].z += -sd * 0.32 * arc * w
+			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.22, sd * 0.25 * arc, sd * 0.22 * arc), w)
+			r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.12, sd * 0.4 * arc, 0), w)
+			var T := B_THIGH_L if side > 0.0 else B_THIGH_R
+			r[T] = r[T].lerp(Vector3(-0.3 * arc, 0, sd * 0.35 * arc), w)
+			r[T + 1] = r[T + 1].lerp(Vector3(0.4 * arc, 0, 0), w)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.3, 0, 0.55 + 0.3 * arc), w)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.3, 0, -0.55 - 0.3 * arc), w)
 		"fall":
 			ground = false
 			var down := smoothstep(0.0, 0.25, k) * (1.0 - smoothstep(0.72, 1.0, k))

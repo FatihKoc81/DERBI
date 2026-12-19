@@ -1605,7 +1605,7 @@ func _build_settings() -> void:
 	updater.closed.connect(func(): if pages["settings"].visible: update_btn.grab_focus())
 
 func _kol_help() -> void:
-	var t := "A pas • X şut / kayarak • B orta / ayakta müdahale • Y ara pas • A+X faulsüz top kapma" if GS.pad_layout == 0 else "A pas • B şut / kayarak • X orta / ayakta müdahale • Y ara pas • A+B faulsüz top kapma"
+	var t := "A pas • X şut / kayarak • B orta / ayakta müdahale • Y ara pas • A+X faulsüz top kapma • R2 çalım • R1 depar" if GS.pad_layout == 0 else "A pas • B şut / kayarak • X orta / ayakta müdahale • Y ara pas • A+B faulsüz top kapma • R2 çalım • R1 depar"
 	(settings_btns["kol_help"] as Label).text = t + "\nRB koş • LB oyuncu değiştir • LT teknik"
 	if info_lbl:
 		info_lbl.text = _controls_line()

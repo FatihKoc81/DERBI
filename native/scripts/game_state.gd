@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 60
-const VERSION_NAME := "3.26.0"
+const VERSION_CODE := 61
+const VERSION_NAME := "3.27.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -280,11 +280,12 @@ func _setup_input() -> void:
 	_bind("lob", [_key(KEY_U), _btn(JOY_BUTTON_B if pad_layout == 0 else JOY_BUTTON_X)])
 	_bind("through_ball", [_key(KEY_I), _btn(JOY_BUTTON_Y)])
 	_bind("switch_player", [_key(KEY_Q), _btn(JOY_BUTTON_LEFT_SHOULDER)])
-	_bind("sprint", [_key(KEY_SHIFT), _btn(JOY_BUTTON_RIGHT_SHOULDER), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.3)
+	_bind("sprint", [_key(KEY_SHIFT), _btn(JOY_BUTTON_RIGHT_SHOULDER)], 0.3)
 	_bind("finesse", [_key(KEY_E), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.3)
 	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P), _btn(JOY_BUTTON_START)])
 	_bind("camera", [_key(KEY_C), _btn(JOY_BUTTON_BACK)])
-	_bind("skill", [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_STICK)])
+	# 3.27 (sahip 2026-12-19): R2 çalım (makas, Marsilya, elastiko, taban çekiş, vücut çalımı, geri çekme); depar R1
+	_bind("skill", [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_STICK), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.35)
 	# Menü gezinmesi: Godot varsayılanı yalnız kol 0'ı dinler ve A düğmesi yoktur; Android'de Bluetooth kol başka
 	# numara alınca menüler kola hiç tepki vermiyordu. Tüm kollar (device -1) + A/B bağlanır.
 	_bind("ui_accept", [_key(KEY_ENTER), _key(KEY_KP_ENTER), _key(KEY_SPACE), _btn(JOY_BUTTON_A)], 0.5)

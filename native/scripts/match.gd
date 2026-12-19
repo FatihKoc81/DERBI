@@ -809,7 +809,11 @@ func _human_update(delta: float) -> void:
 	# Eylemler
 	if have:
 		slide_wait = -1.0
-		if Input.is_action_just_pressed("skill") and p.skill_cd <= 0.0 and charging == "":
+		var r2 := Input.is_action_just_pressed("skill")
+		if not r2 and Input.is_action_pressed("skill") and p.skill_cd <= 0.0 and p.skill_dur <= 0.0:
+			var no := _nearest_opp(p)
+			r2 = no != null and dist2d(no.position, p.position) < 2.6
+		if r2 and p.skill_cd <= 0.0 and charging == "" and not p.busy():
 			_skill_move(p, stick)
 		if Input.is_action_just_pressed("shoot"):
 			charging = "shoot"; charge = 0.0
@@ -1831,6 +1835,10 @@ func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 		chance = maxf(chance + 0.32, 0.55)
 	elif holder.team == human_team:
 		chance -= 0.24 + (0.1 if front < 0.2 else 0.0)
+	var evading := holder.evade_t > 0.0
+	if evading:
+		# 3.27: çalım anında müdahale çoğu zaman boşa gider (insan çalımı güçlü korur)
+		chance -= 0.48 if holder.team == human_team else 0.16
 	p.play("kick", 1.0)
 	if rng.randf() < chance:
 		var loser := holder
@@ -1845,6 +1853,11 @@ func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 		sfx.play("soft", -8)
 	else:
 		p.stun = (0.25 if clean else 0.4) * (0.5 if p.team == human_team else 1.0)
+		if evading:
+			p.stun = maxf(p.stun, 0.5)   # çalımı yedi
+			if holder.team == human_team and rng.randf() < 0.5:
+				commentary(["Ayağını boşa uzattı!", "Çalımı yedi!"][rng.randi() % 2])
+			return
 		if clean:
 			return
 		var foul_p := 0.13 + (0.25 if front < -0.4 else (0.08 if front < 0.2 else 0.0)) + (0.05 if styles[p.team] == "press" else 0.0) - p.stat("defending") * 0.08
@@ -1855,12 +1868,20 @@ func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 
 func _slide_contact(p: Footballer) -> void:
 	if p.anim != "slide" or p.anim_t > 0.55:
+		if p.has_meta("dodged"):
+			p.remove_meta("dodged")
 		return
 	var foot := p.position + p.forward() * 0.9
 	if holder != null and holder.team != p.team and holder.role != "GK":
 		var victim := holder
 		var ball_d := dist2d(foot, ball.position)
 		var body_d := dist2d(foot, victim.position)
+		if victim.evade_t > 0.0 and ball_d < 1.65 and not p.has_meta("dodged"):
+			p.set_meta("dodged", true)
+			if rng.randf() < (0.8 if victim.team == human_team else 0.4):
+				p.anim_t = 0.56   # kayma boşa gitti, top sürücü üstünden atladı
+				commentary("Kayan rakibin üstünden atladı!")
+				return
 		if ball_d < (1.65 if p.team == human_team else 1.15):
 			holder = null
 			last_touch = p
@@ -2122,34 +2143,93 @@ func _blocks() -> void:
 			return
 
 # ---------------------------------------------------------------- çalım
+## 3.27 (sahip 2026-12-19: "R2'ye bastığı zaman değişik hareketler yapsın, topu kaptırmasın"): çeşitli çalımlar.
+## ang: gidiş yönünün öne göre açısı, spd: hız çarpanı, dur: yönün korunduğu süre, st: YZ'nin bu çalım için gereken yıldızı.
+const SKILL_MOVES := [
+	{"n": "feint", "ang": 0.55, "spd": 1.06, "dur": 0.34, "st": 1, "txt": ["Vücut çalımıyla geçti!", "Omuz attı, rakibini boşa düşürdü!"]},
+	{"n": "stepover", "ang": 0.78, "spd": 1.02, "dur": 0.46, "st": 2, "txt": ["Makas!", "Makasla rakibini salladı!"]},
+	{"n": "ballroll", "ang": 1.35, "spd": 0.62, "dur": 0.42, "st": 2, "txt": ["Tabanla yana çekti!", "Taban çekişle kurtuldu!"]},
+	{"n": "skill", "ang": 0.85, "spd": 1.08, "dur": 0.42, "st": 1, "txt": ["Çalımı attı!", "Müthiş bir çalım!"]},
+	{"n": "roulette", "ang": 1.0, "spd": 0.78, "dur": 0.55, "st": 3, "txt": ["Marsilya dönüşü!", "Topun etrafında döndü, rakip boşta!"]},
+	{"n": "elastico", "ang": 0.68, "spd": 1.14, "dur": 0.4, "st": 4, "txt": ["Elastiko!", "Elastikoyla rakibini yere oturttu!"]},
+]
+
+func _nearest_opp(p: Footballer) -> Footballer:
+	var best: Footballer = null
+	var bd := INF
+	for o in teams[1 - p.team]:
+		if o.role == "GK" or o.sent_off:
+			continue
+		var d := dist2d(o.position, p.position)
+		if d < bd:
+			bd = d
+			best = o
+	return best
+
 func _skill_move(p: Footballer, stick: Vector3) -> void:
 	var fwd := p.forward()
+	var human := p.team == human_team
+	var opp := _nearest_opp(p)
+	var od := dist2d(opp.position, p.position) if opp != null else INF
 	var back := stick.length() > 0.4 and stick.normalized().dot(fwd) < -0.5
+	var mv: Dictionary = {}
+	var side := -1.0
+	if back:
+		mv = {"n": "drag", "dur": 0.38, "txt": ["Topu geri çekti!", "Geri çekip döndü!"]}
+	else:
+		# Yön: analog yana itilmişse o yana; değilse rakibin olmadığı yana
+		if stick.length() > 0.3 and absf(fwd.cross(stick.normalized()).y) > 0.2:
+			side = 1.0 if fwd.cross(stick).y > 0.0 else -1.0
+		elif opp != null and od < 5.0:
+			side = -1.0 if fwd.cross(flat(opp.position - p.position)).y > 0.0 else 1.0
+		elif rng.randf() < 0.5:
+			side = 1.0
+		# Çalım seçimi: insan hepsini yapar (art arda aynısı gelmez); YZ yıldızına göre
+		var pool := []
+		for m in SKILL_MOVES:
+			if m.n != p.last_skill and (human or int(m.st) <= p.skill_stars):
+				pool.append(m)
+		if pool.is_empty():
+			pool = [SKILL_MOVES[0]]
+		# rakip önde ve çok yakınsa dönüşlü/yana çekişli çalımlar daha olası
+		if opp != null and od < 2.2 and flat(opp.position - p.position).normalized().dot(fwd) > 0.3 and rng.randf() < 0.45:
+			var close := pool.filter(func(m): return m.n in ["roulette", "ballroll", "stepover"])
+			if not close.is_empty():
+				pool = close
+		mv = pool[rng.randi() % pool.size()]
+	p.last_skill = mv.n
 	if back:
 		p.play("drag", 1.0)
 		p.facing = wrapf(p.facing + PI, -PI, PI)
-		p.vel = -fwd * 2.5
-		p.skill_cd = 0.9
-		commentary("Topu geri çekti!")
+		p.skill_v = -fwd * 2.6
+		p.vel = p.skill_v
+		p.skill_cd = 0.6 if human else 0.9
 	else:
-		var side := -1.0
-		if stick.length() > 0.3:
-			side = 1.0 if fwd.cross(stick).y > 0.0 else -1.0
-		elif rng.randf() < 0.5:
-			side = 1.0
-		p.play("skill", side)
-		p.vel = fwd.rotated(Vector3.UP, side * 0.85) * maxf(p.vel.length(), 5.0) * 1.08
-		p.skill_cd = 1.1
+		var dirv := fwd.rotated(Vector3.UP, side * float(mv.ang))
+		var sp := minf(maxf(flat(p.vel).length(), 4.6) * float(mv.spd), max_speed(p, true) * 1.05)
+		if mv.n == "ballroll":
+			sp = clampf(sp, 2.6, 3.6)
+		p.skill_v = dirv * sp
+		# makasta bacak çalımın tersine dolanır (aldatma), diğerlerinde gidiş yanındaki ayak
+		p.play(mv.n, -side if mv.n == "stepover" else side)
+		if mv.n in ["feint", "skill", "elastico"]:
+			p.vel = p.skill_v
+		p.skill_cd = (0.55 if human else 1.1) + float(mv.dur) * 0.4
+	p.skill_dur = float(mv.dur)
+	p.evade_t = float(mv.dur) + (0.15 if human else 0.05)
 	drib_force = true
 	var q := p.stat("dribbling") + p.skill_stars * 0.04
+	var beat := false
 	for o in teams[1 - p.team]:
 		if o.role == "GK":
 			continue
-		if dist2d(o.position, p.position) < 3.2 and rng.randf() < 0.25 + q * 0.5 - o.stat("defending") * 0.3:
+		if dist2d(o.position, p.position) < 3.2 and rng.randf() < 0.25 + q * 0.5 - o.stat("defending") * 0.3 + (0.22 if human else 0.0):
 			o.stun = maxf(o.stun, 0.5)
 			o.vel *= 0.3
-			if not back:
-				commentary(["Çalımı attı!", "Rakibini yere oturttu!", "Müthiş bir çalım!"][rng.randi() % 3])
+			beat = true
+	if human or beat or od < 4.0:
+		var txt: Array = mv.txt
+		commentary(txt[rng.randi() % txt.size()] if beat or back else txt[0])
 
 func _gain(p: Footballer) -> void:
 	if offside_flag != null and p == offside_flag:
@@ -2826,6 +2906,12 @@ func _move_to(p: Footballer, target: Vector3, sprint: bool, delta: float, keeper
 	p.stamina = clampf(p.stamina + (-0.05 if sprint else 0.035) * delta, 0.0, 1.0)
 
 func _accel(p: Footballer, target_v: Vector3, delta: float, with_ball: bool) -> void:
+	if with_ball and p.skill_dur > 0.0 and p.in_skill():
+		# çalım: hareket yönü çalımın kendi yönünde kalır (analog bir anlığına bunu bozmaz)
+		p.vel = p.vel.move_toward(p.skill_v, 26.0 * delta)
+		if p.anim != "drag":
+			p.turn_toward(p.skill_v, 7.5 if p.anim == "roulette" else 5.5, delta)
+		return
 	var a := 12.0 if target_v.length() > p.vel.length() else 16.0
 	if with_ball:
 		a *= 0.85
@@ -3007,7 +3093,17 @@ func _dribble(p: Footballer, delta: float) -> void:
 		drib_force = true
 	# insan pas/şut tuşunu basılı tutarken (bacak kurulurken) topu ayağının önüne alır: vuruş topa değer
 	var setting := p == controlled and charging != ""
-	if spd < 1.6 or setting or p.busy() and p.anim != "skill" and p.anim != "drag":
+	if p.skill_dur > 0.0 and p.in_skill() and not setting:
+		# çalım sırasında top ayakta, çalımın gittiği yönde (rakibin ayağından uzakta)
+		var sdir := p.skill_v.normalized() if p.skill_v.length() > 0.3 else fwd
+		var tg := p.position + sdir * 0.4 + p.vel * 0.03
+		tg.y = Ball.R
+		ball.position = ball.position.lerp(tg, 1.0 - exp(-16.0 * delta))
+		ball.vel = p.vel
+		drib_bv = p.vel
+		drib_force = true
+		return
+	if spd < 1.6 or setting or p.busy() and not p.in_skill():
 		# yakın kontrol: top ayağın önünde
 		var tgt := p.position + fwd * (0.42 + spd * 0.04) + p.vel * (0.02 if not setting else 0.06)
 		tgt.y = Ball.R
@@ -3078,7 +3174,7 @@ func _heavy_touch(p: Footballer, sp: float, ctrl: float) -> bool:
 
 func _steal_checks() -> void:
 	# Hareket halindeki top sahibine çok yakın rakip omuz omuza mücadelede topu kapabilir.
-	if holder == null or holder.role == "GK" and keeper_hold > 0.0:
+	if holder == null or holder.role == "GK" and keeper_hold > 0.0 or holder.evade_t > 0.0:
 		return
 	for o in teams[1 - holder.team]:
 		if o.busy() or o == controlled:

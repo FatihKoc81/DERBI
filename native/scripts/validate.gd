@@ -742,6 +742,49 @@ func _run() -> void:
 		_fail(["A+X temiz müdahale faul yaptı"])
 		return
 	print("CLEAN TACKLE OK: %d/60 kazanıldı, faul yok" % won)
+	# 3.27 R2 çalım: R2 çalıma bağlı (depar R1); çalımlar çeşitli; çalım anında YZ müdahalesi çoğu zaman boşa gider
+	var r2_ok := false
+	for ev in InputMap.action_get_events("skill"):
+		if ev is InputEventJoypadMotion and ev.axis == JOY_AXIS_TRIGGER_RIGHT:
+			r2_ok = true
+	for ev in InputMap.action_get_events("sprint"):
+		if ev is InputEventJoypadMotion and ev.axis == JOY_AXIS_TRIGGER_RIGHT:
+			r2_ok = false
+	if not r2_ok:
+		_fail(["R2 çalıma bağlı değil ya da hâlâ depar"])
+		return
+	var kinds := {}
+	var r2_lost := [0, 0]
+	for mode in 2:
+		for k in 80:
+			me4.stun = 0.0
+			me4.anim = "run"
+			me4.skill_cd = 0.0
+			me4.evade_t = 0.0
+			me4.skill_dur = 0.0
+			me4.vel = me4.forward() * 6.0
+			opp3.stun = 0.0
+			opp3.anim = "run"
+			opp3.tackle_cd = 0.0
+			opp3.position = me4.position + me4.forward() * 1.3
+			opp3.facing = me4.facing + PI
+			h.holder = me4
+			if mode == 1:
+				h._skill_move(me4, Vector3.ZERO)
+				kinds[me4.anim] = true
+				opp3.stun = 0.0
+				opp3.anim = "run"
+			h._try_tackle(opp3, false)
+			if h.holder != me4:
+				r2_lost[mode] += 1
+	if kinds.size() < 4 or r2_lost[1] * 3 > r2_lost[0] + 3:
+		_fail(["R2 çalım: çeşit %d, top kaybı normal %d / çalımda %d" % [kinds.size(), r2_lost[0], r2_lost[1]]])
+		return
+	print("R2 SKILL OK: %d çeşit (%s), YZ müdahalesiyle top kaybı %d/80 → çalımda %d/80" % [kinds.size(), ",".join(kinds.keys()), r2_lost[0], r2_lost[1]])
+	me4.evade_t = 0.0
+	me4.skill_dur = 0.0
+	me4.anim = "run"
+	h.holder = opp3
 	# B (orta tuşu) savunmada: kaymadan müdahale (oyun akarken; duran top / taç sonrası beklenir)
 	for i in 30:
 		await physics_frame

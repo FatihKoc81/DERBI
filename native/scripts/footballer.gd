@@ -16,7 +16,7 @@ var slot := Vector2.ZERO
 var vel := Vector3.ZERO
 var facing := 0.0
 var stamina := 1.0
-var anim := "run"           # run, kick, slide, tackle, dive, celebrate, throw, fall, header, trap, skill, drag, catch, card, dejected, clap
+var anim := "run"           # run, kick, slide, tackle, dive, celebrate, throw, fall, header, trap, skill, drag, stepover, roulette, elastico, ballroll, feint, catch, card, dejected, clap
 var anim_t := 0.0
 var anim_side := 1.0
 var windup := 0.0
@@ -44,6 +44,11 @@ var assists := 0
 var energy := 1.0                 # maç boyu yorgunluk (1 dinç, 0.25 bitkin)
 var skill_cd := 0.0
 var skill_stars := 2
+var evade_t := 0.0                # >0: çalım sırasında top koruma (müdahaleye karşı)
+var skill_v := Vector3.ZERO       # çalımın hız vektörü (skill_dur boyunca korunur)
+var skill_dur := 0.0
+var last_skill := ""
+const SKILL_ANIMS := ["skill", "drag", "stepover", "roulette", "elastico", "ballroll", "feint"]
 var foot := "R"
 var pos_label := ""
 var overall := 70
@@ -408,6 +413,9 @@ func model_anim() -> String:
 func cur_length() -> float:
 	return PlayerModel.anim_length(model_anim())
 
+func in_skill() -> bool:
+	return anim in SKILL_ANIMS and anim_t < cur_length()
+
 func busy() -> bool:
 	return stun > 0.0 or ((anim in ["slide", "dive", "fall", "throw", "tackle", "card", "dejected"] or (anim == "kick" and kick_kind == "bicycle")) and anim_t < cur_length())
 
@@ -432,6 +440,8 @@ func tick(delta: float) -> void:
 	touch_cd = maxf(0.0, touch_cd - delta)
 	tackle_cd = maxf(0.0, tackle_cd - delta)
 	skill_cd = maxf(0.0, skill_cd - delta)
+	evade_t = maxf(0.0, evade_t - delta)
+	skill_dur = maxf(0.0, skill_dur - delta)
 	var spd := Vector2(vel.x, vel.z).length()
 	phase += delta * ((4.6 + 0.75 * spd) if spd > 0.3 else 2.2)
 	if delta > 0.0:
