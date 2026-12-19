@@ -14,7 +14,7 @@ func _run() -> void:
 		m.skip_intro()
 	for i in 120:
 		await physics_frame
-	var N := 3000
+	var N := int(OS.get_environment("N")) if OS.get_environment("N") != "" else 3000
 	var t0 := Time.get_ticks_usec()
 	var worst := 0
 	var prev := t0

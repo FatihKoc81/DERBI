@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 ## Proje (2026-12-05)
-- Ürün: `native/` Godot 4.3 yerel 3D futbol, yalnız Android telefon (yatay). `android/` eski WebView, geliştirilmez.
+- Ürün: `native/` Godot 4.5.1 (3.28.0 öncesi 4.3) yerel 3D futbol, yalnız Android telefon (yatay). `android/` eski WebView, geliştirilmez.
 - Betikler: `game_state.gd` (autoload, ayarlar/rekor/giriş haritası, kol device -1, kariyer `user://derbi_kariyer.cfg`: lig/kupa/kupa vitrini, `on_match_finished`), `teams.gd` (16 kurgusal kulüp, 6 diziliş, `match_kit` forma çakışması/üçüncü forma), `competition.gd` (lig fikstürü, Poisson simülasyon, puan tablosu, gol krallığı, 16'lı kupa + uzatma/penaltı), `footballer.gd`, `player_model.gd` (prosedürel iskelet), `ball.gd` (özel fizik), `match.gd` (AI, kurallar, kaleci, tekrar, kamera, `match_kind` friendly/league/cup/penalties, `human_side` ile deplasman insanı), `match_hud.gd` (yayın HUD, sesli yorum `DisplayServer.tts_*`, `project.godot` audio/general/text_to_speech=true), `stadium.gd`, `sfx.gd`, `main_menu.gd` (sayfalar: main/teams/league/cup/tactics/settings).
 - Doğrulama: `godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd` (menü sayfaları, lig/kupa mantığı, kariyer sonucu, tam CPU maçı, penaltı modu, deplasman insanı, kol). CI `godot-android.yml` APK'yı `derbi-android-latest` sürümüne koyar. `VERSION_CODE` = export_presets `version/code`.
 - Ekran görüntüsü araçları (dışa aktarılmaz): `scripts/_tv_shot.gd`, `scripts/_menu_shot.gd`, `_flow_shot.gd`, `_stadium_shot.gd`, `_feature_shot.gd`, `_model_shot.gd` (`SHOT_DIR=... xvfb-run godot --rendering-driver vulkan --path native --script res://scripts/<araç>.gd`).
@@ -292,6 +292,13 @@
   top `_dribble`'da çalım yönünde ayakta. `evade_t` (süre + insan 0.15 s): müdahale şansı insan için −0.48 (YZ −0.16), boşa giden müdahaleci
   0.5 s sendeler, kayan rakibi %80 atlar, omuz kapma yok. R2 basılı + rakip 2.6 m içinde: bekleme bitince sıradaki çalım. Yeni pozlar
   `player_model` (stepover/roulette/elastico/ballroll/feint). validate: `R2 SKILL OK`. Cihazda denenmedi.
+- 3.28.0 (sahip 2026-12-19: "Donma oluyor, olmasın"; "sen dene, hatalı yerleri düzelt"): motor Godot 4.3 → 4.5.1 (CI, `build_android.sh`,
+  `config/features`; betikler `.uid` dosyalarıyla). 4.3 Mobile çizici her yeni çizim hattını ilk çizildiği karede derliyordu (telefonda
+  ilk gol/tekrar/uzak oyuncu ağında ani takılma); 4.4+ "ubershader" ile hat derlemesi arka planda, sahne yüklenirken önceden yapılır.
+  APK artık `--export-release` (aynı anahtarla imzalı, eski kurulumun üstüne kurulur); hata ayıklama şablonu GDScript'i yavaşlatıyordu.
+  Ölçüm (başsız, mantık): kare ort. 1.61 → 1.33 ms, en kötü 8.5 → 6.1 ms. `_hitch_test.gd` (Vulkan, lavapipe): çizimli maçta 9000 kare,
+  takılma yalnız açılışın ilk 16 karesinde (4.3'te lavapipe Mobile çizici çöküyordu, 4.5'te çalışıyor). FSR yalnız Forward+'ta var;
+  telefonda (Mobile) hata verip çift doğrusal kalıyordu → açıkça çift doğrusal. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

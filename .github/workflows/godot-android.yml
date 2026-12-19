@@ -25,11 +25,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Godot 4.3
+      - name: Install Godot 4.5.1
         run: |
-          curl -fsSL https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          curl -fsSL https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
           unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
-          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.3-stable_linux.x86_64" /usr/local/bin/godot
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
           godot --version
 
       - name: Import and validate (menu, full CPU match, pad controls)
@@ -84,7 +84,7 @@ jobs:
         with:
           tag_name: derbi-android-latest
           name: DERBİ Android ${{ steps.ver.outputs.name }}
-          body: "DERBİ Godot 4.3 yerel 3D futbol, Android telefon (yatay). Paket com.derbi.mobile. versionCode=${{ steps.ver.outputs.code }}. Commit ${{ github.sha }}."
+          body: "DERBİ Godot 4.5 yerel 3D futbol, Android telefon (yatay). Paket com.derbi.mobile. versionCode=${{ steps.ver.outputs.code }}. Commit ${{ github.sha }}."
           files: DERBI-Android.apk
           make_latest: true
           fail_on_unmatched_files: true

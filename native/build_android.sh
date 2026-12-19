@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DERBİ Godot 4.3 Android APK dışa aktarımı (F-SPEED ile aynı akış).
+# DERBİ Godot 4.5 Android APK dışa aktarımı (3.28: yayın şablonu; hata ayıklama şablonu GDScript'i yavaşlatıyordu) (F-SPEED ile aynı akış).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,7 +24,7 @@ TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/$VERSION_DIR"
 mkdir -p "$TEMPLATE_DIR"
 if [[ ! -s "$TEMPLATE_DIR/android_debug.apk" ]]; then
   TPZ="$RUNNER_TEMP/godot-templates.tpz"
-  curl -fsSL "https://github.com/godotengine/godot/releases/download/4.3-stable/Godot_v4.3-stable_export_templates.tpz" -o "$TPZ"
+  curl -fsSL "https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_export_templates.tpz" -o "$TPZ"
   unzip -oq "$TPZ" "templates/android_*" -d "$RUNNER_TEMP/godot-templates"
   cp "$RUNNER_TEMP/godot-templates/templates/"android_* "$TEMPLATE_DIR/"
   echo "$VERSION_DIR" > "$TEMPLATE_DIR/version.txt"
@@ -48,9 +48,13 @@ export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME" JAVA_HOME="$JAVA_HOME_PATH"
 export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$KEYSTORE"
 export GODOT_ANDROID_KEYSTORE_DEBUG_USER="derbidebug"
 export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="derbi-ci-debug"
+# Yayın dışa aktarımı aynı anahtarla imzalanır (telefondaki eski sürümün üstüne güncelleme olarak kurulur)
+export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYSTORE"
+export GODOT_ANDROID_KEYSTORE_RELEASE_USER="derbidebug"
+export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="derbi-ci-debug"
 
 "$GODOT_BIN" --headless --editor --path "$PROJECT" --import
-"$GODOT_BIN" --headless --path "$PROJECT" --export-debug "Android" "$OUTPUT_APK"
+"$GODOT_BIN" --headless --path "$PROJECT" --export-release "Android" "$OUTPUT_APK"
 test -s "$OUTPUT_APK"
 APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
 [[ -n "$APKSIGNER" ]] && "$APKSIGNER" verify --print-certs "$OUTPUT_APK"

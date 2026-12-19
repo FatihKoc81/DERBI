@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 61
-const VERSION_NAME := "3.27.0"
+const VERSION_CODE := 62
+const VERSION_NAME := "3.28.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -71,7 +71,9 @@ func apply_render_scale(vp: Viewport) -> void:
 	if Stadium.phone() and vp:
 		# 3.2: FSR 1 (keskinleştirerek büyütür); en yüksek kalitede tam çözünürlük
 		vp.scaling_3d_scale = [0.7, 0.85, 1.0][clampi(quality, 0, 2)]
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if vp.scaling_3d_scale < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+		# 3.28: FSR yalnız Forward+'ta var; telefondaki Mobile çizicide hata verip zaten çift doğrusal kalıyordu
+		var fsr := vp.scaling_3d_scale < 1.0 and RenderingServer.get_current_rendering_method() == "forward_plus"
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if fsr else Viewport.SCALING_3D_MODE_BILINEAR
 		vp.fsr_sharpness = 0.3
 
 func apply_fps() -> void:
