@@ -62,11 +62,48 @@ func check_manual() -> void:
 func is_open() -> bool:
 	return false
 ''')
+# Patch the isolated Play staging directory only: the normal settings/menu source stays unchanged.
+menu = root / "scripts/main_menu.gd"
+menu_text = menu.read_text()
+anchor = '\tupdate_btn.name = "update_btn"\n'
+if menu_text.count(anchor) != 1:
+    raise SystemExit("Could not locate the DERBİ settings footer")
+menu_text = menu_text.replace(anchor, anchor + """
+	var privacy_policy_btn := _button(vb2, "Gizlilik Politikası", func(): OS.shell_open("https://fk-game-gizlilik.bluechipmunk4.chatgpt.site/derbi/"), 720)
+	privacy_policy_btn.name = "privacy_policy_btn"
+	update_btn.focus_neighbor_bottom = update_btn.get_path_to(privacy_policy_btn)
+	privacy_policy_btn.focus_neighbor_top = privacy_policy_btn.get_path_to(update_btn)
+""".lstrip("\n"), 1)
+menu.write_text(menu_text)
+(root / "scripts/_validate_play_privacy.gd").write_text('''extends SceneTree
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _run() -> void:
+	var menu = load("res://scenes/MainMenu.tscn").instantiate()
+	root.add_child(menu)
+	menu.show_page("settings")
+	await process_frame
+	var policy := menu.find_child("privacy_policy_btn", true, false) as Button
+	if policy == null or not policy.is_visible_in_tree() or policy.text != "Gizlilik Politikası" or policy.pressed.get_connections().is_empty():
+		printerr("DERBI Play privacy link missing from Settings")
+		quit(1)
+		return
+	if menu.update_btn.get_node_or_null(menu.update_btn.focus_neighbor_bottom) != policy:
+		printerr("DERBI Play privacy link is not reachable by controller")
+		quit(1)
+		return
+	print("DERBI Play privacy link: visible, connected and controller-reachable")
+	quit()
+''')
 (root / "scripts/validate.gd").unlink(missing_ok=True)
 assert "REQUEST_INSTALL_PACKAGES" not in preset.read_text()
 assert "package/unique_name=\"com.derbi.mobile\"" in preset.read_text()
 PY
 "$godot_bin" --headless --editor --path "$work/project" --import
+"$godot_bin" --headless --path "$work/project" --script res://scripts/_validate_play_privacy.gd
+rm -f "$work/project/scripts/_validate_play_privacy.gd" "$work/project/scripts/_validate_play_privacy.gd.uid"
 "$godot_bin" --headless --path "$work/project" --install-android-build-template --export-release "Android Play" "$output"
 test -s "$output"
 unzip -tq "$output"
