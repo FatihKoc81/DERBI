@@ -1,0 +1,60 @@
+name: DERBİ Store asset preview
+
+on:
+  push:
+    branches: [prepare/derbi-store-assets]
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up renderer
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri mesa-vulkan-drivers python3-pil
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot-engine.zip"
+          unzip -oq "$RUNNER_TEMP/godot-engine.zip" -d "$RUNNER_TEMP"
+          install -m 0755 "$RUNNER_TEMP/Godot_v4.6.3-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Capture from the running Godot game at the Play candidate commit
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/store-assets"
+          export SHOT_DIR="$RUNNER_TEMP/shots"
+          timeout 150 godot --headless --editor --path native --import
+          timeout 240 xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver vulkan --fixed-fps 60 --path native --resolution 1920x1080 --script res://scripts/_shot.gd
+          /usr/bin/python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from PIL import Image, ImageOps, ImageStat
+          t = Path(os.environ["RUNNER_TEMP"])
+          out = t / "store-assets"
+          frame_paths = [("menu.png", "derbi_01_ana_menu.png"), ("match_400.png", "derbi_02_mac.png")]
+          for src, dst in frame_paths:
+              im = Image.open(t / "shots" / src).convert("RGB")
+              w,h = im.size
+              assert 320 <= min(w,h) <= max(w,h) <= 3840 and max(w,h) <= 2*min(w,h), im.size
+              assert max(ImageStat.Stat(im).stddev) > 12, f"Blank screenshot: {src}"
+              im.save(out / dst)
+              print(f"{dst}: actual rendered viewport {w}x{h}")
+          icon = Image.open("native/assets/icon.png").convert("RGBA")
+          icon.resize((512,512), Image.Resampling.LANCZOS).save(out/"derbi_icon_512.png",optimize=True)
+          feature = Image.open(out/"derbi_02_mac.png")
+          ImageOps.fit(feature,(1024,500), method=Image.Resampling.LANCZOS, centering=(.5,.5)).convert("RGB").save(out/"derbi_feature_1024x500.jpg",quality=93)
+          for p in out.iterdir():
+              im = Image.open(p)
+              print(p.name, im.size, im.mode, p.stat().st_size)
+          assert (out/"derbi_icon_512.png").stat().st_size <= 1_048_576
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-Store-Assets
+          path: ${{ runner.temp }}/store-assets/*
+          if-no-files-found: error
+          retention-days: 7
