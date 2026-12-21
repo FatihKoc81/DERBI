@@ -1,0 +1,55 @@
+name: DERBİ Play bundle verification
+
+on:
+  push:
+    branches: [prepare/derbi-play]
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.1.0"
+      - name: Install Godot and matching Android source template
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/godot-engine.zip"
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot/releases/download/4.6.3-stable/Godot_v4.6.3-stable_linux.x86_64.zip" -o "$archive"
+          unzip -oq "$archive" -d "$RUNNER_TEMP"
+          install -m 0755 "$RUNNER_TEMP/Godot_v4.6.3-stable_linux.x86_64" "$RUNNER_TEMP/godot"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          t="$HOME/.local/share/godot/export_templates/4.6.3.stable"
+          mkdir -p "$t"
+          curl -fsSL --retry 3 "https://github.com/godotengine/godot/releases/download/4.6.3-stable/Godot_v4.6.3-stable_export_templates.tpz" -o "$RUNNER_TEMP/export.tpz"
+          unzip -jo "$RUNNER_TEMP/export.tpz" 'templates/android_*' 'templates/version.txt' -d "$t"
+      - name: Validate original gameplay before the Play export
+        run: |
+          godot --headless --editor --path native --import
+          godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd
+      - name: Build unsigned verification bundle
+        run: bash native/build_play_aab.sh "$RUNNER_TEMP/DERBI-Play-unsigned.aab"
+      - name: Verify Play manifest
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$RUNNER_TEMP/bundletool.jar"
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$RUNNER_TEMP/DERBI-Play-unsigned.aab"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$RUNNER_TEMP/DERBI-Play-unsigned.aab" > "$RUNNER_TEMP/manifest.xml"
+          grep -F 'package="com.derbi.mobile"' "$RUNNER_TEMP/manifest.xml"
+          grep -F 'android:targetSdkVersion="36"' "$RUNNER_TEMP/manifest.xml"
+          ! grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' "$RUNNER_TEMP/manifest.xml"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-Play-unsigned-verification
+          path: ${{ runner.temp }}/DERBI-Play-unsigned.aab
+          if-no-files-found: error
+          retention-days: 7
