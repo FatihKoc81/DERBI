@@ -28,14 +28,17 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/store-assets"
           export SHOT_DIR="$RUNNER_TEMP/shots"
           timeout 150 godot --headless --editor --path native --import
-          timeout 240 xvfb-run -a -s "-screen 0 1920x1080x24" godot --rendering-driver vulkan --fixed-fps 60 --path native --resolution 1920x1080 --script res://scripts/_shot.gd
+          # Keep only the two viewport captures used below; no unused render frames.
+          sed -i 's/var shots := \[120, 400, 1500\]/var shots := [300]/; s/for i in 1600:/for i in 301:/; /m.cam_mode = 3/,$d' native/scripts/_shot.gd
+          printf '\tquit(0)\n' >> native/scripts/_shot.gd
+          timeout 100 xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver vulkan --fixed-fps 60 --path native --resolution 1280x720 --script res://scripts/_shot.gd
           /usr/bin/python3 - <<'PY'
           import os
           from pathlib import Path
           from PIL import Image, ImageOps, ImageStat
           t = Path(os.environ["RUNNER_TEMP"])
           out = t / "store-assets"
-          frame_paths = [("menu.png", "derbi_01_ana_menu.png"), ("match_400.png", "derbi_02_mac.png")]
+          frame_paths = [("menu.png", "derbi_01_ana_menu.png"), ("match_300.png", "derbi_02_mac.png")]
           for src, dst in frame_paths:
               im = Image.open(t / "shots" / src).convert("RGB")
               w,h = im.size
@@ -43,7 +46,7 @@ jobs:
               assert max(ImageStat.Stat(im).stddev) > 12, f"Blank screenshot: {src}"
               im.save(out / dst)
               print(f"{dst}: actual rendered viewport {w}x{h}")
-          icon = Image.open("native/assets/icon.png").convert("RGBA")
+          icon = Image.open("native/assets/logo.png").convert("RGBA")
           icon.resize((512,512), Image.Resampling.LANCZOS).save(out/"derbi_icon_512.png",optimize=True)
           feature = Image.open(out/"derbi_02_mac.png")
           ImageOps.fit(feature,(1024,500), method=Image.Resampling.LANCZOS, centering=(.5,.5)).convert("RGB").save(out/"derbi_feature_1024x500.jpg",quality=93)
