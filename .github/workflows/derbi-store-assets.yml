@@ -28,10 +28,43 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/store-assets"
           export SHOT_DIR="$RUNNER_TEMP/shots"
           timeout 150 godot --headless --editor --path native --import
-          # Keep only the two viewport captures used below; no unused render frames.
-          sed -i 's/var shots := \[120, 400, 1500\]/var shots := [300]/; s/for i in 1600:/for i in 301:/; /m.cam_mode = 3/,$d' native/scripts/_shot.gd
-          printf '\tquit(0)\n' >> native/scripts/_shot.gd
-          timeout 100 xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver vulkan --fixed-fps 60 --path native --resolution 1280x720 --script res://scripts/_shot.gd
+          cat > native/scripts/_store_runtime_capture.gd <<'GDSCRIPT'
+          extends SceneTree
+
+          func _initialize() -> void:
+          	call_deferred("_run")
+
+          func take_view(name: String) -> void:
+          	RenderingServer.render_loop_enabled = true
+          	for frame in 3:
+          		await RenderingServer.frame_post_draw
+          	var err := root.get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT_DIR").path_join(name))
+          	if err != OK:
+          		push_error("Could not save viewport: " + name)
+          		quit(2)
+          	RenderingServer.render_loop_enabled = false
+          	print("Saved real gameplay viewport ", name)
+
+          func _run() -> void:
+          	RenderingServer.render_loop_enabled = false
+          	var gs = root.get_node("GameState")
+          	gs.quality = 2
+          	var menu = (load("res://scenes/MainMenu.tscn") as PackedScene).instantiate()
+          	root.add_child(menu)
+          	for frame in 5:
+          		await process_frame
+          	await take_view("menu.png")
+          	menu.queue_free()
+          	await process_frame
+          	gs.demo = true
+          	var match_view = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
+          	root.add_child(match_view)
+          	for frame in 300:
+          		await physics_frame
+          	await take_view("match_300.png")
+          	quit(0)
+          GDSCRIPT
+          timeout 90 xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-method mobile --rendering-driver vulkan --audio-driver Dummy --fixed-fps 60 --path native --resolution 1280x720 --script res://scripts/_store_runtime_capture.gd
           /usr/bin/python3 - <<'PY'
           import os
           from pathlib import Path
