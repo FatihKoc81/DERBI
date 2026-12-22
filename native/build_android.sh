@@ -66,10 +66,12 @@ APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V 
 ls -l "$OUTPUT_APK"
 AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
 if [[ -n "$AAPT" ]]; then
-  "$AAPT" dump badging "$OUTPUT_APK" | grep -E "^package:|^application-label:" || true
-  "$AAPT" dump xmltree "$OUTPUT_APK" AndroidManifest.xml | grep -iE "authorities" || true
+  # aapt Godot bildiriminde bir öznitelik için uyarı verip sıfır olmayan kodla çıkıyor; çıktıyı bir kez alıp onu denetle
+  BADGING="$("$AAPT" dump badging "$OUTPUT_APK" 2>/dev/null || true)"
+  grep -E "^package:|^application-label:" <<<"$BADGING" || true
+  "$AAPT" dump xmltree "$OUTPUT_APK" AndroidManifest.xml 2>/dev/null | grep -iE "authorities" || true
   if [[ -n "$EXPECT_PACKAGE" ]]; then
-    "$AAPT" dump badging "$OUTPUT_APK" | grep -q "^package: name='$EXPECT_PACKAGE'" || { echo "APK paket adı $EXPECT_PACKAGE değil" >&2; exit 3; }
+    grep -q "^package: name='$EXPECT_PACKAGE'" <<<"$BADGING" || { echo "APK paket adı $EXPECT_PACKAGE değil" >&2; exit 3; }
   fi
 fi
 echo "APK_PATH=$OUTPUT_APK"
