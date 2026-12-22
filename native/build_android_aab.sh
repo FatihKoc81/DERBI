@@ -2,7 +2,7 @@
 # DERBİ Google Play paketi (AAB) – 3.29.0. Gradle ile "Android Play" ön ayarı: özellik "play" (oyun içi güncelleyici
 # gizli; Play sürümü kendini güncelleyemez), internet ve paket kurma izni yok, hedef API 36 (Play şartı, 31 Ağustos 2026).
 # İmza: yalnız Play yükleme anahtarı (DERBI_UPLOAD_KEYSTORE_B64 + DERBI_UPLOAD_KEY_PASSWORD gizli anahtarları,
-# derbi-upload-key.yml üretir). APK'nın anahtarı kullanılmaz; gizli anahtarlar yoksa AAB üretilmez.
+# mevcut Play yükleme anahtarı). APK/debug anahtarı kullanılmaz ve burada yeni anahtar üretilmez.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,20 +11,41 @@ OUTPUT_AAB="$ROOT_DIR/DERBI-Play.aab"
 GODOT_BIN="${GODOT_BIN:-godot}"
 ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
+EXPECTED_UPLOAD_SHA256="1D:68:1D:D3:80:B1:CE:0E:BD:33:7A:57:39:96:45:FE:F3:93:71:64:4C:53:33:7E:91:5C:E6:1D:D1:E3:A8:77"
+export LC_ALL=C
 
 command -v "$GODOT_BIN" >/dev/null || { echo "Godot 4 yok" >&2; exit 2; }
 command -v java >/dev/null || { echo "Java yok" >&2; exit 2; }
 [[ -n "$ANDROID_HOME" && -d "$ANDROID_HOME" ]] || { echo "ANDROID_HOME geçersiz: $ANDROID_HOME" >&2; exit 2; }
 if [[ -z "${DERBI_UPLOAD_KEYSTORE_B64:-}" || -z "${DERBI_UPLOAD_KEY_PASSWORD:-}" ]]; then
-  echo "::error::Play yükleme anahtarı yok (DERBI_UPLOAD_KEYSTORE_B64 / DERBI_UPLOAD_KEY_PASSWORD). Actions > 'DERBİ Play yükleme anahtarı oluştur' çalıştırılmalı. AAB üretilmedi." >&2
+  echo "::error::Play yükleme anahtarı yok (DERBI_UPLOAD_KEYSTORE_B64 / DERBI_UPLOAD_KEY_PASSWORD). Mevcut kayıtlı Play anahtarını kullanın. AAB üretilmedi." >&2
   exit 2
 fi
 umask 077
 KEYDIR="$(mktemp -d)"
-trap 'rm -rf "$KEYDIR"' EXIT
+PUBLISHED=0
+trap 'rm -rf "$KEYDIR"; if [[ "$PUBLISHED" != 1 ]]; then rm -f "$OUTPUT_AAB"; fi' EXIT
+rm -f "$OUTPUT_AAB"
 KEYSTORE="$KEYDIR/upload.p12"
 printf '%s' "$DERBI_UPLOAD_KEYSTORE_B64" | base64 -d > "$KEYSTORE"
 [[ -s "$KEYSTORE" ]] || { echo "Yükleme anahtarı çözülemedi" >&2; exit 2; }
+# Select the sole private-key entry whose public certificate matches Play Console.
+# Keep the secret out of the keytool process arguments and all output.
+export DERBI_UPLOAD_KEY_PASSWORD
+KEY_INFO="$(keytool -J-Duser.language=en -J-Duser.country=US -list -v -storetype PKCS12 \
+  -keystore "$KEYSTORE" -storepass:env DERBI_UPLOAD_KEY_PASSWORD 2>/dev/null)" ||
+  { echo "Kayıtlı Play anahtarı açılamadı" >&2; exit 2; }
+mapfile -t MATCHES < <(awk -v expected="$EXPECTED_UPLOAD_SHA256" '
+  /^Alias name: / { alias=substr($0,13); private_key=0; leaf=0 }
+  /^Entry type: PrivateKeyEntry$/ { private_key=1 }
+  /^Certificate\[1\]:$/ { leaf=1 }
+  /^Certificate\[[0-9]+\]:$/ && !/^Certificate\[1\]:$/ { leaf=0 }
+  private_key && leaf && $1=="SHA256:" && $2==expected { print alias; leaf=0 }
+' <<<"$KEY_INFO")
+unset KEY_INFO DERBI_UPLOAD_KEYSTORE_B64
+[[ ${#MATCHES[@]} == 1 && -n "${MATCHES[0]}" ]] ||
+  { echo "PKCS12 içinde Play Console ile eşleşen tek bir özel anahtar bulunamadı" >&2; exit 2; }
+KEY_ALIAS="${MATCHES[0]}"
 
 CODES="$(grep '^version/code=' "$PROJECT/export_presets.cfg" | cut -d= -f2 | sort -u)"
 GAME_CODE="$(grep '^const VERSION_CODE := ' "$PROJECT/scripts/game_state.gd" | awk '{print $4}')"
@@ -54,7 +75,7 @@ EOS
 
 export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME" JAVA_HOME="$JAVA_HOME_PATH"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYSTORE"
-export GODOT_ANDROID_KEYSTORE_RELEASE_USER="derbiupload"
+export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KEY_ALIAS"
 export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$DERBI_UPLOAD_KEY_PASSWORD"
 
 # Android derleme şablonu (editördeki "Proje > Android derleme şablonunu kur" ile aynı)
@@ -74,11 +95,18 @@ test -s "$OUTPUT_AAB"
 ls -l "$OUTPUT_AAB"
 
 # Denetim: imza, hata ayıklanamaz, hedef API, sürüm kodu, 64 bit kitaplık
-jarsigner -verify "$OUTPUT_AAB" | tail -n 2
-SIGNER="$(jarsigner -verify -verbose -certs "$OUTPUT_AAB" | grep -m1 -E "X.509, CN=" || true)"
-echo "İmzalayan: $SIGNER"
-echo "$SIGNER" | grep -q "CN=DERBI Upload" || { echo "AAB Play yükleme anahtarıyla imzalanmamış" >&2; exit 3; }
-keytool -printcert -jarfile "$OUTPUT_AAB" | grep -m1 "SHA256:" | sed 's/^[[:space:]]*/Sertifika /' 
+SIGNATURE_CHECK="$(jarsigner -J-Duser.language=en -J-Duser.country=US -verify "$OUTPUT_AAB" 2>&1)" ||
+  { echo "AAB imzası doğrulanamadı" >&2; exit 3; }
+if ! grep -Fxq "jar verified." <<<"$SIGNATURE_CHECK" || grep -Fiq "unsigned entries" <<<"$SIGNATURE_CHECK"; then
+  echo "AAB imzası eksik veya doğrulanamadı" >&2
+  exit 3
+fi
+AAB_CERTS="$(keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$OUTPUT_AAB" 2>/dev/null)" ||
+  { echo "AAB sertifikası okunamadı" >&2; exit 3; }
+mapfile -t AAB_SHA256 < <(awk '/^Signer #[0-9]+:$/ { leaf=0 } /^Certificate #1:$/ { leaf=1 } leaf && $1=="SHA256:" { print $2; leaf=0 }' <<<"$AAB_CERTS")
+[[ ${#AAB_SHA256[@]} == 1 && "${AAB_SHA256[0]}" == "$EXPECTED_UPLOAD_SHA256" ]] ||
+  { echo "AAB imzası Play Console yükleme sertifikasıyla eşleşmiyor" >&2; exit 3; }
+echo "Doğrulanan Play yükleme sertifikası: $EXPECTED_UPLOAD_SHA256"
 BT="$RUNNER_TEMP/bundletool.jar"
 [[ -s "$BT" ]] || curl -fsSL "https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar" -o "$BT"
 MANIFEST="$(java -jar "$BT" dump manifest --bundle "$OUTPUT_AAB")"
@@ -88,4 +116,5 @@ echo "$MANIFEST" | grep -q 'android:targetSdkVersion="36"' || { echo "Hedef API 
 echo "$MANIFEST" | grep -q "android:versionCode=\"$GAME_CODE\"" || { echo "Sürüm kodu $GAME_CODE değil" >&2; exit 3; }
 echo "$MANIFEST" | grep -q 'REQUEST_INSTALL_PACKAGES' && { echo "Play sürümünde paket kurma izni olmamalı" >&2; exit 3; }
 unzip -l "$OUTPUT_AAB" | grep -E "lib/arm64-v8a/.*\.so" | head -n 3
+PUBLISHED=1
 echo "AAB_PATH=$OUTPUT_AAB"
