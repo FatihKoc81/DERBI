@@ -1599,6 +1599,9 @@ func _build_settings() -> void:
 	_kol_help()
 	update_btn = _button(vb2, "GÜNCELLEMELERİ DENETLE", func(): updater.check_manual(), 720)
 	update_btn.name = "update_btn"
+	# 3.29: Google Play sürümü (dışa aktarım özelliği "play") kendini güncelleyemez; güncelleme Play Store'dan gelir
+	if OS.has_feature("play"):
+		update_btn.visible = false
 	_label(vb2, "SÜRÜM %s" % GS.VERSION_NAME, 26, Color(0.75, 0.8, 0.9))
 	updater = Updater.new()
 	add_child(updater)

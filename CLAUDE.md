@@ -299,6 +299,15 @@
   Ölçüm (başsız, mantık): kare ort. 1.61 → 1.33 ms, en kötü 8.5 → 6.1 ms. `_hitch_test.gd` (Vulkan, lavapipe): çizimli maçta 9000 kare,
   takılma yalnız açılışın ilk 16 karesinde (4.3'te lavapipe Mobile çizici çöküyordu, 4.5'te çalışıyor). FSR yalnız Forward+'ta var;
   telefonda (Mobile) hata verip çift doğrusal kalıyordu → açıkça çift doğrusal. Cihazda denenmedi.
+- 3.29.0 (sahip 2026-12-22: "Sen DERBİ yi geliştir", "Aab olarak ver ... Yükleyeceğim playe"): YZ ceza sahası önünde (17-34 m) önce
+  içerideki daha iyi konumdaki arkadaşa pas arar (`_box_pass`), önü boşsa şut yerine topu içeri sürer: ceza sahası içinden şut %25 → %39.
+  Gol sevinci kamerası oyuncunun koşu yönünün önünde (yüz görünür; eskiden sırtı), panoların içinde kalır.
+  Google Play AAB: `export_presets.cfg` ön ayar 1 "Android Play" (Gradle, AAB, `custom_features="play"`, hedef API 36, internet ve
+  REQUEST_INSTALL_PACKAGES izni yok; `OS.has_feature("play")` iken AYARLAR'daki güncelleme düğmesi gizli: Play sürümü kendini güncelleyemez).
+  `native/build_android_aab.sh` (şablon kurulumu, compileSdk 36, bundletool ile imza/debuggable/hedef API/sürüm kodu denetimi), CI `aab` işi
+  APK işinden sonra, aynı anahtarla imzalar ve `DERBI-Play.aab` olarak derbi-android-latest sürümüne koyar. İmza anahtarı CI önbelleğinde
+  (`derbi-godot-pkcs12-debug-v1`, adı "debug", parolası bu depoda açık); Play'de yükleme anahtarı olarak kullanılır, Play Uygulama İmzalama
+  şart. Önbellek 7 gün kullanılmazsa silinir: anahtar kaybolursa Play'den yükleme anahtarı sıfırlaması gerekir. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

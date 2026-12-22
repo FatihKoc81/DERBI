@@ -2693,12 +2693,22 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 		_ai_clear(p)
 		return
 	var angle_ok := absf(p.position.z) < 17.0 or dist_g < 15.0
+	# 3.29: ceza sahası önünde (17-34 m) YZ önce içerideki daha iyi konumdaki arkadaşı arar (eskiden 18-30 m'den
+	# hemen şut çekiyor, ceza sahasına pek girmiyordu; şutların yarısı uzaktandı)
+	if dist_g > 17.0 and dist_g < 34.0 and rng.randf() < 0.6:
+		var bp := _box_pass(p, dist_g)
+		if not bp.is_empty():
+			_pass_to(p, bp.q, "pass_ball", 0.4, bp.plan)
+			return
 	if dist_g < 36.0 and angle_ok:
 		var shoot_p := 0.22 + (36.0 - dist_g) * 0.05
 		if dist_g > 24.0:
 			shoot_p *= 0.45   # 3.19: YZ uzaktan daha seçici şut atar (önceden şutların yarısı 25 m+ idi)
 		if _lane_safety(p.position, g, 1 - p.team) < 0.4:
 			shoot_p *= 0.6
+		# 3.29: önü boş ve baskı yoksa ceza sahası dışından şut yerine topu içeri sürer
+		if dist_g > 17.0 and space and pressure > 3.0:
+			shoot_p *= 0.3
 		if rng.randf() < shoot_p:
 			_ai_shoot(p, clampf(0.5 + dist_g * 0.022, 0.55, 0.98))
 			return
@@ -2735,6 +2745,34 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 				kind = "lob"
 				plan = lp
 		_pass_to(p, q, kind, 0.4, plan)
+
+## 3.29: ceza sahasında, kaleye top sürücüden daha yakın, ofsaytta olmayan ve pas yolu güvenli arkadaş (yoksa boş).
+func _box_pass(p: Footballer, dist_g: float) -> Dictionary:
+	var g := opp_goal(p.team)
+	var line := second_last_defender_x(1 - p.team)
+	var brx := rel_x(p.team, ball.position.x)
+	var best := {}
+	var bs := -INF
+	for q in teams[p.team]:
+		if q == p or q.role == "GK" or q.busy():
+			continue
+		var dq := dist2d(q.position, g)
+		if dq > 16.5 or dq > dist_g - 4.0 or absf(q.position.z - g.z) > 13.0:
+			continue
+		var qrx := rel_x(q.team, q.position.x)
+		if qrx > brx and qrx > line + 0.3:
+			continue
+		var raw := dist2d(q.position, p.position)
+		if raw < 4.0 or raw > 26.0:
+			continue
+		var plan := _plan_pass(p, q, "pass_ball", 0.4)
+		if not plan.reach or float(plan.risk) > 0.42:
+			continue
+		var sc := -float(plan.risk) * 3.0 - dq * 0.12 + _lane_safety(q.position, g, 1 - p.team) * 1.5 + clampf(_space_at(q.position, 1 - p.team), 0.0, 6.0) * 0.15
+		if sc > bs:
+			bs = sc
+			best = {"q": q, "plan": plan}
+	return best
 
 ## Takım arkadaşı koşuya yeni çıktı ve hâlâ ofsayt çizgisinin gerisinde: pası geciktirmeden değerlendir.
 func _runner_ready(p: Footballer) -> bool:
@@ -4074,7 +4112,14 @@ func _camera(delta: float) -> void:
 		var to_c := flat(-cpl.position)
 		to_c = to_c.normalized() if to_c.length() > 0.5 else Vector3(0, 0, 1)
 		to_c = to_c.rotated(Vector3.UP, 0.35 * signf(cpl.position.x + 0.01) * signf(cpl.position.z + 0.01))
+		# 3.29: kamera sevinen oyuncunun önünde (yüzü görünür); eskiden saha ortası tarafındaydı ve oyuncu köşeye
+		# koşarken hep sırtı görünüyordu. Panoların içinde kalır.
+		var fw := flat(cpl.vel)
+		fw = fw.normalized() if fw.length() > 0.8 else cpl.forward()
+		to_c = (fw * 0.8 + to_c * 0.2).normalized()
 		var wantg := cpl.position + to_c * 5.2 + Vector3(0, 1.55, 0)
+		wantg.x = clampf(wantg.x, -(HX + 1.8), HX + 1.8)
+		wantg.z = clampf(wantg.z, -(HZ + 2.3), HZ + 2.3)
 		var lookg := cpl.position + Vector3(0, 1.25, 0)
 		if not cam_cut:
 			camera.position = wantg

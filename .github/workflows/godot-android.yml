@@ -75,8 +75,8 @@ jobs:
         if: github.event_name != 'pull_request'
         id: ver
         run: |
-          echo "code=$(grep '^version/code=' native/export_presets.cfg | cut -d= -f2)" >> "$GITHUB_OUTPUT"
-          echo "name=$(grep '^version/name=' native/export_presets.cfg | cut -d= -f2 | tr -d '\"')" >> "$GITHUB_OUTPUT"
+          echo "code=$(grep '^version/code=' native/export_presets.cfg | head -1 | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+          echo "name=$(grep '^version/name=' native/export_presets.cfg | head -1 | cut -d= -f2 | tr -d '\"')" >> "$GITHUB_OUTPUT"
 
       - name: Publish release
         if: github.event_name != 'pull_request'
@@ -94,3 +94,56 @@ jobs:
         with:
           name: DERBI-Android
           path: DERBI-Android.apk
+
+  # 3.29: Google Play paketi (AAB). APK işinden sonra; aynı imza anahtarını kullanır (yeni anahtar üretmez).
+  aab:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Godot 4.5.1
+        run: |
+          curl -fsSL https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --editor --path native --quit
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 platforms;android-35 build-tools;35.0.0"
+
+      - name: Restore signing key (same as APK)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-debug.keystore
+          key: derbi-godot-pkcs12-debug-v1
+          fail-on-cache-miss: true
+
+      - name: Export AAB
+        run: GODOT_BIN=godot native/build_android_aab.sh
+
+      - name: Read version
+        id: ver
+        run: |
+          echo "code=$(grep '^version/code=' native/export_presets.cfg | head -1 | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+          echo "name=$(grep '^version/name=' native/export_presets.cfg | head -1 | cut -d= -f2 | tr -d '\"')" >> "$GITHUB_OUTPUT"
+
+      - name: Publish AAB
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derbi-android-latest
+          name: DERBİ Android ${{ steps.ver.outputs.name }}
+          body: "DERBİ Godot 4.5 yerel 3D futbol, Android telefon (yatay). Paket com.derbi.mobile. versionCode=${{ steps.ver.outputs.code }}. Commit ${{ github.sha }}."
+          files: DERBI-Play.aab
+          make_latest: true
+          fail_on_unmatched_files: true
