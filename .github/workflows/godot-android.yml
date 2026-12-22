@@ -95,7 +95,8 @@ jobs:
           name: DERBI-Android
           path: DERBI-Android.apk
 
-  # 3.29: Google Play paketi (AAB). APK işinden sonra; aynı imza anahtarını kullanır (yeni anahtar üretmez).
+  # 3.29: Google Play paketi (AAB). APK işinden sonra; yalnız Play yükleme anahtarıyla imzalar (derbi-upload-key.yml),
+  # APK'nın anahtarına dokunmaz. Anahtar gizli değerleri yoksa iş açıkça hata verir ve AAB yayınlanmaz.
   aab:
     needs: build
     if: github.event_name != 'pull_request'
@@ -122,14 +123,10 @@ jobs:
           accept-android-sdk-licenses: true
           packages: "platform-tools platforms;android-36 platforms;android-35 build-tools;35.0.0"
 
-      - name: Restore signing key (same as APK)
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.android/derbi-debug.keystore
-          key: derbi-godot-pkcs12-debug-v1
-          fail-on-cache-miss: true
-
-      - name: Export AAB
+      - name: Export AAB (yalnız Play yükleme anahtarıyla)
+        env:
+          DERBI_UPLOAD_KEYSTORE_B64: ${{ secrets.DERBI_UPLOAD_KEYSTORE_B64 }}
+          DERBI_UPLOAD_KEY_PASSWORD: ${{ secrets.DERBI_UPLOAD_KEY_PASSWORD }}
         run: GODOT_BIN=godot native/build_android_aab.sh
 
       - name: Read version

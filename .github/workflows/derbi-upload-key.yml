@@ -1,0 +1,50 @@
+name: DERBİ Play yükleme anahtarı oluştur
+
+# Sahip 2026-12-22: "Kalıcı anahtara geçir". Google Play AAB'si için ayrı, kalıcı ve gizli bir yükleme anahtarı.
+# Elle çalıştırılır (Actions > bu iş akışı > Run workflow). Anahtar yalnız bu sanal makinede üretilir ve doğrudan
+# depo gizli anahtarlarına (Secrets) yazılır; hiçbir dosyaya, kayda ya da sürüme konmaz. APK'nın anahtarına dokunmaz.
+# Gerekli: DERBI_SECRETS_TOKEN gizli anahtarı (yalnız DERBI deposu; "Secrets" ve "Actions" Read and write izinli, kısa ömürlü jeton).
+# Bitince APK/AAB iş akışını başlatır: yeni AAB yalnız bu anahtarla imzalanır.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  key:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Yükleme anahtarını üret ve gizli anahtarlara yaz
+        env:
+          GH_TOKEN: ${{ secrets.DERBI_SECRETS_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::DERBI_SECRETS_TOKEN gizli anahtarı yok. Önce onu ekleyin."
+            exit 1
+          fi
+          if gh secret list -R "$REPO" | awk '{print $1}' | grep -qx "DERBI_UPLOAD_KEYSTORE_B64"; then
+            echo "::error::DERBI_UPLOAD_KEYSTORE_B64 zaten var; üzerine yazılmadı (Play'e kayıtlı anahtar bozulmasın)."
+            exit 1
+          fi
+          umask 077
+          W="$(mktemp -d)"
+          PASS="$(openssl rand -base64 36 | tr -d '/+=\n' | cut -c1-32)"
+          echo "::add-mask::$PASS"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$W/upload.p12" \
+            -storepass "$PASS" -keypass "$PASS" -alias derbiupload \
+            -dname "CN=DERBI Upload, O=DERBI, C=TR" -keyalg RSA -keysize 4096 -validity 10000 >/dev/null 2>&1
+          base64 -w0 "$W/upload.p12" | gh secret set DERBI_UPLOAD_KEYSTORE_B64 -R "$REPO"
+          printf '%s' "$PASS" | gh secret set DERBI_UPLOAD_KEY_PASSWORD -R "$REPO"
+          # Yalnız açık sertifika parmak izi yazılır (gizli değil; AAB'nin yeni anahtarla imzalandığını doğrulamak için)
+          keytool -list -v -keystore "$W/upload.p12" -storepass "$PASS" -alias derbiupload | grep -E "Owner:|SHA256:" | sed 's/^[[:space:]]*//'
+          # Açık sertifika (gizli değil): Play'de yükleme anahtarı sıfırlaması gerekirse istenen .pem bu metindir
+          keytool -exportcert -rfc -keystore "$W/upload.p12" -storepass "$PASS" -alias derbiupload
+          shred -u "$W/upload.p12" || rm -f "$W/upload.p12"
+          unset PASS
+          echo "Tamam: DERBI_UPLOAD_KEYSTORE_B64 ve DERBI_UPLOAD_KEY_PASSWORD gizli anahtarları yazıldı."
+          gh workflow run godot-android.yml -R "$REPO" --ref main && echo "APK/AAB derlemesi başlatıldı." || echo "::warning::Derleme başlatılamadı; jetonda Actions yazma izni yok. Derleme bir sonraki gönderimde olur."
+          echo "DERBI_SECRETS_TOKEN'ı ve jetonun kendisini şimdi silebilirsiniz."

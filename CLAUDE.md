@@ -308,6 +308,13 @@
   APK işinden sonra, aynı anahtarla imzalar ve `DERBI-Play.aab` olarak derbi-android-latest sürümüne koyar. İmza anahtarı CI önbelleğinde
   (`derbi-godot-pkcs12-debug-v1`, adı "debug", parolası bu depoda açık); Play'de yükleme anahtarı olarak kullanılır, Play Uygulama İmzalama
   şart. Önbellek 7 gün kullanılmazsa silinir: anahtar kaybolursa Play'den yükleme anahtarı sıfırlaması gerekir. Cihazda denenmedi.
+- Play yükleme anahtarı (sahip 2026-12-22: "Kalıcı anahtara geçir"; 3.29.0 AAB Play'e yüklenmedi): AAB artık YALNIZ gizli anahtarlar
+  `DERBI_UPLOAD_KEYSTORE_B64` + `DERBI_UPLOAD_KEY_PASSWORD` (takma ad `derbiupload`, CN=DERBI Upload) ile imzalanır; yoksa `aab` işi açıkça
+  hata verir, AAB yayınlanmaz. Anahtarı `.github/workflows/derbi-upload-key.yml` (elle çalıştırılır) GitHub sanal makinesinde üretir ve
+  sahibin `DERBI_SECRETS_TOKEN` jetonuyla doğrudan gizli anahtarlara yazar (dosyaya/kayda konmaz; günlükte yalnız açık sertifika ve
+  parmak izi); var olanın üzerine yazmaz; bitince APK/AAB derlemesini başlatır. APK'nın anahtarı (önbellek, CN=DERBI Debug) değişmedi.
+  Gizli anahtar geri okunamaz: kaybolursa Play Console'dan yükleme anahtarı sıfırlaması (Play Uygulama İmzalama açık olmalı), sonra iş
+  akışı yeniden (önce eski gizli anahtarlar silinir). Anahtarı ve parolasını depoya, günlüğe, notlara asla koyma.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.
