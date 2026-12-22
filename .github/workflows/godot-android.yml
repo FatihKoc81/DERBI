@@ -50,26 +50,36 @@ jobs:
           accept-android-sdk-licenses: true
           packages: "platform-tools platforms;android-34 build-tools;34.0.0"
 
-      - name: Restore stable debug signing key
+      # 3.30 (sahip: "İmzayı değiştir. Farklı uygulama olarak kuralım"): test APK'sı ayrı uygulama (com.derbi.mobile.test)
+      # ve yalnız ona ait kalıcı test anahtarıyla imzalanır (Play yükleme anahtarı ve eski DERBI Debug anahtarı kullanılmaz).
+      - name: Restore test APK signing key
         if: github.event_name != 'pull_request'
         uses: actions/cache@v4
         with:
-          path: ~/.android/derbi-debug.keystore
-          key: derbi-godot-pkcs12-debug-v1
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
 
-      - name: Create signing key if missing
+      - name: Create test signing key if missing
         if: github.event_name != 'pull_request'
         run: |
-          mkdir -p ~/.android
-          if [ ! -s ~/.android/derbi-debug.keystore ]; then
-            keytool -genkeypair -v -storetype PKCS12 -keystore ~/.android/derbi-debug.keystore \
-              -storepass derbi-ci-debug -alias derbidebug -keypass derbi-ci-debug \
-              -dname "CN=DERBI Debug,O=DERBI,C=TR" -keyalg RSA -keysize 2048 -validity 10000
+          umask 077
+          mkdir -p ~/.android/derbi-test
+          if [ ! -s ~/.android/derbi-test/derbi-test.p12 ]; then
+            openssl rand -base64 36 | tr -d '/+=\n' | cut -c1-32 > ~/.android/derbi-test/pass
+            P="$(cat ~/.android/derbi-test/pass)"; echo "::add-mask::$P"
+            keytool -genkeypair -noprompt -storetype PKCS12 -keystore ~/.android/derbi-test/derbi-test.p12 \
+              -storepass "$P" -keypass "$P" -alias derbitest \
+              -dname "CN=DERBI Test,O=DERBI,C=TR" -keyalg RSA -keysize 2048 -validity 10000 >/dev/null 2>&1
+            unset P
           fi
+          echo "::add-mask::$(cat ~/.android/derbi-test/pass)"
 
       - name: Export APK
         if: github.event_name != 'pull_request'
-        run: GODOT_BIN=godot native/build_android.sh
+        run: |
+          export DERBI_KEYSTORE=~/.android/derbi-test/derbi-test.p12 DERBI_KEY_ALIAS=derbitest
+          export DERBI_KEY_PASS_FILE=~/.android/derbi-test/pass DERBI_EXPECT_PACKAGE=com.derbi.mobile.test
+          GODOT_BIN=godot native/build_android.sh
 
       - name: Read version
         if: github.event_name != 'pull_request'

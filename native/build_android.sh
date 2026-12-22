@@ -8,6 +8,11 @@ OUTPUT_APK="$ROOT_DIR/DERBI-Android.apk"
 GODOT_BIN="${GODOT_BIN:-godot}"
 ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 KEYSTORE="${DERBI_KEYSTORE:-$HOME/.android/derbi-debug.keystore}"
+# 3.30: test APK'sı ayrı uygulama (com.derbi.mobile.test) ve kendi test anahtarıyla imzalanır; takma ad/parola ortamdan
+KEY_ALIAS="${DERBI_KEY_ALIAS:-derbidebug}"
+KEY_PASS="derbi-ci-debug"
+if [[ -n "${DERBI_KEY_PASS_FILE:-}" ]]; then KEY_PASS="$(cat "$DERBI_KEY_PASS_FILE")"; fi
+EXPECT_PACKAGE="${DERBI_EXPECT_PACKAGE:-}"
 RUNNER_TEMP="${RUNNER_TEMP:-/tmp}"
 
 command -v "$GODOT_BIN" >/dev/null || { echo "Godot 4 yok" >&2; exit 2; }
@@ -40,18 +45,18 @@ cat > "$CONFIG_DIR/editor_settings-4.tres" <<EOS
 export/android/android_sdk_path = "$ANDROID_HOME"
 export/android/java_sdk_path = "$JAVA_HOME_PATH"
 export/android/debug_keystore = "$KEYSTORE"
-export/android/debug_keystore_user = "derbidebug"
-export/android/debug_keystore_pass = "derbi-ci-debug"
+export/android/debug_keystore_user = "$KEY_ALIAS"
+export/android/debug_keystore_pass = "$KEY_PASS"
 EOS
 
 export ANDROID_HOME ANDROID_SDK_ROOT="$ANDROID_HOME" JAVA_HOME="$JAVA_HOME_PATH"
 export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$KEYSTORE"
-export GODOT_ANDROID_KEYSTORE_DEBUG_USER="derbidebug"
-export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="derbi-ci-debug"
+export GODOT_ANDROID_KEYSTORE_DEBUG_USER="$KEY_ALIAS"
+export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD="$KEY_PASS"
 # Yayın dışa aktarımı aynı anahtarla imzalanır (telefondaki eski sürümün üstüne güncelleme olarak kurulur)
 export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$KEYSTORE"
-export GODOT_ANDROID_KEYSTORE_RELEASE_USER="derbidebug"
-export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="derbi-ci-debug"
+export GODOT_ANDROID_KEYSTORE_RELEASE_USER="$KEY_ALIAS"
+export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$KEY_PASS"
 
 "$GODOT_BIN" --headless --editor --path "$PROJECT" --import
 "$GODOT_BIN" --headless --path "$PROJECT" --export-release "Android" "$OUTPUT_APK"
@@ -59,4 +64,12 @@ test -s "$OUTPUT_APK"
 APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
 [[ -n "$APKSIGNER" ]] && "$APKSIGNER" verify --print-certs "$OUTPUT_APK"
 ls -l "$OUTPUT_APK"
+AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+if [[ -n "$AAPT" ]]; then
+  "$AAPT" dump badging "$OUTPUT_APK" | grep -E "^package:|^application-label:" || true
+  "$AAPT" dump xmltree "$OUTPUT_APK" AndroidManifest.xml | grep -iE "authorities" || true
+  if [[ -n "$EXPECT_PACKAGE" ]]; then
+    "$AAPT" dump badging "$OUTPUT_APK" | grep -q "^package: name='$EXPECT_PACKAGE'" || { echo "APK paket adı $EXPECT_PACKAGE değil" >&2; exit 3; }
+  fi
+fi
 echo "APK_PATH=$OUTPUT_APK"

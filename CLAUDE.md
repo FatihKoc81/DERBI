@@ -321,6 +321,12 @@
   gol + kurtarıştan az çıkabiliyordu. Kafa vuruşu oyuncunun şut sayısına da eklenir. `_play_test` isabeti sonuçtan okur. `_seq_shot.gd`
   (maçtan aralıklı ekran görüntüsü). CI: gönderim iletisinde `[aab yok]` varsa `aab` işi çalışmaz; bu sürüm yalnız APK, Play'deki
   3.29.1 AAB'si değişmedi. Cihazda denenmedi.
+- Test APK ayrı uygulama (sahip 2026-12-23: "İmzayı değiştir. Farklı uygulama olarak kuralım"; Play'den kurulu Derbi'nin üstüne yazmak
+  istiyordu): APK ön ayarı (preset.0) paket `com.derbi.mobile.test`, görünen ad "DERBİ Test"; imza CI önbelleğindeki ayrı test anahtarı
+  (`derbi-test-apk-key-v1`, `~/.android/derbi-test`, takma ad `derbitest`, CN=DERBI Test, parola rastgele ve önbellekte). Play AAB'si
+  (preset.1: `com.derbi.mobile`, Play yükleme anahtarı) değişmedi. `build_android.sh` aapt ile paket adını denetler. Test uygulamasının
+  oyun içi güncelleyicisi aynı sürümden test APK'sını alır. Önbellek 7 gün kullanılmazsa test anahtarı yenilenir: o zaman test uygulaması
+  silinip yeniden kurulmalı (Play sürümü etkilenmez).
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.
