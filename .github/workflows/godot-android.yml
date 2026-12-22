@@ -99,7 +99,8 @@ jobs:
   # APK'nın anahtarına dokunmaz. Anahtar gizli değerleri yoksa iş açıkça hata verir ve AAB yayınlanmaz.
   aab:
     needs: build
-    if: github.event_name != 'pull_request'
+    # Gönderim iletisinde "[aab yok]" varsa AAB derlenmez (yalnız test APK'sı; Play paketi olduğu gibi kalır)
+    if: github.event_name != 'pull_request' && !contains(github.event.head_commit.message, '[aab yok]')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

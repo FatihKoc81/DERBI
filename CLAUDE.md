@@ -315,6 +315,12 @@
   parmak izi); var olanın üzerine yazmaz; bitince APK/AAB derlemesini başlatır. APK'nın anahtarı (önbellek, CN=DERBI Debug) değişmedi.
   Gizli anahtar geri okunamaz: kaybolursa Play Console'dan yükleme anahtarı sıfırlaması (Play Uygulama İmzalama açık olmalı), sonra iş
   akışı yeniden (önce eski gizli anahtarlar silinir). Anahtarı ve parolasını depoya, günlüğe, notlara asla koyma.
+- 3.30.0 (code 65, sahip 2026-12-22: "Derbiyi geliştir. Ama Aab ye dokunma. Güncel Test apksı oluştur."): yayın kamerasında top uzakta
+  birkaç piksele iniyordu → `Ball.roll_visual` ağı kameraya uzaklıkla en çok 1.45 kat büyütür (fizik yarıçapı aynı). İsabetli şut artık
+  sonuca göre (gol ya da kaleci kurtarışı, `shot_by`/`_count_on_target`); eskiden hedefe göre sayıldığı için istatistikte isabetli şut
+  gol + kurtarıştan az çıkabiliyordu. Kafa vuruşu oyuncunun şut sayısına da eklenir. `_play_test` isabeti sonuçtan okur. `_seq_shot.gd`
+  (maçtan aralıklı ekran görüntüsü). CI: gönderim iletisinde `[aab yok]` varsa `aab` işi çalışmaz; bu sürüm yalnız APK, Play'deki
+  3.29.1 AAB'si değişmedi. Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

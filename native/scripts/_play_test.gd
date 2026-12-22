@@ -66,11 +66,11 @@ func _run() -> void:
 		var o0: int = m.stats.on_target[ht]
 		var g0: int = m.score[ht]
 		m._shoot(fw, pw, stick, false, 1.0)
-		on += int(m.stats.on_target[ht] != o0)
 		for f in 120:
 			await physics_frame
 			if m.state != "play":
 				break
+		on += int(m.stats.on_target[ht] != o0)   # 3.30: isabet artık sonuca göre (gol ya da kurtarış)
 		goals += int(m.score[ht] != g0)
 		for f in 5:
 			await physics_frame

@@ -40,6 +40,9 @@ var kick_lock := 0.0
 var pass_target: Footballer = null
 var offside_flag: Footballer = null
 var shot_live := false
+# 3.30: isabetli şut artık hedefe göre değil sonuca göre sayılır (gol ya da kaleci kurtarışı). Eskiden istatistikte
+# isabetli şut, gol + kurtarıştan az görünebiliyordu (ör. 2 gol, 1 isabetli).
+var shot_by: Footballer = null
 var shot_team := -1
 var keeper_plan := {}
 var keeper_hold := 0.0
@@ -1386,6 +1389,16 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 	sfx.play("kick", -2.0 if v.length() > 20.0 else -7.0, rng.randf_range(0.9, 1.1))
 	if kind != "shot":
 		shot_live = false
+		shot_by = null
+
+## 3.30: canlı şut gol olduysa ya da kaleci kurtardıysa isabetli sayılır (şut başına bir kez)
+func _count_on_target(team: int) -> void:
+	if shot_by == null or shot_by.team != team:
+		shot_by = null
+		return
+	stats.on_target[team] += 1
+	shot_by.ms.isabet += 1
+	shot_by = null
 
 func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {}) -> void:
 	if plan.is_empty():
@@ -1612,9 +1625,7 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 		tgt = fk.tgt
 	stats.shots[p.team] += 1
 	p.ms.sut += 1
-	if absf(tgt.z) < GOAL_W and tgt.y < GOAL_H:
-		stats.on_target[p.team] += 1
-		p.ms.isabet += 1
+	shot_by = p
 	shot_live = true
 	shot_team = p.team
 	pass_target = null
@@ -1795,8 +1806,8 @@ func _header(p: Footballer) -> void:
 			hsp = rng.randf_range(14.0, 18.5)
 		var v := (tgt - ball.position).normalized() * hsp * clampf(1.15 - hd * 0.02, 0.8, 1.05)
 		stats.shots[p.team] += 1
-		if absf(tgt.z) < GOAL_W:
-			stats.on_target[p.team] += 1
+		p.ms.sut += 1
+		shot_by = p
 		shot_live = true
 		shot_team = p.team
 		keeper_plan.clear()
@@ -2048,7 +2059,7 @@ func _send_off(p: Footballer) -> void:
 	if controlled == p:
 		p.set_controlled(false)
 		controlled = null
-	for k in ["holder", "last_touch", "last_kicker", "pass_target", "offside_flag", "second_press", "celebrate_player"]:
+	for k in ["holder", "last_touch", "last_kicker", "pass_target", "offside_flag", "second_press", "celebrate_player", "shot_by"]:
 		if get(k) == p:
 			set(k, null)
 	if restart_taker == p:
@@ -2896,6 +2907,9 @@ func _keeper_ai(k: Footballer, delta: float) -> void:
 
 func _keeper_save(k: Footballer, catch: bool) -> void:
 	keeper_plan.clear()
+	if shot_live:
+		_count_on_target(1 - k.team)
+	shot_by = null
 	shot_live = false
 	last_touch = k
 	k.ms.kurtaris += 1
@@ -3305,6 +3319,7 @@ func _goal(team: int) -> void:
 		return
 	state = "goal"
 	state_t = 0.0
+	_count_on_target(team)
 	score[team] += 1
 	half_stats.goals += 1
 	var scorer := last_touch

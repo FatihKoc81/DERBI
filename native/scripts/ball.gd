@@ -130,7 +130,14 @@ func roll_visual(delta: float) -> void:
 		if position.y > R + 0.05:
 			hop = 0.0
 			hop_v = 0.0
-	mesh.position.y = hop
+	# 3.30: yayın kamerasında top uzakta birkaç piksele iniyordu; uzaklıkla en çok 1.45 kat büyük çizilir
+	# (yalnız görüntü; fizik yarıçapı aynı). Büyüyen top yere gömülmesin diye merkez yükselir.
+	var vs := 1.0
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if cam:
+		vs = clampf(1.0 + (cam.global_position.distance_to(global_position) - 18.0) * 0.016, 1.0, 1.45)
+	mesh.scale = Vector3.ONE * vs
+	mesh.position.y = hop + R * (vs - 1.0)
 	var flat := Vector3(vel.x, 0, vel.z)
 	if flat.length() > 0.05:
 		var axis := Vector3.UP.cross(flat.normalized())
