@@ -327,6 +327,10 @@
   (preset.1: `com.derbi.mobile`, Play yükleme anahtarı) değişmedi. `build_android.sh` aapt ile paket adını denetler. Test uygulamasının
   oyun içi güncelleyicisi aynı sürümden test APK'sını alır. Önbellek 7 gün kullanılmazsa test anahtarı yenilenir: o zaman test uygulaması
   silinip yeniden kurulmalı (Play sürümü etkilenmez).
+- 3.30.1 (code 66, sahip 2026-12-23: "Kale ağını düzelt"): `net.gdshader` ilmeği ters hesaplıyordu (ipler yerine delikler boyanıyor, ağ düz
+  beyaz levha görünüyordu). Yeni: 12.2 cm kare ilmek (direklere tam oturur, `goal_x` kale çizgisi), her yüz kendi düzleminde, delikler
+  tam saydam, ip pikselden inceyse bir piksel çizilip soluklaşır (uzakta titremez, dolmaz). Araç: `_net_shot.gd` (TOD, HAVA, Q, YON).
+  Yalnız test APK'sı (`[aab yok]`). Cihazda denenmedi.
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.

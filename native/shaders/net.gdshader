@@ -1,30 +1,33 @@
 shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque, unshaded;
-// Kale ağı: altıgen-kare ilmek, gol olunca topun çarptığı yerde esneyip titreyen şişkinlik.
-uniform float cell = 0.16;
-uniform vec4 tint : source_color = vec4(0.92, 0.94, 0.97, 0.75);
+render_mode cull_disabled, depth_draw_never, unshaded;
+// Kale ağı: ince ipli kare ilmek (12 cm), delikler tam saydam; gol olunca topun çarptığı yerde esneyip titreyen şişkinlik.
+// İp kalınlığı pikselden inceyse en az bir piksel çizilip aynı oranda soluklaşır: uzakta kaybolmaz, titremez, levha gibi dolmaz.
+uniform float cell = 0.122;          // 2.44 m / 20, 7.32 m / 60: ilmek direklere tam oturur
+uniform float rope = 0.075;          // ip kalınlığı / ilmek (~9 mm)
+uniform float goal_x = 0.0;          // kale çizgisi (ilmek buradan sayılır)
+uniform vec4 tint : source_color = vec4(0.92, 0.94, 0.97, 0.9);
+uniform float light_k = 1.0;             // akşam/gece direklerden parlak durmasın
 uniform vec3 hit_pos = vec3(0.0, -50.0, 0.0);
 uniform float hit_amp = 0.0;
 uniform float side = 1.0;
-varying vec3 wp;
+varying vec2 g;
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec3 n = abs(NORMAL);
+	vec3 q = vec3(w.x - goal_x, w.yz) / cell;
+	g = n.x > 0.5 ? q.zy : (n.y > 0.5 ? q.xz : q.xy);   // arka / üst / yan yüz kendi düzleminde
 	vec3 d = w - hit_pos;
-	float f = exp(-dot(d, d) * 0.9) * hit_amp;
-	VERTEX.x += side * f;
-	wp = w;
+	VERTEX.x += side * exp(-dot(d, d) * 0.9) * hit_amp;
 }
 void fragment() {
-	vec3 q = wp / cell;
-	q.y += step(0.5, fract(q.x * 0.5)) * 0.5;
-	vec3 f = abs(fract(q) - 0.5);
-	vec3 fw = fwidth(q);
-	vec3 w = fw * 0.9 + 0.03;
-	vec3 use = step(vec3(1e-4), fw);
-	vec3 l = (1.0 - smoothstep(0.5 - w, vec3(0.5), f)) * use;
-	float a = max(max(l.x, l.y), l.z);
-	if (a < 0.1) discard;
-	float far_k = clamp(max(max(fw.x, fw.y), fw.z) * 2.5, 0.0, 0.6);
-	ALBEDO = tint.rgb * 0.82;
-	ALPHA = a * tint.a * (1.0 - far_k);
+	vec2 dx = dFdx(g);
+	vec2 dy = dFdy(g);
+	vec2 px = max(sqrt(dx * dx + dy * dy), vec2(1e-5));   // bir pikselin ilmek cinsinden boyu
+	vec2 w = clamp(px, vec2(rope), vec2(0.5));
+	vec2 f = 0.5 - abs(fract(g) - 0.5);                   // en yakın ipin ortasına uzaklık
+	vec2 l = 1.0 - smoothstep(max(w - px, vec2(0.0)) * 0.5, (w + px) * 0.5, f);
+	l *= rope / w;
+	l = mix(l, vec2(rope), clamp(px * 2.0 - 1.0, 0.0, 1.0));   // ilmek pikselden küçükse ortalama örtü
+	ALBEDO = tint.rgb * 0.82 * light_k;
+	ALPHA = (l.x + l.y - l.x * l.y) * tint.a;
 }

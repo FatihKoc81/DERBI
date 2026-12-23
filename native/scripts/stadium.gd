@@ -355,6 +355,8 @@ static func _goal(root: Node3D, side: float) -> ShaderMaterial:
 	var nm := ShaderMaterial.new()
 	nm.shader = load("res://shaders/net.gdshader")
 	nm.set_shader_parameter("side", side)
+	nm.set_shader_parameter("goal_x", x)
+	nm.set_shader_parameter("light_k", [1.0, 0.86, 0.72][tod()])
 	net.instance(root, nm, false)
 	return nm
 
