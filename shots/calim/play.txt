@@ -22,16 +22,7 @@ ERROR: Parameter "synth" is null.
        [0] _tts_setup (res://scripts/match_hud.gd:555)
        [1] setup (res://scripts/match_hud.gd:78)
        [2] _ready (res://scripts/match.gd:182)
-       [3] _run (res://scripts/_portre.gd:13)
-SURE hazır 4556
-SURE kur 4557
-SURE 0 28364
-SURE kur 28370
-SURE 1 37796
-SURE kur 37797
-SURE 2 45732
-SURE kur 45734
-SURE 3 55749
+       [3] _run (res://scripts/_look_shot.gd:20)
 WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
      at: cleanup (core/object/object.cpp:2514)
 ERROR: 3 resources still in use at exit (run with --verbose for details).
