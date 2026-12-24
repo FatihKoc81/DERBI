@@ -1,18 +1,1 @@
-== ../eski/native
-yükleme 570 ms
-ortanca 126.2 ms, %99 1275.1 ms, en kötü 30256.2 ms
-TAKILMA 30256 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 53, 0, 23]
-TAKILMA 469 ms  117 play/ t=0.6  derleme (ağ, yüzey, çizim, uzman) [0, 53, 0, 23] → [0, 53, 0, 24]
-TAKILMA 481 ms  154 play/ t=4.6  derleme (ağ, yüzey, çizim, uzman) [0, 53, 0, 24] → [0, 53, 0, 25]
-== native
-yükleme 335 ms
-ortanca 110.3 ms, %99 924.1 ms, en kötü 6038.4 ms
-TAKILMA 6038 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 50, 0, 21]
-== ../eski/native
-yükleme 291 ms
-ortanca 113.5 ms, %99 238.3 ms, en kötü 1712.8 ms
-TAKILMA 1713 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 53, 0, 23]
-== native
-yükleme 268 ms
-ortanca 133.6 ms, %99 1222.3 ms, en kötü 1819.7 ms
-TAKILMA 1671 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 50, 0, 21]
+yok
