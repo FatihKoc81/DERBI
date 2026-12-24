@@ -1,0 +1,7 @@
+GPU Q1: ort. çizim çağrısı 124 (en çok 151), üçgen 193505, nesne 79
+GPU Q0: ort. çizim çağrısı 54 (en çok 114), üçgen 130363, nesne 54
+GPU Q2: ort. çizim çağrısı 79 (en çok 101), üçgen 148223, nesne 56
+yükleme 264 ms
+ortanca 163.5 ms, %99 312.3 ms, en kötü 1779.9 ms
+TAKILMA 1780 ms  0 intro/ t=0.2
+TAKILMA 1019 ms  159 play/ t=11.0
