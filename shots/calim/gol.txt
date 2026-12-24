@@ -1,0 +1,23 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+libspeechd.so.2: cannot open shared object file: No such file or directory
+Vulkan 1.4.318 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)
+
+Movie Maker mode enabled, recording movie at 30 FPS...
+ERROR: Parameter "synth" is null.
+   at: get_voices (platform/linuxbsd/tts_linux.cpp:195)
+   GDScript backtrace (most recent call first):
+       [0] _tts_setup (res://scripts/match_hud.gd:558)
+       [1] setup (res://scripts/match_hud.gd:78)
+       [2] _ready (res://scripts/match.gd:188)
+       [3] _run (res://scripts/_film.gd:14)
+--------------------------------------------------------------------------------
+Done recording movie at path: /tmp/gol.avi
+287 frames at 30 FPS (movie length: 00:00:09:17), recorded in 00:01:33 (9% of real-time speed).
+CPU render time: 0.63 seconds (average: 2.20 ms/frame)
+GPU render time: 72.58 seconds (average: 252.89 ms/frame)
+Encoding time: 3.39 seconds (average: 11.81 ms/frame)
+--------------------------------------------------------------------------------
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:795)
