@@ -1,12 +1,6 @@
 Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
 libspeechd.so.2: cannot open shared object file: No such file or directory
 Vulkan 1.4.318 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 20.1.2, 256 bits)
-ERROR: Unable to create shader cache directory ParticlesCopyShaderRD at user://shader_cache.
-   at: _initialize_cache (servers/rendering/renderer_rd/shader_rd.cpp:863)
-ERROR: Unable to create shader cache directory CanvasShaderRD at user://shader_cache.
-   at: _initialize_cache (servers/rendering/renderer_rd/shader_rd.cpp:863)
-ERROR: Unable to create shader cache directory CopyToFbShaderRD/0adebb67e6205ddab89bef68d0541718044b8408d301ef90fcc572ab1f1dc3c1 at user://shader_cache.
-   at: _initialize_cache (servers/rendering/renderer_rd/shader_rd.cpp:873)
 libpulse.so.0: cannot open shared object file: No such file or directory
 libpulse.so.0: cannot open shared object file: No such file or directory
 ALSA lib confmisc.c:855:(parse_card) cannot find card '0'
@@ -29,16 +23,12 @@ ERROR: Parameter "synth" is null.
        [1] setup (res://scripts/match_hud.gd:78)
        [2] _ready (res://scripts/match.gd:182)
        [3] _run (res://scripts/_portre.gd:13)
-SURE hazır 4792
-SURE kur 4794
-SURE 0 38267
-SURE kur 38269
-SURE 1 50174
-SURE kur 50176
-SURE 2 61912
-SURE kur 61914
-SURE 3 73234
-WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
-     at: cleanup (core/object/object.cpp:2514)
-ERROR: 3 resources still in use at exit (run with --verbose for details).
-   at: clear (core/io/resource.cpp:795)
+SURE hazır 1141
+SURE kur 1142
+SURE 0 9169
+SURE kur 9174
+SURE 1 20229
+SURE kur 20232
+SURE 2 27343
+SURE kur 27344
+SURE 3 32491

@@ -1,0 +1,4 @@
+cbeb7ef DERBİ 3.32.0: her oyuncuya ayrı, gerçekçi yüz ve tel tel saç [aab yok]
+M  native/assets/players/body_0_0.res
+M  native/assets/players/body_1_0.res
+M  native/assets/players/body_2_0.res
