@@ -29,8 +29,8 @@ const BONE_NAMES := ["root", "hips", "spine", "chest", "neck", "head", "uarm_l",
 const BONE_PARENT := [-1, 0, 1, 2, 3, 4, 3, 6, 7, 3, 9, 10, 1, 12, 13, 1, 15, 16]
 const BONE_OFS := [
 	Vector3(0, 0, 0), Vector3(0, 1.02, 0), Vector3(0, 0.11, 0), Vector3(0, 0.19, 0), Vector3(0, 0.23, 0), Vector3(0, 0.09, 0.01),
-	Vector3(0.205, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
-	Vector3(-0.205, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
+	Vector3(0.189, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
+	Vector3(-0.189, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
 	Vector3(0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.445, 0),
 	Vector3(-0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.445, 0),
 ]
@@ -52,8 +52,8 @@ const R_ARMS := 9
 const R_FACE := 10
 const R_SLEEVE := 12
 
-const SKINS := [Color(0.96, 0.8, 0.66), Color(0.88, 0.69, 0.53), Color(0.78, 0.57, 0.41), Color(0.62, 0.43, 0.29), Color(0.45, 0.3, 0.2), Color(0.3, 0.2, 0.13)]
-const HAIR_COLORS := [Color(0.04, 0.035, 0.03), Color(0.16, 0.1, 0.06), Color(0.33, 0.21, 0.11), Color(0.62, 0.47, 0.26), Color(0.42, 0.18, 0.08), Color(0.5, 0.5, 0.5)]
+const SKINS := [Color(0.84, 0.66, 0.55), Color(0.78, 0.59, 0.47), Color(0.70, 0.51, 0.38), Color(0.55, 0.38, 0.27), Color(0.41, 0.27, 0.185), Color(0.285, 0.19, 0.135)]
+const HAIR_COLORS := [Color(0.05, 0.042, 0.036), Color(0.13, 0.085, 0.055), Color(0.24, 0.155, 0.09), Color(0.52, 0.39, 0.23), Color(0.33, 0.16, 0.08), Color(0.10, 0.07, 0.05)]
 const HAIR_STYLES := 6          # 0 kısa, 1 kazıtılmış, 2 hacimli, 3 kıvırcık, 4 uzun, 5 kel
 
 const ST_NONE := 0
@@ -62,13 +62,20 @@ const ST_GK := 2
 const ST_HOLD := 3
 
 static var _skin: Skin
-static var _shader: Shader
 
 var skel: Skeleton3D
 var mesh_inst: MeshInstance3D
 var hair_inst: MeshInstance3D
 var variant := 0
-var mat: ShaderMaterial
+var mat: ShaderMaterial              # uzak gövde
+var mats: Array[ShaderMaterial] = [] # uzak, yakın, saç (ortak parametreler hepsine yazılır)
+var near_inst: MeshInstance3D
+## 3.31 yüz ifadesi (yakın çekimde): x göz kırpma, y ağız açma, z gülümseme, w kaş çatma
+var near_cam := false
+var expr := Vector4.ZERO
+var expr_tgt := Vector4.ZERO
+var _blink_t := randf() * 3.0
+var _flut := 0.0
 var hair_style := 0
 var hip_off := Vector3.ZERO
 ## 3.8 ayak kilidi: bacak başına yere basma ağırlığı (0..1), uçuşta tutulan kalça yüksekliği
@@ -78,7 +85,7 @@ var plant_on := false
 var _r := PackedVector3Array()
 var _rest_hips: Vector3 = BONE_OFS[B_HIPS]
 const Mocap := preload("res://scripts/mocap.gd")
-const LOD_DIST := 17.0
+const LOD_DIST := 24.0
 var _mq_w: Array = []
 ## Vuruş kurulumu: windup 0..1 (basılı tutma), kick_wu: vuruş başladığında kurulum miktarı
 var windup := 0.0
@@ -109,52 +116,89 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 	skel.reset_bone_poses()
 	add_child(skel)
 	variant = variant_for(look)
-	mat = ShaderMaterial.new()
-	mat.shader = get_shader()
-	mesh_inst = _part(_res("res://assets/players/body_%d_%d.res" % [variant, mini(lod, 1)]), shadows)
+	mats.clear()
+	mat = _mat("res://shaders/player.gdshader")
+	mesh_inst = _part(_res("res://assets/players/body_%d_1.res" % variant), shadows, mat)
 	if lod == 0:
 		# Ayrıntılı gövde yalnız yakın çekimde; oyun kamerasında hafif gövde çizilir (görünmeyen ağ deri hesabı yapmaz)
-		mesh_inst.visibility_range_end = LOD_DIST
-		mesh_inst.visibility_range_end_margin = 2.0
-		var far := _part(_res("res://assets/players/body_%d_1.res" % variant), shadows)
-		far.visibility_range_begin = LOD_DIST
-		far.visibility_range_begin_margin = 2.0
-	if hair_style < 5:
-		hair_inst = _part(_res("res://assets/players/hair_%d_%d.res" % [variant, hair_style]), shadows)
-	mat.set_shader_parameter("skin_tex", _res(SKIN_TEX[VARIANT_TEX[variant]]))
-	mat.set_shader_parameter("skin_avg", SKIN_AVG[VARIANT_TEX[variant]])
-	mat.set_shader_parameter("hair_tex", _res(HAIR_TEX[mini(hair_style, 4)]))
-	mat.set_shader_parameter("brow_tex", _res("res://assets/players/tex/brow.png"))
-	mat.set_shader_parameter("lash_tex", _res("res://assets/players/tex/lash.png"))
-	mat.set_shader_parameter("eye_tex", _res("res://assets/players/tex/eye_dark.png" if variant == 3 or variant == 4 else "res://assets/players/tex/eye_brown.png"))
-	mat.set_shader_parameter("boot_tex", _res("res://assets/players/tex/boot.jpg"))
+		near_inst = _part(_res("res://assets/players/body_%d_0.res" % variant), shadows, _mat("res://shaders/player_near.gdshader"))
+		near_inst.visibility_range_end = LOD_DIST
+		near_inst.visibility_range_end_margin = 2.0
+		mesh_inst.visibility_range_begin = LOD_DIST
+		mesh_inst.visibility_range_begin_margin = 2.0
+	if hair_style in [1, 2]:
+		hair_inst = _part(_res("res://assets/players/hair_%d_%d.res" % [variant, hair_style]), shadows, _mat("res://shaders/player_hair.gdshader"))
+	elif hair_style != 5:
+		# 3.31: katmanlı kısa saç (0 yanı kısa kesim, 3 afro, 4 dağınık orta boy)
+		var hm := _mat("res://shaders/player_crop.gdshader")
+		var hr := RandomNumberGenerator.new()
+		hr.seed = hash("sac%d" % int(look.get("face", 0)))
+		hm.set_shader_parameter("cut", {0: Vector4(hr.randf_range(0.009, 0.017), hr.randf_range(0.0008, 0.004), 0.5, 0.0), 3: Vector4(hr.randf_range(0.014, 0.034), hr.randf_range(0.01, 0.028), 0.0, 1.0),
+			4: Vector4(hr.randf_range(0.02, 0.03), hr.randf_range(0.004, 0.009), 0.8, 0.25)}[hair_style])
+		hm.set_shader_parameter("strand_tex", _res("res://assets/players/tex/strand.png"))
+		hm.set_shader_parameter("layers", 7.0 if lod == 0 else 1.0)
+		hair_inst = _part(_res("res://assets/players/crop_%d_%d.res" % [variant, 0 if lod == 0 else 1]), shadows and lod != 0, hm)
+		if lod == 0:
+			hair_inst.visibility_range_end = LOD_DIST
+			hair_inst.visibility_range_end_margin = 2.0
+			var hf := _mat("res://shaders/player_crop.gdshader")
+			hf.set_shader_parameter("cut", hm.get_shader_parameter("cut"))
+			hf.set_shader_parameter("strand_tex", _res("res://assets/players/tex/strand.png"))
+			hf.set_shader_parameter("layers", 1.0)
+			var hfar := _part(_res("res://assets/players/crop_%d_1.res" % variant), shadows, hf)
+			hfar.visibility_range_begin = LOD_DIST
+			hfar.visibility_range_begin_margin = 2.0
+	sp("skin_tex", _res(SKIN_TEX[VARIANT_TEX[variant]]))
+	var gl := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	sp("skin_avg", (SKIN_AVG_GL if gl else SKIN_AVG)[VARIANT_TEX[variant]])
+	sp("skin_avg_face", (SKIN_AVG_FACE_GL if gl else SKIN_AVG_FACE)[VARIANT_TEX[variant]])
+	sp("hair_tex", _res(HAIR_TEX[mini(hair_style, 4)]))
+	sp("brow_tex", _res("res://assets/players/tex/brow.png"))
+	sp("lash_tex", _res("res://assets/players/tex/lash.png"))
+	sp("eye_tex", _res("res://assets/players/tex/eye_dark.png" if variant == 3 or variant == 4 else "res://assets/players/tex/eye_brown.png"))
+	sp("boot_tex", _res("res://assets/players/tex/boot.jpg"))
+	sp("cloth_tex", _res("res://assets/players/tex/cloth.png"))
 	_r.resize(B_COUNT)
 	set_kit(kit)
 	set_look(look)
 	pose("run", 0.0, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
 
 func set_kit(k: Dictionary) -> void:
-	mat.set_shader_parameter("shirt_a", k.get("shirt", Color(0.1, 0.2, 0.7)))
-	mat.set_shader_parameter("shirt_b", k.get("shirt2", k.get("trim", Color.WHITE)))
-	mat.set_shader_parameter("pattern", int(k.get("pattern", 0)))
-	mat.set_shader_parameter("trim", k.get("trim", Color.WHITE))
-	mat.set_shader_parameter("shorts_c", k.get("shorts", Color(0.1, 0.1, 0.1)))
-	mat.set_shader_parameter("socks_c", k.get("socks", k.get("shirt", Color.BLUE)))
-	mat.set_shader_parameter("band_c", k.get("band", k.get("trim", Color.WHITE)))
-	mat.set_shader_parameter("boots_c", k.get("boots", Color(0.06, 0.06, 0.07)))
-	mat.set_shader_parameter("num_c", k.get("num", k.get("trim", Color.WHITE)))
-	mat.set_shader_parameter("num_o", k.get("num_o", k.get("shirt", Color.BLUE).darkened(0.35)))
-	mat.set_shader_parameter("crest_a", k.get("crest_a", k.get("trim", Color.WHITE)))
-	mat.set_shader_parameter("crest_b", k.get("crest_b", k.get("shirt", Color.BLUE)))
-	mat.set_shader_parameter("gloves_c", k.get("gloves", Color(0.93, 0.95, 0.9)))
+	sp("shirt_a", k.get("shirt", Color(0.1, 0.2, 0.7)))
+	sp("shirt_b", k.get("shirt2", k.get("trim", Color.WHITE)))
+	sp("pattern", int(k.get("pattern", 0)))
+	sp("trim", k.get("trim", Color.WHITE))
+	sp("shorts_c", k.get("shorts", Color(0.1, 0.1, 0.1)))
+	sp("socks_c", k.get("socks", k.get("shirt", Color.BLUE)))
+	sp("band_c", k.get("band", k.get("trim", Color.WHITE)))
+	sp("boots_c", k.get("boots", Color(0.06, 0.06, 0.07)))
+	sp("num_c", k.get("num", k.get("trim", Color.WHITE)))
+	sp("num_o", k.get("num_o", k.get("shirt", Color.BLUE).darkened(0.35)))
+	sp("crest_a", k.get("crest_a", k.get("trim", Color.WHITE)))
+	sp("crest_b", k.get("crest_b", k.get("shirt", Color.BLUE)))
+	sp("gloves_c", k.get("gloves", Color(0.93, 0.95, 0.9)))
 	var gk: bool = k.get("keeper", false)
-	mat.set_shader_parameter("keeper", 1.0 if gk else 0.0)
-	mat.set_shader_parameter("long_sleeves", 1.0 if k.get("long_sleeves", gk) else 0.0)
+	sp("keeper", 1.0 if gk else 0.0)
+	sp("long_sleeves", 1.0 if k.get("long_sleeves", gk) else 0.0)
 
 func set_look(l: Dictionary) -> void:
-	mat.set_shader_parameter("skin_c", SKINS[clampi(int(l.get("skin", 1)), 0, SKINS.size() - 1)])
-	mat.set_shader_parameter("hair_c", HAIR_COLORS[clampi(int(l.get("hair_color", 0)), 0, HAIR_COLORS.size() - 1)])
-	mat.set_shader_parameter("beard", float(l.get("beard", 0.0)))
+	var sk := clampi(int(l.get("skin", 1)), 0, SKINS.size() - 1)
+	var hc := clampi(int(l.get("hair_color", 0)), 0, HAIR_COLORS.size() - 1)
+	# koyu tende sarı/kızıl saç yok (rastgele eşleşme oyuncak gibi duruyordu)
+	if sk >= 3 and hc in [2, 3, 4]:
+		hc = 0
+	elif sk == 2 and hc == 3:
+		hc = 1
+	var fr := RandomNumberGenerator.new()
+	fr.seed = hash("yuz%d" % int(l.get("face", sk * 31 + hc * 7)))
+	# aynı ten içinde kişi başına küçük ton farkı
+	sp("skin_c", (SKINS[sk] as Color).lerp(SKINS[mini(sk + 1, 5)], fr.randf() * 0.35))
+	sp("hair_c", HAIR_COLORS[hc])
+	# kişiye özgü yüz: çene, yanak, burun, kaş kemiği / çene ucu, dudak, elmacık
+	sp("face_a", Vector4(fr.randf_range(-0.9, 1.0), fr.randf_range(-1.0, 0.8), fr.randf_range(-0.8, 1.0), fr.randf_range(-0.6, 1.0)))
+	sp("face_b", Vector4(fr.randf_range(-0.8, 1.0), fr.randf_range(-0.8, 1.0), fr.randf_range(-0.5, 1.0), 0.0))
+	sp("stubble", [0.92, 0.85, 0.9, 0.95, 0.9, [0.0, 0.45, 0.75][fr.randi() % 3]][clampi(int(l.get("hair_style", 0)), 0, 5)])
+	sp("beard", float(l.get("beard", 0.0)))
 	var h := float(l.get("height", 1.0))
 	scale = Vector3(h, h, h)
 	# Vücut yapısı: -1 ince … +1 iri (omuz/göğüs genişliği, kol ve uyluk kalınlığı)
@@ -167,21 +211,114 @@ func set_look(l: Dictionary) -> void:
 		skel.set_bone_pose_scale(T, Vector3(tb, 1.0, tb))
 		skel.set_bone_pose_scale(T + 1, Vector3(1.0 / tb, 1.0, 1.0 / tb))
 
-func set_number(n: int) -> void:
-	mat.set_shader_parameter("number", n)
+func set_number(n: int, nm := "") -> void:
+	var c := plate_cell(nm, n)
+	sp("plate", c)
+	if c.z > 0.0:
+		sp("plate_tex", _plate_tex)
+
+# ---- 3.31 forma arkası levhası: isim + numara (yayındaki gibi). Bütün oyuncular tek dokuyu paylaşır; hücre ilk istendiğinde
+# harf levhasından (assets/players/tex/glyphs.png) işlemcide dizilir, telefonda ek çizim geçişi ya da geri okuma yok.
+const PL_W := 192
+const PL_H := 202
+const PL_COLS := 8
+const PL_ROWS := 6
+static var _plate_img: Image
+static var _plate_tex: ImageTexture
+static var _plate_cells := {}
+static var _plate_dirty := false
+static var _gly: Image
+static var _gly_m: Dictionary = {}
+
+## Yeni maç: levha boşaltılır (kadrolar değişir).
+static func plate_reset() -> void:
+	_plate_cells.clear()
+	_plate_img = Image.create(PL_W * PL_COLS, PL_H * PL_ROWS, false, Image.FORMAT_RGB8)
+	_plate_tex = ImageTexture.create_from_image(_plate_img)
+
+static func plate_cell(nm: String, n: int) -> Vector4:
+	if n < 0:
+		return Vector4.ZERO
+	if _plate_img == null:
+		plate_reset()
+	var key := "%s|%d" % [nm, n]
+	if not _plate_cells.has(key):
+		if _plate_cells.size() >= PL_COLS * PL_ROWS:
+			return Vector4.ZERO
+		var i := _plate_cells.size()
+		var o := Vector2i((i % PL_COLS) * PL_W, (i / PL_COLS) * PL_H)
+		_plate_draw(o, nm, n)
+		_plate_cells[key] = Vector4(float(o.x) / _plate_img.get_width(), float(o.y) / _plate_img.get_height(), float(PL_W) / _plate_img.get_width(), float(PL_H) / _plate_img.get_height())
+		_plate_dirty = true
+	return _plate_cells[key]
+
+## Hücreler dizildikten sonra dokuya bir kez yüklenir (mipmap ile).
+static func plate_flush() -> void:
+	if _plate_dirty and _plate_img != null:
+		_plate_dirty = false
+		var im: Image = _plate_img.duplicate()
+		im.generate_mipmaps()
+		_plate_tex.set_image(im)
+
+static func _plate_draw(o: Vector2i, nm: String, n: int) -> void:
+	if _gly == null:
+		_gly = (_res("res://assets/players/tex/glyphs.png") as Texture2D).get_image()
+		if _gly.is_compressed():
+			_gly.decompress()
+		_gly.convert(Image.FORMAT_RGB8)
+		_gly_m = (_res("res://assets/players/tex/glyphs.tres") as Resource).get_meta("m")
+	# numara
+	var ds := str(clampi(n, 0, 99))
+	var w := 0
+	for c in ds:
+		w += int(_gly_m["n" + c][2]) + 1
+	var x := o.x + (PL_W - w) / 2
+	for c in ds:
+		var g: Array = _gly_m["n" + c]
+		_plate_img.blit_rect(_gly, Rect2i(g[0], g[1], g[2], g[3]), Vector2i(x, o.y + 58))
+		x += int(g[2]) + 1
+	# isim (soyadı, büyük harf); uzunsa daraltılır
+	if nm == "":
+		return
+	w = 0
+	for c in nm:
+		w += int(_gly_m[c][2]) + 2 if _gly_m.has(c) else 9
+	var strip := Image.create(maxi(w, 1), 46, false, Image.FORMAT_RGB8)
+	x = 0
+	for c in nm:
+		if _gly_m.has(c):
+			var g: Array = _gly_m[c]
+			strip.blit_rect(_gly, Rect2i(g[0], g[1], g[2], g[3]), Vector2i(x, 0))
+			x += int(g[2]) + 2
+		else:
+			x += 9
+	if w > PL_W - 8:
+		strip.resize(PL_W - 8, 46, Image.INTERPOLATE_BILINEAR)
+		w = PL_W - 8
+	_plate_img.blit_rect(strip, Rect2i(0, 0, w, 46), Vector2i(o.x + (PL_W - w) / 2, o.y + 5))
+
+static func shirt_name(full: String) -> String:
+	var a := full.strip_edges().split(" ")
+	return a[a.size() - 1].replace("i", "İ").replace("ı", "I").to_upper()
 
 var wet_amount := 0.0
 func set_wet(w: float) -> void:
 	wet_amount = w
-	mat.set_shader_parameter("wet", w)
+	sp("wet", w)
 
 func set_glow(g: float) -> void:
-	mat.set_shader_parameter("glow", g)
+	sp("glow", g)
 
-static func get_shader() -> Shader:
-	if _shader == null:
-		_shader = load("res://shaders/player.gdshader")
-	return _shader
+func _mat(path: String) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = _res(path)
+	mats.append(m)
+	return m
+
+## Bütün gövde malzemelerine (uzak, yakın, saç) aynı parametreyi yazar.
+func sp(k: String, v: Variant) -> void:
+	for m in mats:
+		m.set_shader_parameter(k, v)
 
 static func global_rest(i: int) -> Vector3:
 	var p := Vector3.ZERO
@@ -203,7 +340,11 @@ static func get_skin() -> Skin:
 const VARIANT_TEX := [0, 1, 0, 2, 2, 3]
 const SKIN_TEX := ["res://assets/players/tex/skin_caucasian_male.jpg", "res://assets/players/tex/skin_caucasian_male2.jpg",
 	"res://assets/players/tex/skin_african_male.jpg", "res://assets/players/tex/skin_asian_male.jpg"]
-const SKIN_AVG := [Vector3(0.879, 0.661, 0.539), Vector3(0.783, 0.61, 0.505), Vector3(0.342, 0.221, 0.161), Vector3(0.783, 0.61, 0.51)]
+const SKIN_AVG := [Vector3(0.697, 0.362, 0.237), Vector3(0.553, 0.314, 0.218), Vector3(0.197, 0.092, 0.051), Vector3(0.553, 0.314, 0.218)]
+const SKIN_AVG_FACE := [Vector3(0.65, 0.24, 0.16), Vector3(0.539, 0.229, 0.163), Vector3(0.071, 0.029, 0.017), Vector3(0.544, 0.233, 0.165)]
+# Uyumluluk (GLES) çizicisi doku rengini doğrusala çevirmeden verir: aynı ortalamaların sRGB karşılıkları
+const SKIN_AVG_GL := [Vector3(0.851, 0.634, 0.522), Vector3(0.768, 0.594, 0.502), Vector3(0.461, 0.313, 0.23), Vector3(0.768, 0.594, 0.502)]
+const SKIN_AVG_FACE_GL := [Vector3(0.819, 0.506, 0.422), Vector3(0.755, 0.502, 0.43), Vector3(0.289, 0.182, 0.134), Vector3(0.759, 0.506, 0.433)]
 const HAIR_TEX := ["res://assets/players/tex/hair_short02.png", "res://assets/players/tex/hair_short04.png",
 	"res://assets/players/tex/hair_short01.png", "res://assets/players/tex/hair_afro01.png", "res://assets/players/tex/hair_short03.png"]
 static var _cache := {}
@@ -219,14 +360,14 @@ static func variant_for(look: Dictionary) -> int:
 	var opts: Array = [[0, 1, 5], [0, 1, 5, 2], [2, 1, 2], [2, 2, 4], [3, 4], [3, 4]][sk]
 	return opts[absi(f) % opts.size()]
 
-func _part(m: Mesh, shadows: bool) -> MeshInstance3D:
+func _part(m: Mesh, shadows: bool, mt: Material) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.skin = get_skin()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	skel.add_child(mi)
 	mi.skeleton = NodePath("..")
-	mi.material_override = mat
+	mi.material_override = mt
 	return mi
 
 # ------------------------------------------------------------------ poz

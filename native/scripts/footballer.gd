@@ -112,7 +112,7 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	model = PlayerModel.new()
 	add_child(model)
 	model.build(look, k, 0 if q >= 2 else 1, q >= 1)
-	model.set_number(number if role != "REF" else -1)
+	model.set_number(number if role != "REF" else -1, PlayerModel.shirt_name(pname))
 	blob = MeshInstance3D.new()
 	var bp := PlaneMesh.new()
 	bp.size = Vector2(1.0, 1.0)
@@ -206,7 +206,8 @@ func replace_identity(data: Dictionary) -> void:
 	model = PlayerModel.new()
 	add_child(model)
 	model.build(look, _kit, 0 if q >= 2 else 1, q >= 1)
-	model.set_number(number)
+	model.set_number(number, PlayerModel.shirt_name(pname))
+	PlayerModel.plate_flush()
 	model.set_wet(wet)
 	name_lbl.text = pname
 	_apply()

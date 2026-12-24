@@ -213,6 +213,7 @@ func _ref_kit() -> Dictionary:
 	return {"shirt": best, "trim": dark if best.v > 0.4 else Color(0.85, 0.85, 0.85), "shorts": dark, "socks": dark}
 
 func _spawn_teams() -> void:
+	PlayerModel.plate_reset()
 	for t in 2:
 		var idx: int = GS.home_team if t == 0 else GS.away_team
 		var form := ""
@@ -234,6 +235,11 @@ func _spawn_teams() -> void:
 		"look": {"skin": 1, "hair_color": 4, "hair_style": 1, "beard": 0.0, "height": 1.0}}, _ref_kit(), {})
 	referee.name = "Hakem"
 	referee.position = Vector3(-6, 0, 10)
+	# yedeklerin forması da şimdiden dizilir (değişiklikte kare atlamasın)
+	for t in 2:
+		for d in bench[t]:
+			PlayerModel.plate_cell(PlayerModel.shirt_name(d.name), int(d.number))
+	PlayerModel.plate_flush()
 
 # ---------------------------------------------------------------- yardımcılar
 func dir_of(team: int) -> float:
