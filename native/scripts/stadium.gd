@@ -175,6 +175,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	var sky := Sky.new()
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/sky.gdshader")
+	sm.set_shader_parameter("cim", load("res://assets/saha/cim.png"))
 	var amb: Color
 	if t == 0:
 		sm.set_shader_parameter("top_col", Color(0.16, 0.36, 0.74) if not rain else Color(0.36, 0.4, 0.46))
@@ -213,7 +214,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.tonemap_exposure = [1.22, 1.24, 1.28][t]
 	env.tonemap_white = 8.0
 	# 3.2: telefonda da en yüksek kalitede parlama (mobil işleyici destekler)
-	env.glow_enabled = q >= (2 if phone() else 1)
+	env.glow_enabled = q >= 1 and not phone()      # 3.33: telefonda parlama kapalı (ek tam ekran geçişleri + beyaz topta hale)
 	env.glow_intensity = [0.35, 0.6, 0.85][t]
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.03 if t == 0 else 0.08
@@ -275,7 +276,9 @@ static func _pitch(root: Node3D, q: int) -> ShaderMaterial:
 	pm.size = Vector2(A0 * 2.0 + 2.0, B0 * 2.0 + 2.0)
 	mi.mesh = pm
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/pitch.gdshader")
+	mat.shader = load("res://shaders/pitch_wet.gdshader" if rain else "res://shaders/pitch.gdshader")
+	mat.set_shader_parameter("cim", load("res://assets/saha/cim.png"))
+	mat.set_shader_parameter("saha", load("res://assets/saha/saha.png"))
 	var t := tod()
 	if t == 2:
 		mat.set_shader_parameter("g1", Color(0.17, 0.315, 0.105))
@@ -403,6 +406,7 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	_ring(gt, top_d, 29.0, top_y, top_y)
 	var stand_mat := ShaderMaterial.new()
 	stand_mat.shader = load("res://shaders/stand.gdshader")
+	stand_mat.set_shader_parameter("atlas", load("res://assets/saha/seyirci.png"))
 	stand_mat.set_shader_parameter("seat_a", home_a.darkened(0.35).lerp(Color(0.2, 0.2, 0.22), 0.25))
 	stand_mat.set_shader_parameter("seat_b", home_b.darkened(0.25))
 	stand_mat.set_shader_parameter("concrete", concrete)
@@ -523,6 +527,7 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	mmi.multimesh = mm
 	var cm := ShaderMaterial.new()
 	cm.shader = load("res://shaders/crowd.gdshader")
+	cm.set_shader_parameter("atlas", load("res://assets/saha/seyirci.png"))
 	cm.set_shader_parameter("light_k", [0.9, 0.78, 0.55][tod()])
 	mmi.material_override = cm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
