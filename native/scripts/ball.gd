@@ -71,6 +71,7 @@ void fragment(){
 	mat.shader = sh
 	mat.set_shader_parameter("wet", 1.0 if wet else 0.0)
 	mesh.material_override = mat
+	mesh.scale = Vector3.ONE * 0.79
 	add_child(mesh)
 	shadow = MeshInstance3D.new()
 	var pm := PlaneMesh.new()

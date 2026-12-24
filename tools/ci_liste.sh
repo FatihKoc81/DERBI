@@ -4,3 +4,4 @@ calim) run skill _skill_shot MV=roulette,elastico & run skill2 _skill_shot MV=ba
 hizeski) git fetch -q --depth 1 origin main && git worktree add -f ../eski FETCH_HEAD; godot --headless --editor --path ../eski/native --quit >/dev/null 2>&1; D=../eski/native; olc;;
 hizyeni) D=native; olc;;
 esac
+# 2
