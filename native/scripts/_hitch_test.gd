@@ -17,13 +17,26 @@ func _run() -> void:
 	var arr: Array = []
 	var info: Array = []
 	var prev := Time.get_ticks_usec()
+	# GOL=kare: o karede gol attırır (sevinç yakın çekimi + tekrar): ilk golde takılma olup olmadığını ölçer
+	var goal_at := int(OS.get_environment("GOL")) if OS.get_environment("GOL") != "" else -1
+	var mon := [Performance.PIPELINE_COMPILATIONS_MESH, Performance.PIPELINE_COMPILATIONS_SURFACE, Performance.PIPELINE_COMPILATIONS_DRAW, Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]
+	var pc := []
 	for i in N:
+		if i == goal_at:
+			m.skip_intro()
+			m.state = "play"
+			m.last_touch = m.teams[0][9]
+			m.teams[0][9].position = Vector3(m.dir_of(0) * 44.0, 0, 4)
+			m.ball.position = Vector3(m.dir_of(0) * (m.HX + 0.5), 0.5, 0.5)
+			m._goal(0)
 		await process_frame
 		var now := Time.get_ticks_usec()
 		arr.append(now - prev)
 		if i % 500 == 0:
 			print("kare ", i)
-		info.append("%d %s/%s t=%.1f" % [i, m.state, m.restart_kind if m.state == "restart" else "", m.state_t])
+		var c := mon.map(func(q): return int(Performance.get_monitor(q)))
+		info.append("%d %s/%s t=%.1f%s" % [i, m.state, m.restart_kind if m.state == "restart" else "", m.state_t, "" if c == pc else "  derleme (ağ, yüzey, çizim, uzman) %s → %s" % [pc, c]])
+		pc = c
 		prev = now
 	var s := arr.duplicate()
 	s.sort()

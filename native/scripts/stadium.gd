@@ -206,11 +206,11 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.ambient_light_sky_contribution = 0.55 if t != 2 else 0.25
 	env.ambient_light_color = amb
 	# 3.31: gölgede kalan yüzler ve formalar telefonda kararıyordu; dolaylı ışık arttı
-	env.ambient_light_energy = [0.85, 0.85, 0.7][t] * (0.85 if rain else 1.0)
+	env.ambient_light_energy = [0.85, 1.05, 0.75][t] * (0.85 if rain else 1.0)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Sinematik ACES ton eşleme (konsol yayın görünümü): parlak alanlar doğal sıkışır, çim neon olmaz.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = [1.22, 1.22, 1.14][t]
+	env.tonemap_exposure = [1.22, 1.24, 1.28][t]
 	env.tonemap_white = 8.0
 	# 3.2: telefonda da en yüksek kalitede parlama (mobil işleyici destekler)
 	env.glow_enabled = q >= (2 if phone() else 1)
