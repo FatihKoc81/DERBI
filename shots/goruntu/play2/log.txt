@@ -23,7 +23,3 @@ ERROR: Parameter "synth" is null.
        [1] setup (res://scripts/match_hud.gd:78)
        [2] _ready (res://scripts/match.gd:182)
        [3] _run (res://scripts/_look_shot.gd:20)
-WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
-     at: cleanup (core/object/object.cpp:2514)
-ERROR: 3 resources still in use at exit (run with --verbose for details).
-   at: clear (core/io/resource.cpp:795)
