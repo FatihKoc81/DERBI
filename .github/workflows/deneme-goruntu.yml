@@ -3,7 +3,7 @@ on:
   push:
     branches: [ "claude/project-thread-7r15cf" ]
 permissions:
-  contents: read
+  contents: write
 jobs:
   shots:
     runs-on: ubuntu-24.04
@@ -19,9 +19,9 @@ jobs:
           godot --headless --editor --path native --quit || true
       - name: Çek
         run: bash tools/ci_shots.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots
-          path: shots
-          retention-days: 3
+      - name: Görüntüleri bu dala yaz
+        run: |
+          sudo apt-get install -y -qq imagemagick >/dev/null
+          find shots -name '*.png' | while read f; do convert "$f" -quality 88 "${f%.png}.jpg" && rm "$f"; done
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -f shots && git commit -qm "deneme görüntüleri [skip ci]" && git push -q
