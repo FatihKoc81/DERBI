@@ -15,3 +15,5 @@ float roof_shadow(vec3 w) {
 }
 // gölgede doğrudan güneş yok: gökyüzü ışığı kalır (soğuk ton)
 vec3 roof_tint(float s) { return mix(vec3(1.0), vec3(0.47, 0.52, 0.62), s); }
+// oyuncular gölgede de seçilsin (yayın kamerası pozu yüze göre ayarlar): daha hafif ve nötr gölge
+vec3 roof_tint_p(float s) { return mix(vec3(1.0), vec3(0.76, 0.78, 0.82), s); }

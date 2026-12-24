@@ -32,7 +32,7 @@ void fragment() {
 	vec3 col = hair_c * mix(0.75, 1.35, s.g) * mix(0.42, 1.12, depth);
 	col += hair_c * 0.35 * pow(s.g, 4.0) * depth;
 	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	col *= roof_tint(roof_shadow(wpos));
+	col *= roof_tint_p(roof_shadow(wpos));
 	ALBEDO = col;
 	ROUGHNESS = mix(0.62, 0.35, wet);
 	SPECULAR = 0.3;
