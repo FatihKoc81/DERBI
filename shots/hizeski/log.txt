@@ -1,31 +1,18 @@
-yükleme 622 ms
-ortanca 165.9 ms, %99 1824.4 ms, en kötü 40483.7 ms
-TAKILMA 40484 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 53, 0, 23]
-TAKILMA 3618 ms  1 intro/ t=0.3
-TAKILMA 1227 ms  3 intro/ t=0.6
-TAKILMA 1193 ms  4 intro/ t=0.7
-TAKILMA 1143 ms  6 intro/ t=1.0
-TAKILMA 1824 ms  7 intro/ t=1.1
-TAKILMA 1102 ms  8 intro/ t=1.3
-TAKILMA 1056 ms  9 intro/ t=1.4
-TAKILMA 1005 ms  10 intro/ t=1.5
-TAKILMA 969 ms  11 intro/ t=1.7
-TAKILMA 1261 ms  13 intro/ t=1.9
-TAKILMA 418 ms  16 intro/ t=2.3
-TAKILMA 435 ms  77 goal/ t=1.3
-TAKILMA 694 ms  107 play/ t=0.6  derleme (ağ, yüzey, çizim, uzman) [0, 53, 0, 23] → [0, 53, 0, 24]
-TAKILMA 676 ms  124 play/ t=2.8  derleme (ağ, yüzey, çizim, uzman) [0, 53, 0, 24] → [0, 53, 0, 25]
-yükleme 318 ms
-ortanca 152.5 ms, %99 1663.9 ms, en kötü 2302.5 ms
-TAKILMA 1959 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 53, 0, 23]
-TAKILMA 2302 ms  1 intro/ t=0.3
-TAKILMA 1115 ms  3 intro/ t=0.6
-TAKILMA 1208 ms  4 intro/ t=0.7
-TAKILMA 1145 ms  5 intro/ t=0.9
-TAKILMA 1084 ms  6 intro/ t=1.0
-TAKILMA 1664 ms  7 intro/ t=1.1
-TAKILMA 1047 ms  9 intro/ t=1.4
-TAKILMA 998 ms  10 intro/ t=1.5
-TAKILMA 950 ms  12 intro/ t=1.8
-TAKILMA 912 ms  13 intro/ t=1.9
-TAKILMA 925 ms  14 intro/ t=2.0
+== ../eski/native
+yükleme 777 ms
+ortanca 150.5 ms, %99 1781.7 ms, en kötü 40076.6 ms
+TAKILMA 40077 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 53, 0, 23]
+TAKILMA 686 ms  107 play/ t=0.6  derleme (ağ, yüzey, çizim, uzman) [0, 53, 0, 23] → [0, 53, 0, 24]
+TAKILMA 670 ms  119 play/ t=2.1  derleme (ağ, yüzey, çizim, uzman) [0, 53, 0, 24] → [0, 53, 0, 25]
+== native
+yükleme 451 ms
+ortanca 170.4 ms, %99 1250.0 ms, en kötü 7601.6 ms
+TAKILMA 7602 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 50, 0, 21]
+== ../eski/native
+yükleme 320 ms
+ortanca 150.7 ms, %99 1674.1 ms, en kötü 2310.3 ms
+TAKILMA 1881 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 53, 0, 23]
+== native
+yükleme 305 ms
+ortanca 159.5 ms, %99 328.0 ms, en kötü 1853.6 ms
+TAKILMA 1854 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 50, 0, 21]
