@@ -16,9 +16,12 @@ ERROR: Condition "status < 0" is true. Returning: ERR_CANT_OPEN
 WARNING: All audio drivers failed, falling back to the dummy driver.
      at: initialize (servers/audio_server.cpp:244)
 
-ERROR: Attempt to open script 'res://scripts/_look_shot.gd' resulted in error 'File not found'.
-   at: load_source_code (modules/gdscript/gdscript.cpp:1120)
-ERROR: Failed loading resource: res://scripts/_look_shot.gd.
-   at: _load (core/io/resource_loader.cpp:343)
-ERROR: Can't load script: res://scripts/_look_shot.gd
-   at: start (main/main.cpp:4166)
+ERROR: Parameter "synth" is null.
+   at: get_voices (platform/linuxbsd/tts_linux.cpp:195)
+   GDScript backtrace (most recent call first):
+       [0] _tts_setup (res://scripts/match_hud.gd:550)
+       [1] setup (res://scripts/match_hud.gd:78)
+       [2] _ready (res://scripts/match.gd:182)
+       [3] _run (res://scripts/_look_shot.gd:20)
+WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
+     at: cleanup (core/object/object.cpp:2514)
