@@ -7,6 +7,10 @@ permissions:
 jobs:
   shots:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        is: [goruntu, calim, hizeski, hizyeni]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -18,10 +22,11 @@ jobs:
           sudo ln -sf "$RUNNER_TEMP/gb/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
           godot --headless --editor --path native --quit || true
       - name: Çek
-        run: bash tools/ci_shots.sh
+        run: timeout 780 bash tools/ci_shots.sh ${{ matrix.is }} || true
       - name: Görüntüleri bu dala yaz
         run: |
           sudo apt-get install -y -qq imagemagick >/dev/null
           find shots -name '*.png' | while read f; do convert "$f" -quality 88 "${f%.png}.jpg" && rm "$f"; done
           git config user.name "github-actions" && git config user.email "actions@github.com"
-          git add -f shots && git commit -qm "deneme görüntüleri [skip ci]" && git push -q
+          git add -f shots/${{ matrix.is }} && git commit -qm "deneme ${{ matrix.is }} [skip ci]"
+          for i in 1 2 3 4 5 6; do git pull -q --rebase && git push -q && break; sleep 4; done

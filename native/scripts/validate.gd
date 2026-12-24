@@ -781,6 +781,42 @@ func _run() -> void:
 		_fail(["R2 çalım: çeşit %d, top kaybı normal %d / çalımda %d" % [kinds.size(), r2_lost[0], r2_lost[1]]])
 		return
 	print("R2 SKILL OK: %d çeşit (%s), YZ müdahalesiyle top kaybı %d/80 → çalımda %d/80" % [kinds.size(), ",".join(kinds.keys()), r2_lost[0], r2_lost[1]])
+	# 3.31: bütün çalımların top yolu oyuncunun ayağının dibinde başlar ve biter (kopmaz), duruşları hatasız çizilir
+	for mvn in Footballer.SKILL_ANIMS:
+		var b0: Vector3 = h._skill_ball(mvn, 0.0)
+		var b1: Vector3 = h._skill_ball(mvn, 1.0)
+		var jump := 0.0
+		var lastb := b0
+		for i in 41:
+			var bb: Vector3 = h._skill_ball(mvn, i / 40.0)
+			jump = maxf(jump, bb.distance_to(lastb))
+			lastb = bb
+		if Vector2(b0.x, b0.z).length() > 0.75 or Vector2(b1.x, b1.z).length() > 1.4 or b1.y > 0.35 or jump > 0.5 or PlayerModel.anim_length(mvn) <= 0.0:
+			_fail(["çalım top yolu: %s baş %s son %s sıçrama %.2f" % [mvn, b0, b1, jump]])
+			return
+	print("SKILL PATHS OK: %d hareket" % Footballer.SKILL_ANIMS.size())
+	# 3.31 titreşim: golde desen başlar; ayar kapalıyken hiç titremez
+	var gsv = root.get_node("GameState")
+	var vib0: bool = gsv.vibration
+	gsv.vibration = true
+	gsv.buzz_log.clear()
+	gsv.buzz("goal")
+	var on_n: int = gsv.buzz_log.size()
+	gsv.vibration = false
+	gsv.buzz_log.clear()
+	gsv.buzz("goal")
+	var off_n: int = gsv.buzz_log.size()
+	gsv.vibration = vib0
+	var ep := FileAccess.get_file_as_string("res://export_presets.cfg")
+	if on_n < 1 or off_n != 0 or (ep != "" and ep.count("permissions/vibrate=true") < 2):
+		_fail(["titreşim: açık %d, kapalı %d atım" % [on_n, off_n]])
+		return
+	print("VIBRATION OK: açıkken titrer, kapalıyken titremez")
+	# 3.31 forma arkası: aynı oyuncu aynı hücreyi alır, Türkçe büyük harf doğru
+	if PlayerModel.shirt_name("Emre Işık") != "IŞIK" or PlayerModel.shirt_name("Ali Çiçek") != "ÇİÇEK":
+		_fail(["forma adı: %s" % PlayerModel.shirt_name("Ali Çiçek")])
+		return
+	print("SHIRT NAME OK")
 	me4.evade_t = 0.0
 	me4.skill_dur = 0.0
 	me4.anim = "run"
