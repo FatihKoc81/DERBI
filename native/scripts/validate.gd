@@ -505,6 +505,32 @@ func _run() -> void:
 		_fail(["Kol ile oyuncu hareket etmedi (%.2f m)" % moved])
 		return
 	print("PAD MOVE OK: %.1f m" % moved)
+	# 3.32 yüzler: her ten için kafa ve her saç biçimi yüklenebilmeli, takımda kafalar çeşitli olmalı
+	for kl in PlayerModel.KAFA:
+		for kn in kl:
+			if not ResourceLoader.exists("res://assets/players/kafa_%d.res" % kn):
+				_fail(["Kafa ağı yok: %d" % kn])
+				return
+	for sb in 5:
+		for sl in 2:
+			if not ResourceLoader.exists("res://assets/players/sac_%d_%d.res" % [sb, sl]):
+				_fail(["Saç ağı yok: %d %d" % [sb, sl]])
+				return
+	for tk in 4:
+		var kafalar := {}
+		for d in Teams.squad(tk).slice(0, 11):
+			var ym := PlayerModel.new()
+			root.add_child(ym)
+			ym.build(d.look, {}, 0, false)
+			if ym.face_inst == null or ym.face_inst.mesh == null:
+				_fail(["Yakın çekim yüzü kurulamadı"])
+				return
+			kafalar[ym.face_inst.mesh.resource_path] = true
+			ym.free()
+		if kafalar.size() < 4:
+			_fail(["Takım %d yüzleri birbirine benziyor (%d ayrı kafa)" % [tk, kafalar.size()]])
+			return
+		print("YUZ OK: takım %d, ilk 11'de %d ayrı kafa" % [tk, kafalar.size()])
 	# Koşuda ayak kayması (3.8): yere değen ayak 6 m/s koşuda yere göre neredeyse durmalı
 	var fm := PlayerModel.new()
 	root.add_child(fm)
