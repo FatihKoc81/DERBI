@@ -48,7 +48,22 @@ var evade_t := 0.0                # >0: çalım sırasında top koruma (müdahal
 var skill_v := Vector3.ZERO       # çalımın hız vektörü (skill_dur boyunca korunur)
 var skill_dur := 0.0
 var last_skill := ""
-const SKILL_ANIMS := ["skill", "drag", "stepover", "roulette", "elastico", "ballroll", "feint"]
+# 3.31 iki evreli çalım: başlangıç yönü, yan (+1 sol), çıkış anı (0..1), süre, aldatma evresinin hızı; top saklama
+var skill_f := Vector3(0, 0, 1)
+var skill_side := 1.0
+var skill_go := 0.4
+var skill_len := 0.4
+var skill_pre := Vector3.ZERO
+var shield_t := 0.0
+var phase_s := 0.0                # saklamada geçen süre
+const SKILL_ANIMS := ["skill", "drag", "cruyff", "stepover", "double", "roulette", "elastico", "ballroll", "feint", "rainbow"]
+
+## Topun oyuncuya göre yeri (model uzayı): çalım ve top sürmede ayak topa uzanır.
+func set_ball_local(b: Vector3) -> void:
+	var d := b - position
+	var c := cos(facing)
+	var sn := sin(facing)
+	model.ball_l = Vector3(d.x * c - d.z * sn, d.y, d.x * sn + d.z * c) / maxf(model.scale.y, 0.5)
 var foot := "R"
 var pos_label := ""
 var overall := 70
@@ -443,6 +458,9 @@ func tick(delta: float) -> void:
 	skill_cd = maxf(0.0, skill_cd - delta)
 	evade_t = maxf(0.0, evade_t - delta)
 	skill_dur = maxf(0.0, skill_dur - delta)
+	shield_t = maxf(0.0, shield_t - delta)
+	phase_s = phase_s + delta if shield_t > 0.0 else 0.0
+	model.shield = move_toward(model.shield, 1.0 if shield_t > 0.0 else 0.0, delta * 6.0)
 	var spd := Vector2(vel.x, vel.z).length()
 	phase += delta * ((4.6 + 0.75 * spd) if spd > 0.3 else 2.2)
 	if delta > 0.0:

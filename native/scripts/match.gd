@@ -822,6 +822,12 @@ func _human_update(delta: float) -> void:
 		if not r2 and Input.is_action_pressed("skill") and p.skill_cd <= 0.0 and p.skill_dur <= 0.0:
 			var no := _nearest_opp(p)
 			r2 = no != null and dist2d(no.position, p.position) < 2.6
+		# 3.31 R2: dokunuş/yön → çalım; analog boşken basılı tutmak → top saklama (rakip yaklaştıkça araya çalım girer)
+		var hold := Input.is_action_pressed("skill")
+		if hold and stick.length() < 0.25 and not Input.is_action_just_pressed("skill") and p.skill_dur <= 0.0 and charging == "" and not p.busy():
+			p.shield_t = 0.12
+			p.evade_t = maxf(p.evade_t, 0.12)
+			r2 = r2 and p.phase_s > 0.9
 		if r2 and p.skill_cd <= 0.0 and charging == "" and not p.busy():
 			_skill_move(p, stick)
 		if Input.is_action_just_pressed("shoot"):
@@ -1392,7 +1398,7 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 		var side := 1.0 if p.foot == "R" else -1.0
 		p.play_kick(kk, side)
 	p.touch_cd = 0.3
-	sfx.play("kick", -2.0 if v.length() > 20.0 else -7.0, rng.randf_range(0.9, 1.1))
+	sfx.play("kick2" if v.length() > 20.0 else "kick", -1.0 if v.length() > 20.0 else -6.0, rng.randf_range(0.92, 1.08))
 	if kind != "shot":
 		shot_live = false
 		shot_by = null
@@ -2162,14 +2168,56 @@ func _blocks() -> void:
 # ---------------------------------------------------------------- çalım
 ## 3.27 (sahip 2026-12-19: "R2'ye bastığı zaman değişik hareketler yapsın, topu kaptırmasın"): çeşitli çalımlar.
 ## ang: gidiş yönünün öne göre açısı, spd: hız çarpanı, dur: yönün korunduğu süre, st: YZ'nin bu çalım için gereken yıldızı.
+## 3.31: her çalım iki evreli: aldatma (go'ya kadar; hız ×pre) ve çıkış (yön ang, hız ×spd). Topun yolu `_skill_ball`,
+## ayakların topa değmesi PlayerModel'de (ters kinematik). st: YZ'nin yapması için gereken yıldız.
 const SKILL_MOVES := [
-	{"n": "feint", "ang": 0.55, "spd": 1.06, "dur": 0.34, "st": 1, "txt": ["Vücut çalımıyla geçti!", "Omuz attı, rakibini boşa düşürdü!"]},
-	{"n": "stepover", "ang": 0.78, "spd": 1.02, "dur": 0.46, "st": 2, "txt": ["Makas!", "Makasla rakibini salladı!"]},
-	{"n": "ballroll", "ang": 1.35, "spd": 0.62, "dur": 0.42, "st": 2, "txt": ["Tabanla yana çekti!", "Taban çekişle kurtuldu!"]},
-	{"n": "skill", "ang": 0.85, "spd": 1.08, "dur": 0.42, "st": 1, "txt": ["Çalımı attı!", "Müthiş bir çalım!"]},
-	{"n": "roulette", "ang": 1.0, "spd": 0.78, "dur": 0.55, "st": 3, "txt": ["Marsilya dönüşü!", "Topun etrafında döndü, rakip boşta!"]},
-	{"n": "elastico", "ang": 0.68, "spd": 1.14, "dur": 0.4, "st": 4, "txt": ["Elastiko!", "Elastikoyla rakibini yere oturttu!"]},
+	{"n": "feint", "ang": 0.62, "pre": 0.72, "go": 0.42, "spd": 1.12, "dur": 0.5, "st": 1, "txt": ["Vücut çalımıyla geçti!", "Omuz attı, rakibini boşa düşürdü!"]},
+	{"n": "stepover", "ang": 0.66, "pre": 0.72, "go": 0.55, "spd": 1.1, "dur": 0.6, "st": 2, "txt": ["Makas!", "Makasla rakibini salladı!"]},
+	{"n": "double", "ang": 0.74, "pre": 0.62, "go": 0.68, "spd": 1.14, "dur": 0.86, "st": 4, "txt": ["Çift makas!", "Çift makasla rakibini dondurdu!"]},
+	{"n": "ballroll", "ang": 1.3, "pre": 0.55, "go": 0.12, "spd": 0.7, "dur": 0.52, "st": 2, "txt": ["Tabanla yana çekti!", "Taban çekişle kurtuldu!"]},
+	{"n": "skill", "ang": 0.8, "pre": 0.75, "go": 0.35, "spd": 1.08, "dur": 0.46, "st": 1, "txt": ["Ayaktan ayağa aldı, geçti!", "Müthiş bir çalım!"]},
+	{"n": "roulette", "ang": 0.62, "pre": 0.5, "go": 0.5, "spd": 0.95, "dur": 0.78, "st": 3, "txt": ["Marsilya dönüşü!", "Topun etrafında döndü, rakip boşta!"]},
+	{"n": "elastico", "ang": 0.72, "pre": 0.74, "go": 0.48, "spd": 1.16, "dur": 0.52, "st": 4, "txt": ["Elastiko!", "Elastikoyla rakibini yere oturttu!"]},
 ]
+
+## Çalım sırasında topun oyuncuya göre yeri (x: çalımın gittiği yan +, y: yükseklik, z: ileri; metre). k: 0..1
+func _skill_ball(n: String, k: float) -> Vector3:
+	match n:
+		"feint":
+			var o := smoothstep(0.42, 0.85, k)
+			return Vector3(-0.05 * sin(clampf(k / 0.42, 0.0, 1.0) * PI) + 0.42 * o, 0.0, 0.44 + 0.1 * o)
+		"stepover":
+			var o := smoothstep(0.55, 0.95, k)
+			return Vector3(0.4 * o, 0.0, 0.46 + 0.1 * o)
+		"double":
+			var o := smoothstep(0.7, 0.98, k)
+			return Vector3(0.44 * o, 0.0, 0.48 + 0.1 * o)
+		"ballroll":
+			return Vector3(lerpf(-0.16, 0.5, smoothstep(0.05, 0.72, k)), 0.0, 0.34)
+		"skill":
+			# iki ayak arası: bir ayağın içinden öbürünün içine, oradan ileri
+			var o := smoothstep(0.05, 0.42, k)
+			return Vector3(lerpf(-0.22, 0.3, o), 0.0, 0.32 + 0.3 * smoothstep(0.5, 0.95, k))
+		"roulette":
+			# tabanla geri çekilir, gövde üstünden dönerken öbür tabanla yana-ileri çıkarılır
+			var bk := smoothstep(0.05, 0.36, k)
+			var o := smoothstep(0.52, 0.95, k)
+			return Vector3(0.34 * o, 0.0, 0.46 - 0.4 * bk * (1.0 - o) + 0.1 * o)
+		"elastico":
+			# ayağın dışıyla dışarı, aynı ayağın içiyle hemen içeri
+			var ot := smoothstep(0.05, 0.4, k)
+			var inn := smoothstep(0.44, 0.78, k)
+			return Vector3(-0.3 * ot + 0.72 * inn, 0.0, 0.44 + 0.08 * inn)
+		"rainbow":
+			var u := clampf((k - 0.3) / 0.62, 0.0, 1.0)
+			return Vector3(0.0, 0.1 * smoothstep(0.2, 0.3, k) + 2.9 * 4.0 * u * (1.0 - u) * (0.86 + 0.14 * u), -0.16 * smoothstep(0.0, 0.25, k) + 0.3 * (1.0 - smoothstep(0.0, 0.2, k)) + 1.1 * u)
+		"drag":
+			return Vector3(0.05, 0.0, lerpf(0.46, -0.42, smoothstep(0.08, 0.62, k)))
+		"cruyff":
+			# içe kesme: ayağın içiyle topu destek bacağının arkasından geçirir
+			var o := smoothstep(0.28, 0.75, k)
+			return Vector3(-0.1 + 0.5 * o * (1.0 - 0.4 * o), 0.0, lerpf(0.48, -0.3, o))
+	return Vector3(0, 0, 0.45)
 
 func _nearest_opp(p: Footballer) -> Footballer:
 	var best: Footballer = null
@@ -2192,7 +2240,7 @@ func _skill_move(p: Footballer, stick: Vector3) -> void:
 	var mv: Dictionary = {}
 	var side := -1.0
 	if back:
-		mv = {"n": "drag", "dur": 0.38, "txt": ["Topu geri çekti!", "Geri çekip döndü!"]}
+		mv = [{"n": "drag", "dur": 0.52, "go": 0.5, "txt": ["Topu geri çekti!", "Geri çekip döndü!"]}, {"n": "cruyff", "dur": 0.56, "go": 0.5, "txt": ["Bacağının arkasından geçirip döndü!", "İçe kesti, rakibi ters köşede!"]}][0 if p.last_skill != "drag" else 1]
 	else:
 		# Yön: analog yana itilmişse o yana; değilse rakibin olmadığı yana
 		if stick.length() > 0.3 and absf(fwd.cross(stick.normalized()).y) > 0.2:
@@ -2210,31 +2258,42 @@ func _skill_move(p: Footballer, stick: Vector3) -> void:
 			pool = [SKILL_MOVES[0]]
 		# rakip önde ve çok yakınsa dönüşlü/yana çekişli çalımlar daha olası
 		if opp != null and od < 2.2 and flat(opp.position - p.position).normalized().dot(fwd) > 0.3 and rng.randf() < 0.45:
-			var close := pool.filter(func(m): return m.n in ["roulette", "ballroll", "stepover"])
+			var close := pool.filter(func(m): return m.n in ["roulette", "ballroll", "skill", "elastico"])
 			if not close.is_empty():
 				pool = close
 		mv = pool[rng.randi() % pool.size()]
+	# hızla giderken önündeki rakibin üstünden aşırtma (gökkuşağı): seyrek ve gösterişli
+	if not back and opp != null and od > 1.6 and od < 3.6 and flat(p.vel).length() > 5.5 and p.last_skill != "rainbow" \
+			and (p.skill_stars >= (3 if human else 5)) and flat(opp.position - p.position).normalized().dot(fwd) > 0.86 and rng.randf() < (0.16 if human else 0.05):
+		mv = {"n": "rainbow", "ang": 0.0, "pre": 0.9, "go": 0.3, "spd": 1.05, "dur": 0.95, "txt": ["Rakibinin üstünden aşırdı!", "Gökkuşağı! İnanılmaz bir hareket!"]}
 	p.last_skill = mv.n
+	p.skill_f = fwd
+	p.skill_side = side
+	p.skill_go = float(mv.get("go", 0.3))
 	if back:
-		p.play("drag", 1.0)
-		p.facing = wrapf(p.facing + PI, -PI, PI)
-		p.skill_v = -fwd * 2.6
-		p.vel = p.skill_v
-		p.skill_cd = 0.6 if human else 0.9
+		# geri çekme / içe kesme: top tabanla (ya da destek bacağının arkasından) geriye, oyuncu topun üstünden döner
+		var turn := 1.0 if fwd.cross(stick).y >= 0.0 else -1.0
+		p.skill_side = turn
+		p.play(mv.n, turn)
+		p.skill_pre = fwd * minf(flat(p.vel).length() * 0.3, 1.6)
+		p.skill_v = stick.normalized() * 4.4
+		p.skill_cd = (0.1 if human else 0.5) + float(mv.dur)
 	else:
 		var dirv := fwd.rotated(Vector3.UP, side * float(mv.ang))
-		var sp := minf(maxf(flat(p.vel).length(), 4.6) * float(mv.spd), max_speed(p, true) * 1.05)
+		var v0 := flat(p.vel).length()
+		var sp := minf(maxf(v0, 4.8) * float(mv.spd), max_speed(p, true) * 1.08)
 		if mv.n == "ballroll":
-			sp = clampf(sp, 2.6, 3.6)
+			sp = clampf(sp, 2.8, 4.0)
+		p.skill_pre = fwd * clampf(v0 * float(mv.pre), 1.0, 5.5)
 		p.skill_v = dirv * sp
-		# makasta bacak çalımın tersine dolanır (aldatma), diğerlerinde gidiş yanındaki ayak
-		p.play(mv.n, -side if mv.n == "stepover" else side)
-		if mv.n in ["feint", "skill", "elastico"]:
-			p.vel = p.skill_v
-		p.skill_cd = (0.55 if human else 1.1) + float(mv.dur) * 0.4
+		p.play(mv.n, side)
+		# insan basılı tutarsa çalımlar zincirlenir (bekleme kısa); YZ aralıklı yapar
+		p.skill_cd = (0.06 if human else 0.8) + float(mv.dur)
 	p.skill_dur = float(mv.dur)
-	p.evade_t = float(mv.dur) + (0.15 if human else 0.05)
+	p.skill_len = float(mv.dur)
+	p.evade_t = float(mv.dur) + (0.22 if human else 0.05)
 	drib_force = true
+	sfx.play("soft", -11.0, rng.randf_range(1.05, 1.25))
 	var q := p.stat("dribbling") + p.skill_stars * 0.04
 	var beat := false
 	for o in teams[1 - p.team]:
@@ -2965,10 +3024,20 @@ func _move_to(p: Footballer, target: Vector3, sprint: bool, delta: float, keeper
 
 func _accel(p: Footballer, target_v: Vector3, delta: float, with_ball: bool) -> void:
 	if with_ball and p.skill_dur > 0.0 and p.in_skill():
-		# çalım: hareket yönü çalımın kendi yönünde kalır (analog bir anlığına bunu bozmaz)
-		p.vel = p.vel.move_toward(p.skill_v, 26.0 * delta)
-		if p.anim != "drag":
-			p.turn_toward(p.skill_v, 7.5 if p.anim == "roulette" else 5.5, delta)
+		# çalım: önce aldatma evresi (kısa yavaşlama, gövde öbür yana), sonra çıkış yönüne patlama
+		var k := 1.0 - p.skill_dur / maxf(p.skill_len, 0.05)
+		var burst := k >= p.skill_go
+		p.vel = p.vel.move_toward(p.skill_v if burst else p.skill_pre, (34.0 if burst else 24.0) * delta)
+		if burst:
+			p.turn_toward(p.skill_v, 13.0 if p.anim in ["drag", "cruyff"] else 7.5, delta)
+		return
+	if with_ball and p.shield_t > 0.0:
+		# 3.31 top saklama: gövde rakiple top arasında, yan dönük; küçük adımlarla yer değiştirir
+		p.vel = p.vel.move_toward(target_v.limit_length(1.7), 14.0 * delta)
+		var so := _nearest_opp(p)
+		if so != null:
+			var away := flat(p.position - so.position).normalized()
+			p.turn_toward(away.rotated(Vector3.UP, 0.9 * p.skill_side), 7.0, delta)
 		return
 	var a := 12.0 if target_v.length() > p.vel.length() else 16.0
 	if with_ball:
@@ -3019,6 +3088,7 @@ func _ball_update(delta: float) -> void:
 			return
 		p.drib_tgt = 1.0
 		_dribble(p, delta)
+		p.set_ball_local(ball.position)
 		ball.roll_visual(delta)
 		_steal_checks()
 		return
@@ -3152,12 +3222,31 @@ func _dribble(p: Footballer, delta: float) -> void:
 	# insan pas/şut tuşunu basılı tutarken (bacak kurulurken) topu ayağının önüne alır: vuruş topa değer
 	var setting := p == controlled and charging != ""
 	if p.skill_dur > 0.0 and p.in_skill() and not setting:
-		# çalım sırasında top ayakta, çalımın gittiği yönde (rakibin ayağından uzakta)
-		var sdir := p.skill_v.normalized() if p.skill_v.length() > 0.3 else fwd
-		var tg := p.position + sdir * 0.4 + p.vel * 0.03
+		# 3.31: top çalımın kendi yolunu izler (`_skill_ball`), ayak ona değer; eskiden sabit bir noktaya yapışıktı
+		var k := 1.0 - p.skill_dur / maxf(p.skill_len, 0.05)
+		var o := _skill_ball(p.anim, k)
+		var lft := Vector3.UP.cross(p.skill_f)
+		var tg := p.position + lft * (o.x * p.skill_side) + p.skill_f * o.z + p.vel * 0.03
+		# çıkışta top gidiş yönüne devredilir
+		if k > 0.72 and p.anim != "rainbow":
+			tg = tg.lerp(p.position + p.skill_v.normalized() * 0.55 + p.vel * 0.03, smoothstep(0.72, 1.0, k))
+		tg.y = Ball.R + o.y
+		var pb := ball.position
+		ball.position = ball.position.lerp(tg, 1.0 - exp(-26.0 * delta))
+		ball.vel = flat(ball.position - pb) / maxf(delta, 0.001)
+		drib_bv = p.vel
+		drib_force = true
+		return
+	if p.shield_t > 0.0 and not setting:
+		# top saklama: top rakibin ters yanında, tabanla sağa-sola oynatılır
+		var so := _nearest_opp(p)
+		var away := flat(p.position - so.position).normalized() if so != null else fwd
+		var lft := Vector3.UP.cross(away)
+		var tg := p.position + away * 0.42 + lft * sin(p.phase_s * 5.2) * 0.2 + p.vel * 0.03
 		tg.y = Ball.R
-		ball.position = ball.position.lerp(tg, 1.0 - exp(-16.0 * delta))
-		ball.vel = p.vel
+		var pb := ball.position
+		ball.position = ball.position.lerp(tg, 1.0 - exp(-15.0 * delta))
+		ball.vel = flat(ball.position - pb) / maxf(delta, 0.001)
 		drib_bv = p.vel
 		drib_force = true
 		return
@@ -3257,6 +3346,7 @@ func _frame_collisions() -> void:
 				b.position = Vector3(x, b.position.y, z) + n * (Ball.R + 0.07)
 				b.position.y = b.position.y
 				sfx.play("post", -2)
+				sfx.play("ooh", -4.0)
 				commentary("Direkten döndü!")
 				hud.banner("DİREK!", 0.9)
 		# Üst direk
@@ -3268,6 +3358,7 @@ func _frame_collisions() -> void:
 			b.vel = b.vel - n2 * (2.0 * b.vel.dot(n2)) * 0.85
 			b.position = Vector3(x, GOAL_H, b.position.z) + n2 * (Ball.R + 0.07)
 			sfx.play("post", -2)
+			sfx.play("ooh", -4.0)
 			hud.banner("ÜST DİREK!", 0.9)
 		# File
 		if absf(b.position.x) > HX and signf(b.position.x) == sx and absf(b.position.z) < GOAL_W and b.position.y < GOAL_H:
@@ -3343,6 +3434,8 @@ func _goal(team: int) -> void:
 	hud.update_score()
 	sfx.set_excitement(1.0)
 	sfx.play("net", 0)
+	sfx.play("goal", 0.0 if team == 0 else -7.0)
+	GS.buzz("concede" if human_team >= 0 and team != human_team else "goal")
 	var gs := signf(ball.position.x) if absf(ball.position.x) > 1.0 else (1.0 if dir_of(team) > 0.0 else -1.0)
 	Stadium.net_hit(stadium_st, Vector3(gs * (HX + Stadium.GOAL_D * 0.85), clampf(ball.position.y, 0.3, 2.2), clampf(ball.position.z, -3.4, 3.4)), clampf(ball.vel.length() * 0.025, 0.2, 0.55))
 	Stadium.goal_flash(stadium_st, team_data[team].shirt)
@@ -3879,6 +3972,8 @@ func _so_result(goal: bool) -> void:
 	if goal:
 		sfx.set_excitement(1.0)
 		sfx.play("net", -2)
+		sfx.play("goal", -3.0)
+		GS.buzz("concede" if human_team >= 0 and team != human_team else "goal")
 		Stadium.goal_flash(stadium_st, team_data[team].shirt)
 		hud.banner("GOL!", 1.2)
 		if so_taker:
@@ -3887,6 +3982,7 @@ func _so_result(goal: bool) -> void:
 		commentary(["Ağları buldu!", "Soğukkanlı bir vuruş!", "Kaleciyi ters köşeye yatırdı!"][rng.randi() % 3], true)
 	else:
 		sfx.set_excitement(0.85)
+		sfx.play("ooh", -3.0)
 		hud.banner("KAÇTI!", 1.2)
 		if so_taker:
 			so_taker.play("dejected")
@@ -4016,6 +4112,13 @@ func _replay_step(delta: float) -> void:
 	var b: Dictionary = replay_buf[i + 1]
 	ball.position = a.ball.lerp(b.ball, f)
 	ball.roll_visual(delta * 0.6)
+	var rep_near: Footballer = null
+	var rnd := 1.4
+	for p in players:
+		var rd := dist2d(p.position, ball.position)
+		if rd < rnd:
+			rnd = rd
+			rep_near = p
 	for k in players.size():
 		var p := players[k]
 		var pa: Array = a.p[k]
@@ -4023,6 +4126,8 @@ func _replay_step(delta: float) -> void:
 		p.position = pa[0].lerp(pb[0], f)
 		p.facing = lerp_angle(pa[1], pb[1], f)
 		p.rotation.y = p.facing
+		if pa[2][0] in Footballer.SKILL_ANIMS or p == rep_near:
+			p.set_ball_local(ball.position)
 		p.apply_state(pa[2], pb[2], f)
 	# Sinematik tekrar: üç çekim (yan çizgiden alçak takip → kale arkası → atanı yakın plan, son bölüm ağır çekim)
 	var bp := ball.position

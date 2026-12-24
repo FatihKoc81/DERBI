@@ -205,11 +205,12 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_sky_contribution = 0.55 if t != 2 else 0.25
 	env.ambient_light_color = amb
-	env.ambient_light_energy = [0.42, 0.55, 0.5][t] * (0.85 if rain else 1.0)
+	# 3.31: gölgede kalan yüzler ve formalar telefonda kararıyordu; dolaylı ışık arttı
+	env.ambient_light_energy = [0.85, 0.85, 0.7][t] * (0.85 if rain else 1.0)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Sinematik ACES ton eşleme (konsol yayın görünümü): parlak alanlar doğal sıkışır, çim neon olmaz.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = [1.0, 1.1, 1.08][t]
+	env.tonemap_exposure = [1.22, 1.22, 1.14][t]
 	env.tonemap_white = 8.0
 	# 3.2: telefonda da en yüksek kalitede parlama (mobil işleyici destekler)
 	env.glow_enabled = q >= (2 if phone() else 1)
@@ -238,7 +239,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 		sun.light_energy = 1.4 if not rain else 0.75
 		fill.rotation_degrees = Vector3(-40, 150, 0)
 		fill.light_color = Color(0.7, 0.8, 1.0)
-		fill.light_energy = 0.28
+		fill.light_energy = 0.5
 	elif t == 1:
 		sun.rotation_degrees = Vector3(-30, -55, 0)
 		sun.light_color = Color(1.0, 0.68, 0.42)
@@ -277,16 +278,16 @@ static func _pitch(root: Node3D, q: int) -> ShaderMaterial:
 	mat.shader = load("res://shaders/pitch.gdshader")
 	var t := tod()
 	if t == 2:
-		mat.set_shader_parameter("g1", Color(0.12, 0.3, 0.085))
-		mat.set_shader_parameter("g2", Color(0.085, 0.235, 0.06))
+		mat.set_shader_parameter("g1", Color(0.17, 0.315, 0.105))
+		mat.set_shader_parameter("g2", Color(0.125, 0.25, 0.08))
 	elif t == 1:
-		mat.set_shader_parameter("g1", Color(0.15, 0.4, 0.09))
-		mat.set_shader_parameter("g2", Color(0.11, 0.32, 0.07))
+		mat.set_shader_parameter("g1", Color(0.2, 0.375, 0.11))
+		mat.set_shader_parameter("g2", Color(0.15, 0.3, 0.085))
 	else:
-		mat.set_shader_parameter("g1", Color(0.135, 0.3, 0.075))
-		mat.set_shader_parameter("g2", Color(0.108, 0.25, 0.062))
+		mat.set_shader_parameter("g1", Color(0.215, 0.375, 0.115))
+		mat.set_shader_parameter("g2", Color(0.165, 0.305, 0.09))
 	# 3.3: saha dışı çim sahadan koyu ve mat (açık yeşil şerit oyuncak gibi görünüyordu)
-	mat.set_shader_parameter("surround", Color(0.07, 0.155, 0.048) if t != 2 else Color(0.05, 0.12, 0.035))
+	mat.set_shader_parameter("surround", Color(0.12, 0.215, 0.075) if t != 2 else Color(0.075, 0.14, 0.05))
 	mat.set_shader_parameter("pattern", 1.0 if (hash(team_names[0]) % 3 == 0) else 0.0)
 	mat.set_shader_parameter("wet", 0.85 if rain else 0.0)
 	mi.material_override = mat

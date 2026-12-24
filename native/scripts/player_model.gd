@@ -101,6 +101,9 @@ var touch_t := 9.0
 var touch_side := -1.0
 ## 3.12: kalecinin hazır duruşu (0..1, yumuşak geçiş): dizler bükük, gövde önde, eller açık
 var gk_ready := 0.0
+## 3.31: topun model uzayındaki yeri (Match yazar) ve top saklama duruşu (0..1)
+var ball_l := Vector3(0, 0.14, 0.45)
+var shield := 0.0
 var _seed := randf() * TAU
 
 # ------------------------------------------------------------------ kurulum
@@ -392,13 +395,17 @@ static func anim_length(a: String) -> float:
 		"gk_kick": return 0.55
 		"throw": return 0.75
 		"trap": return 0.26
-		"skill": return 0.5
-		"drag": return 0.42
-		"stepover": return 0.52
-		"roulette": return 0.6
-		"elastico": return 0.44
-		"ballroll": return 0.48
-		"feint": return 0.38
+		# çalımlar: Match.SKILL_MOVES "dur" ile aynı
+		"skill": return 0.46
+		"drag": return 0.52
+		"cruyff": return 0.56
+		"stepover": return 0.6
+		"double": return 0.86
+		"roulette": return 0.78
+		"elastico": return 0.52
+		"ballroll": return 0.52
+		"feint": return 0.5
+		"rainbow": return 0.95
 		"fall": return 1.6
 		"dejected": return 2.6
 		"card": return 1.8
@@ -504,7 +511,12 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 	if dribble > 0.01 and stance == ST_NONE and mw > 0.01:
 		# 3.26: bacak gerçek dokunuş anında topa uzanır; top hangi taraftaysa o ayak (sağ-sol değişir)
 		var env := sin(clampf(touch_t / 0.3, 0.0, 1.0) * PI) * dribble * mw
-		if touch_side < 0.0:
+		# 3.31: ayak topun kendisine uzanır (top erişimdeyse); dokunan ayağın ucu/içi topa değer
+		var rt := touch_side >= 0.0
+		var bl := ball_l
+		if bl.z > 0.05 and bl.z < 0.95 and absf(bl.x) < 0.45:
+			_foot_to(r, rt, Vector3(bl.x + (-0.05 if rt else 0.05), 0.1, minf(bl.z, 0.62) - 0.15), env * 0.85, 0.2, 0.25 if rt else -0.25)
+		elif not rt:
 			r[B_THIGH_L] += Vector3(-0.26 * env, -0.35 * env, 0.05 * env)
 			r[B_SHIN_L].x -= 0.35 * env
 		else:
@@ -513,6 +525,8 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 		r[B_HEAD].x += 0.18 * dribble * mw
 		r[B_UARM_L].z += 0.15 * dribble * mw
 		r[B_UARM_R].z -= 0.15 * dribble * mw
+	if shield > 0.01 and a == "run":
+		_shield_pose(r, shield)
 	# --- Duruşlar
 	if stance == ST_JOCKEY:
 		r[B_THIGH_L] += Vector3(-0.38, 0, 0.06)
@@ -772,98 +786,8 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[T] = r[T].lerp(Vector3(-0.4, 0, 0), w)
 			r[T + 1] = r[T + 1].lerp(Vector3(0.55, 0, 0), w)
 			r[T + 2] = r[T + 2].lerp(Vector3(-0.35, 0, 0), w)
-		"skill":
-			var w := _env(k, 0.1, 0.25)
-			var sd := -1.0 if side > 0.0 else 1.0
-			var T := B_THIGH_R if side > 0.0 else B_THIGH_L
-			var arc := sin(k * PI)
-			r[T] = r[T].lerp(Vector3(-0.45 * arc, 0, -sd * 0.55 * sin(k * TAU)), w)
-			r[T + 1] = r[T + 1].lerp(Vector3(0.9 * arc, 0, 0), w)
-			r[B_ROOT].z += sd * 0.22 * arc * w
-			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.2, 0, -sd * 0.15 * arc), w)
-			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.2, 0, 0.6), w)
-			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.2, 0, -0.6), w)
-		"drag":
-			var w := _env(k, 0.1, 0.3)
-			var T := B_THIGH_R if side > 0.0 else B_THIGH_L
-			var q := smoothstep(0.1, 0.7, k)
-			r[T] = r[T].lerp(Vector3(lerpf(-0.55, 0.25, q), 0, 0), w)
-			r[T + 1] = r[T + 1].lerp(Vector3(lerpf(0.25, 0.9, q), 0, 0), w)
-			r[T + 2] = r[T + 2].lerp(Vector3(-0.4, 0, 0), w)
-			r[B_SPINE] = r[B_SPINE].lerp(Vector3(-0.12, 0, 0), w)
-			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.3, 0, 0.5), w)
-			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.3, 0, -0.5), w)
-		"stepover":
-			# makas: topun üstünden dışa doğru bacak dolanır, gövde aynı yana düşer, sonra öbür yana çıkar
-			var w := _env(k, 0.08, 0.2)
-			var sd := -1.0 if side > 0.0 else 1.0
-			var T := B_THIGH_R if side > 0.0 else B_THIGH_L
-			var arc := sin(minf(k * 1.6, 1.0) * PI)
-			r[T] = r[T].lerp(Vector3(-0.5 * arc, 0.0, -sd * 0.7 * sin(minf(k * 1.6, 1.0) * TAU)), w)
-			r[T + 1] = r[T + 1].lerp(Vector3(0.85 * arc, 0, 0), w)
-			r[T + 2] = r[T + 2].lerp(Vector3(-0.3 * arc, 0, 0), w)
-			var sway := sin(k * TAU) * (1.0 - k * 0.4)
-			r[B_ROOT].z += -sd * 0.26 * sway * w
-			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.18, 0, sd * 0.2 * sway), w)
-			r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.1, -sd * 0.35 * sway, 0), w)
-			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.25, 0, 0.75), w)
-			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.25, 0, -0.75), w)
-		"roulette":
-			# Marsilya dönüşü: tabanla topu çekip gövde topun etrafında tam tur döner
-			var w := _env(k, 0.08, 0.15)
-			var spin := smoothstep(0.05, 0.92, k)
-			r[B_ROOT].y += side * TAU * spin
-			var a1 := sin(clampf(k * 2.0, 0.0, 1.0) * PI)
-			var a2 := sin(clampf(k * 2.0 - 1.0, 0.0, 1.0) * PI)
-			r[B_THIGH_R] = r[B_THIGH_R].lerp(Vector3(-0.42 * a1 + 0.1 * a2, 0, -0.15 * a1), w)
-			r[B_SHIN_R] = r[B_SHIN_R].lerp(Vector3(0.5 * a1, 0, 0), w)
-			r[B_THIGH_L] = r[B_THIGH_L].lerp(Vector3(-0.42 * a2 + 0.1 * a1, 0, 0.15 * a2), w)
-			r[B_SHIN_L] = r[B_SHIN_L].lerp(Vector3(0.5 * a2, 0, 0), w)
-			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.22, 0, 0), w)
-			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.15, 0, 1.0), w)
-			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.15, 0, -1.0), w)
-		"elastico":
-			# elastiko: ayağın dışıyla dışarı, hemen içiyle içeri
-			var w := _env(k, 0.06, 0.2)
-			var sd := -1.0 if side > 0.0 else 1.0
-			var T := B_THIGH_R if side > 0.0 else B_THIGH_L
-			var flick := sin(minf(k * 1.4, 1.0) * TAU)
-			r[T] = r[T].lerp(Vector3(-0.32, 0, sd * 0.55 * flick), w)
-			r[T + 1] = r[T + 1].lerp(Vector3(0.6, 0, 0), w)
-			r[T + 2] = r[T + 2].lerp(Vector3(-0.35, sd * 0.6 * flick, 0), w)
-			r[B_ROOT].z += sd * 0.2 * flick * w
-			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.2, 0, -sd * 0.18 * flick), w)
-			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.2, 0, 0.7), w)
-			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.2, 0, -0.7), w)
-		"ballroll":
-			# taban çekiş: tabanla topu yana yuvarlar, öbür ayak yana adım atar
-			var w := _env(k, 0.1, 0.25)
-			var sd := -1.0 if side > 0.0 else 1.0
-			var T := B_THIGH_L if side > 0.0 else B_THIGH_R
-			var O := B_THIGH_R if side > 0.0 else B_THIGH_L
-			var q := smoothstep(0.05, 0.75, k)
-			r[T] = r[T].lerp(Vector3(-0.48, 0, lerpf(sd * 0.15, -sd * 0.45, q)), w)
-			r[T + 1] = r[T + 1].lerp(Vector3(0.4, 0, 0), w)
-			r[T + 2] = r[T + 2].lerp(Vector3(-0.55, 0, 0), w)
-			r[O] = r[O].lerp(Vector3(0.05, 0, -sd * 0.25 * q), w)
-			r[O + 1] = r[O + 1].lerp(Vector3(0.3, 0, 0), w)
-			r[B_ROOT].z += sd * 0.12 * w
-			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.15, -sd * 0.2 * q, 0), w)
-			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.2, 0, 0.65), w)
-			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.2, 0, -0.65), w)
-		"feint":
-			# vücut çalımı: omuz bir yana düşer, top öbür yana alınır
-			var w := _env(k, 0.08, 0.3)
-			var sd := -1.0 if side > 0.0 else 1.0
-			var arc := sin(k * PI)
-			r[B_ROOT].z += -sd * 0.32 * arc * w
-			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.22, sd * 0.25 * arc, sd * 0.22 * arc), w)
-			r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.12, sd * 0.4 * arc, 0), w)
-			var T := B_THIGH_L if side > 0.0 else B_THIGH_R
-			r[T] = r[T].lerp(Vector3(-0.3 * arc, 0, sd * 0.35 * arc), w)
-			r[T + 1] = r[T + 1].lerp(Vector3(0.4 * arc, 0, 0), w)
-			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.3, 0, 0.55 + 0.3 * arc), w)
-			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.3, 0, -0.55 - 0.3 * arc), w)
+		"feint", "stepover", "double", "ballroll", "skill", "roulette", "elastico", "drag", "cruyff", "rainbow":
+			_skill_pose(r, a, k, side)
 		"fall":
 			ground = false
 			var down := smoothstep(0.0, 0.25, k) * (1.0 - smoothstep(0.72, 1.0, k))
@@ -1011,6 +935,158 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 	for i in B_COUNT:
 		skel.set_bone_pose_rotation(i, Quaternion.from_euler(r[i]))
 	skel.set_bone_pose_position(B_HIPS, _rest_hips + hip_off)
+
+## 3.31 İki kemikli ters kinematik: ayak bileğini model uzayındaki t noktasına götürür (w ağırlık). toe: ayak ucu eğimi (+ aşağı).
+func _foot_to(r: PackedVector3Array, right: bool, t: Vector3, w: float, toe := 0.0, yaw := 0.0) -> void:
+	if w <= 0.001:
+		return
+	var T := B_THIGH_R if right else B_THIGH_L
+	var hb := Quaternion.from_euler(r[B_ROOT]) * Quaternion.from_euler(r[B_HIPS])
+	var hip := Quaternion.from_euler(r[B_ROOT]) * (_rest_hips + Vector3(0, hip_off.y, 0)) + hb * (BONE_OFS[T] as Vector3)
+	var v := hb.inverse() * (t - hip)
+	var L := clampf(v.length(), 0.3, L_THIGH + L_SHIN - 0.01)
+	v = v.normalized() * L
+	var kn := acos(clampf((L * L - L_THIGH * L_THIGH - L_SHIN * L_SHIN) / (2.0 * L_THIGH * L_SHIN), -1.0, 1.0))
+	var ly := L_THIGH + L_SHIN * cos(kn)
+	var zr := asin(clampf(v.x / ly, -0.95, 0.95))
+	var ang := atan2(-L_SHIN * sin(kn), -ly * cos(zr))
+	var xr := wrapf(atan2(v.z, v.y) - ang, -PI, PI)
+	r[T] = r[T].lerp(Vector3(xr, yaw, zr), w)
+	r[T + 1] = r[T + 1].lerp(Vector3(kn, 0.0, 0.0), w)
+	r[T + 2] = r[T + 2].lerp(Vector3(-(xr + kn) * 0.85 + toe, yaw * 0.5, 0.0), w)
+
+## 3.31 Çalım pozları: ayak gerçekten topa değer (ball_l), gövde önce aldatma yanına, sonra çıkış yanına yatar.
+## s: çalımın gittiği yan (+1 sol = +X). F: aldatan/uzak ayak (−s yanı), N: çıkış yanındaki ayak.
+func _skill_pose(r: PackedVector3Array, a: String, k: float, s: float) -> void:
+	var w := _env(k, 0.1, 0.18)
+	var b := ball_l
+	var f_right := s > 0.0                 # −s yanındaki ayak: s=+1 (sola gidiş) → sağ ayak
+	var F := B_THIGH_R if f_right else B_THIGH_L
+	var N := B_THIGH_L if f_right else B_THIGH_R
+	var ank := Vector3(0, 0.0, -0.09)      # ayak bileği topun biraz gerisinde (ayak ucu topa gelir)
+	var sway := 0.0                        # + çıkış yanına yatma
+	var crouch := 0.55
+	var twist := 0.0
+	var arms := 0.8
+	# destek duruşu: iki diz bükük, ağırlık alçak
+	for T in [B_THIGH_L, B_THIGH_R]:
+		r[T] = r[T].lerp(Vector3(-0.3, 0.0, 0.07 if T == B_THIGH_L else -0.07), w)
+		r[T + 1] = r[T + 1].lerp(Vector3(crouch, 0.0, 0.0), w)
+	match a:
+		"feint":
+			var fk := sin(clampf(k / 0.48, 0.0, 1.0) * PI)
+			var out := smoothstep(0.45, 0.62, k)
+			sway = -1.0 * fk + 0.75 * out
+			twist = -0.55 * fk + 0.4 * out
+			# aldatma: −s ayağı yana geniş basar
+			_foot_to(r, f_right, Vector3(-s * (0.2 + 0.24 * fk), 0.08, 0.12), w * fk)
+			# çıkış: +s ayağının dışı topu iter
+			var h := smoothstep(0.38, 0.5, k) * (1.0 - smoothstep(0.72, 0.9, k))
+			_foot_to(r, not f_right, b + ank + Vector3(-s * 0.1, 0.0, 0.0), w * h, 0.25, -s * 0.35)
+		"stepover", "double":
+			var n := 1 if a == "stepover" else 2
+			var span := 0.52 if n == 1 else 0.35
+			for i in n:
+				var q := clampf((k - 0.02 - i * 0.31) / span, 0.0, 1.0)
+				var on := sin(q * PI)
+				if on <= 0.0:
+					continue
+				var side_f := s if i == n - 1 else -s         # son makas çıkışın tersine aldatır
+				var fr := side_f > 0.0
+				var an := q * PI
+				# ayak topun iç yanından önüne, oradan dışına dolanır
+				var c := b + Vector3(side_f * cos(an) * 0.24, 0.07 + 0.1 * sin(an), sin(an) * 0.2 - 0.08)
+				_foot_to(r, fr, c, w * smoothstep(0.0, 0.35, on), -0.1)
+				sway += -side_f * s * 0.85 * on
+				twist += -side_f * s * 0.35 * on
+			var out := smoothstep(0.56 if n == 1 else 0.7, 0.8 if n == 1 else 0.88, k)
+			sway += 0.8 * out
+			var h := smoothstep(0.52 if n == 1 else 0.66, 0.62 if n == 1 else 0.74, k) * (1.0 - smoothstep(0.84, 0.97, k))
+			_foot_to(r, not f_right, b + ank + Vector3(-s * 0.1, 0.0, 0.0), w * h, 0.25, -s * 0.3)
+		"ballroll":
+			# taban topun üstünde yuvarlanır, öbür ayak yana sekerek açılır
+			var on := smoothstep(0.02, 0.12, k) * (1.0 - smoothstep(0.7, 0.86, k))
+			_foot_to(r, f_right, b + Vector3(0.0, 0.17, -0.06), w * on, -0.3)
+			_foot_to(r, not f_right, Vector3(s * (0.2 + 0.3 * sin(clampf(k / 0.7, 0.0, 1.0) * PI)), 0.08 + 0.05 * sin(clampf(k / 0.35, 0.0, 1.0) * PI), 0.0), w * on * 0.8)
+			sway = 0.55 * sin(k * PI)
+			twist = 0.25
+		"skill":
+			var h1 := smoothstep(0.0, 0.08, k) * (1.0 - smoothstep(0.26, 0.4, k))
+			_foot_to(r, f_right, b + Vector3(-s * 0.13, 0.0, -0.05), w * h1, 0.0, s * 0.5)
+			var h2 := smoothstep(0.28, 0.4, k) * (1.0 - smoothstep(0.8, 0.96, k))
+			_foot_to(r, not f_right, b + Vector3(s * 0.05, 0.0, -0.14), w * h2, 0.15, -s * 0.4)
+			sway = -0.45 * h1 + 0.8 * smoothstep(0.3, 0.6, k)
+			twist = 0.35 * sin(k * PI)
+		"roulette":
+			var spin := smoothstep(0.12, 0.9, k)
+			r[B_ROOT].y += -s * TAU * spin
+			var inv := Basis(Vector3.UP, s * TAU * spin)       # gövde dönerken top dünyada kalır
+			var bb := inv * b
+			var h1 := smoothstep(0.0, 0.1, k) * (1.0 - smoothstep(0.34, 0.44, k))
+			_foot_to(r, not f_right, Basis(Vector3.UP, -s * TAU * spin) * (bb + Vector3(0, 0.17, -0.05)), w * h1, -0.3)
+			var h2 := smoothstep(0.42, 0.54, k) * (1.0 - smoothstep(0.74, 0.88, k))
+			_foot_to(r, f_right, Basis(Vector3.UP, -s * TAU * spin) * (bb + Vector3(0, 0.17, -0.05)), w * h2, -0.3)
+			arms = 1.15
+			sway = 0.25 * sin(k * PI)
+		"elastico":
+			# aynı ayak: dışıyla dışarı, bileğin dönüşüyle içiyle içeri
+			var h := smoothstep(0.0, 0.08, k) * (1.0 - smoothstep(0.76, 0.92, k))
+			var inn := smoothstep(0.36, 0.5, k)
+			_foot_to(r, f_right, b + Vector3(lerpf(s * 0.11, -s * 0.13, inn), 0.01, -0.08), w * h, 0.15, lerpf(-s * 0.4, s * 0.7, inn))
+			sway = -0.85 * sin(clampf(k / 0.46, 0.0, 1.0) * PI) + 0.85 * smoothstep(0.46, 0.66, k)
+			twist = -0.3 * sin(clampf(k / 0.46, 0.0, 1.0) * PI) + 0.35 * smoothstep(0.46, 0.66, k)
+		"drag":
+			var h := smoothstep(0.0, 0.1, k) * (1.0 - smoothstep(0.5, 0.66, k))
+			_foot_to(r, f_right, b + Vector3(0.0, 0.17, -0.05), w * h, -0.35)
+			r[B_SPINE].x -= 0.18 * h * w
+			twist = 0.6 * smoothstep(0.3, 0.6, k) * (1.0 - smoothstep(0.7, 1.0, k))
+			sway = 0.35 * sin(k * PI)
+		"cruyff":
+			# vuracakmış gibi açılır, ayağın içiyle topu destek bacağının arkasından geçirir
+			var fake := sin(clampf(k / 0.28, 0.0, 1.0) * PI)
+			var h := smoothstep(0.2, 0.3, k) * (1.0 - smoothstep(0.56, 0.72, k))
+			r[F] = r[F].lerp(Vector3(0.75, 0.0, -s * 0.15), fake * w)
+			r[F + 1] = r[F + 1].lerp(Vector3(1.2, 0.0, 0.0), fake * w)
+			_foot_to(r, f_right, b + Vector3(-s * 0.1, 0.02, 0.1), w * h, 0.2, s * 0.9)
+			twist = -0.4 * fake + 0.6 * smoothstep(0.35, 0.65, k)
+			sway = 0.5 * smoothstep(0.3, 0.6, k)
+		"rainbow":
+			# top iki ayak arasında topukla yukarı: gövde öne eğilir, bacaklar geriden kalkar
+			var pin := smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.24, 0.34, k))
+			_foot_to(r, f_right, b + Vector3(0.0, 0.0, 0.12), w * pin)
+			_foot_to(r, not f_right, b + Vector3(0.0, 0.0, -0.16), w * pin)
+			var fl := smoothstep(0.2, 0.34, k) * (1.0 - smoothstep(0.42, 0.58, k))
+			r[F] = r[F].lerp(Vector3(0.7, 0.0, 0.0), fl * w)
+			r[F + 1] = r[F + 1].lerp(Vector3(1.7, 0.0, 0.0), fl * w)
+			r[B_SPINE].x += 0.42 * fl * w
+			r[B_HEAD].x -= 0.75 * smoothstep(0.34, 0.5, k) * (1.0 - smoothstep(0.7, 0.92, k)) * w
+			arms = 1.1
+	r[B_ROOT].z += -s * 0.27 * sway * w
+	r[B_ROOT].x += 0.07 * w
+	r[B_HIPS].z += s * 0.1 * sway * w
+	r[B_SPINE] = r[B_SPINE].lerp(Vector3(r[B_SPINE].x * 0.5 + 0.2, s * twist * 0.45, -s * 0.14 * sway), w)
+	r[B_CHEST].y += s * twist * 0.45 * w
+	if a != "rainbow":
+		r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.24, -s * twist * 0.5, s * 0.12 * sway), w)
+	r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.25 - 0.3 * s * twist, 0.0, arms - 0.25 * s * sway), w)
+	r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.25 + 0.3 * s * twist, 0.0, -arms - 0.25 * s * sway), w)
+	r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.75, 0.0, 0.0), w)
+	r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.75, 0.0, 0.0), w)
+
+## 3.31 Top saklama: alçak ve geniş duruş, gövde rakibe yan, taban topta, rakip yanındaki kol açık
+func _shield_pose(r: PackedVector3Array, w: float) -> void:
+	var b := ball_l
+	var right := b.x < 0.0
+	for T in [B_THIGH_L, B_THIGH_R]:
+		r[T] = r[T].lerp(Vector3(-0.42, 0.0, 0.16 if T == B_THIGH_L else -0.16), w)
+		r[T + 1] = r[T + 1].lerp(Vector3(0.78, 0.0, 0.0), w)
+	_foot_to(r, right, b + Vector3(0.0, 0.17, -0.05), w * 0.95, -0.3)
+	r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.3, 0.0, 0.0), w)
+	r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.12, 0.5 if right else -0.5, 0.0), w)
+	r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.35 if right else 0.1, 0.0, 1.05), w)
+	r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(0.1 if right else -0.35, 0.0, -1.05), w)
+	r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.55, 0.0, 0.0), w)
+	r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.55, 0.0, 0.0), w)
 
 ## 3.8 Koşuda ayak kilidi: kayıttaki (CMU) koşuda ayak yarım devir yerde kalıyor ve geriye yavaş süpürüyordu; hızlı koşuda
 ## ayak yerde kayıyordu. Basış penceresi hızla kısalır; pencerede bacak kalçadan döndürülerek ayak bileği yere göre sabit

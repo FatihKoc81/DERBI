@@ -1,53 +1,44 @@
 class_name Sfx
 extends Node
-## Prosedürel sesler: kalabalık uğultusu (akış), vuruş, düdük, direk, file.
+## Maç sesleri. 3.31: tribün uğultusu artık hazır döngülerden (sakin uğultu + tezahürat + coşku) ses düzeyi karıştırılarak çalınır;
+## eskiden her örnek (saniyede 22050) GDScript'te hesaplanıyor, telefonda her karede işlemci yiyor, takılmadan sonra birikip
+## yeni takılma yaratıyordu. Sesler tools/audio/make_sfx.py ile üretilir (tamamı sentez).
 
-const RATE := 22050
-var crowd_player: AudioStreamPlayer
-var crowd_pb: AudioStreamGeneratorPlayback
+const ONE := ["kick", "kick2", "soft", "bounce", "whistle", "whistle_long", "post", "net", "goal", "ooh"]
 var excitement := 0.2
 var _target_ex := 0.2
-var _lp := 0.0
-var _lp2 := 0.0
-var _t := 0.0
 var _pool: Array[AudioStreamPlayer] = []
-var _streams := {}
+var _layers: Array[AudioStreamPlayer] = []
+var _vol := [0.0, 0.0, 0.0]
+var _t := 0.0
+static var _streams := {}
+
+static func _load_streams() -> void:
+	if not _streams.is_empty():
+		return
+	for n in ONE:
+		_streams[n] = load("res://assets/audio/%s.wav" % n)
+	for n in ["crowd_calm", "crowd_roar", "crowd_chant"]:
+		var w: AudioStreamWAV = load("res://assets/audio/%s.wav" % n)
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = int(w.get_length() * w.mix_rate)
+		_streams[n] = w
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	var gen := AudioStreamGenerator.new()
-	gen.mix_rate = RATE
-	gen.buffer_length = 0.25
-	crowd_player = AudioStreamPlayer.new()
-	crowd_player.stream = gen
-	crowd_player.volume_db = -9.0
-	add_child(crowd_player)
-	crowd_player.play()
-	crowd_pb = crowd_player.get_stream_playback() as AudioStreamGeneratorPlayback
-	for i in 6:
+	_load_streams()
+	for n in ["crowd_calm", "crowd_chant", "crowd_roar"]:
+		var p := AudioStreamPlayer.new()
+		p.stream = _streams[n]
+		p.volume_db = -60.0
+		add_child(p)
+		p.play(randf() * 4.0)
+		_layers.append(p)
+	for i in 8:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_pool.append(p)
-	_streams["kick"] = _make(0.14, func(t: float) -> float: return (sin(TAU * (70.0 + 60.0 * exp(-t * 40.0)) * t) * 0.9 + randf_range(-1, 1) * exp(-t * 90.0) * 0.6) * exp(-t * 26.0))
-	_streams["soft"] = _make(0.1, func(t: float) -> float: return (sin(TAU * 110.0 * t) * 0.5 + randf_range(-1, 1) * exp(-t * 120.0) * 0.3) * exp(-t * 35.0))
-	_streams["whistle"] = _make(0.45, func(t: float) -> float: return sin(TAU * 2900.0 * t + sin(TAU * 32.0 * t) * 6.0) * 0.45 * minf(1.0, t * 40.0) * minf(1.0, (0.45 - t) * 30.0))
-	_streams["whistle_long"] = _make(1.3, func(t: float) -> float: return sin(TAU * 2850.0 * t + sin(TAU * 30.0 * t) * 6.0) * 0.45 * minf(1.0, t * 40.0) * minf(1.0, (1.3 - t) * 20.0) * (0.6 if fmod(t, 0.45) > 0.38 else 1.0))
-	_streams["post"] = _make(0.6, func(t: float) -> float: return (sin(TAU * 1250.0 * t) * 0.5 + sin(TAU * 2310.0 * t) * 0.25) * exp(-t * 9.0))
-	_streams["net"] = _make(0.35, func(t: float) -> float: return randf_range(-1, 1) * 0.35 * exp(-t * 12.0))
-
-func _make(length: float, f: Callable) -> AudioStreamWAV:
-	var n := int(length * RATE)
-	var data := PackedByteArray()
-	data.resize(n * 2)
-	for i in n:
-		var v := clampf(f.call(float(i) / RATE), -1.0, 1.0)
-		data.encode_s16(i * 2, int(v * 32000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = data
-	return w
 
 func play(name: String, vol_db := 0.0, pitch := 1.0) -> void:
 	if not _streams.has(name):
@@ -66,19 +57,12 @@ func set_excitement(v: float) -> void:
 func _process(delta: float) -> void:
 	excitement = lerpf(excitement, _target_ex, clampf(delta * 1.6, 0.0, 1.0))
 	_target_ex = lerpf(_target_ex, 0.2, clampf(delta * 0.25, 0.0, 1.0))
-	if crowd_pb == null:
-		return
-	var frames := crowd_pb.get_frames_available()
-	var vol := 0.18 + excitement * 0.55
-	var bright := 0.06 + excitement * 0.22
-	for i in frames:
-		_t += 1.0 / RATE
-		var w := randf_range(-1.0, 1.0)
-		_lp += (w - _lp) * bright
-		_lp2 += (_lp - _lp2) * 0.25
-		var swell := 0.75 + 0.25 * sin(_t * 0.7) * sin(_t * 0.31 + 1.0)
-		var chant := 0.0
-		if excitement < 0.5:
-			chant = sin(TAU * 220.0 * _t) * 0.04 * maxf(0.0, sin(_t * 2.6)) * maxf(0.0, sin(_t * 0.2))
-		var s := (_lp2 * 2.2 * swell + chant) * vol
-		crowd_pb.push_frame(Vector2(s, s * 0.96))
+	_t += delta
+	var ex := excitement
+	# tezahürat dalga dalga gelir (yaklaşık 40 sn'de bir, 16 sn), heyecan yükselince uğultuya karışır
+	var ch := smoothstep(0.35, 0.65, sin(_t * 0.157 + 0.6)) * (1.0 - smoothstep(0.55, 0.85, ex))
+	var want := [0.26 + 0.2 * ex, 0.17 * ch, 0.62 * smoothstep(0.28, 1.0, ex)]
+	for i in 3:
+		var v: float = lerpf(_vol[i], want[i], clampf(delta * 3.0, 0.0, 1.0))
+		_vol[i] = v
+		_layers[i].volume_db = linear_to_db(maxf(v, 0.0005))
