@@ -123,7 +123,7 @@ void fragment() {
 		vec3 kc = mix(hair_c * 0.75, skin_c * 0.30, 0.18);
 		col = mix(col, kc, smoothstep(0.08, 0.75, ks) * 0.93);
 		// ağız içi: dudakların arkasındaki yüz (ağ üretilirken işaretlenir)
-		if (wc.a > 0.15) {
+		if (wc.a > 0.45) {
 			col = vec3(0.045, 0.010, 0.010);
 			aok = 1.0;
 			mode = 0.0;
