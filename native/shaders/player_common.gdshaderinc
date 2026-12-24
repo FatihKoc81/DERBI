@@ -56,7 +56,10 @@ varying vec2 kuv;
 varying float ao;
 #include "res://shaders/roof_shadow.gdshaderinc"
 
-vec3 face_ofs(vec3 p) {
+uniform vec2 mouth = vec2(1.61, 0.157);                               // dudak çizgisi (y) ve dudak ucu (z), yüz varyantına göre
+
+// ny: noktanın dinlenme normali (alt dudağın üst yüzü yukarı, üst dudağın altı aşağı bakar: çizgi üstünde ikisini ayırır)
+vec3 face_ofs(vec3 p, float ny) {
 	// 3.31 Yüz ifadesi (dinlenme uzayında ötelenme): göz kapağı, çene/ağız, gülümseme, kaş. Kafa kemiğiyle döndürülür.
 	vec3 o = vec3(0.0);
 	float ax = abs(p.x);
@@ -65,12 +68,15 @@ vec3 face_ofs(vec3 p) {
 	vec2 e = vec2((ax - 0.0305) / 0.019, (p.y - 1.689) / 0.0085);
 	float lid = exp(-dot(e, e)) * front;
 	o += vec3(0.0, -0.0125, 0.0022) * lid * face_e.x;
-	// ağız açma: alt dudak + çene aşağı ve geri (dudak çizgisi y=1.6025)
-	float below = smoothstep(1.6035, 1.6005, p.y) * smoothstep(1.50, 1.56, p.y);
-	float jaw = below * mix(smoothstep(0.03, 0.10, p.z), 1.0, 0.0) * (1.0 - 0.35 * smoothstep(0.02, 0.055, ax));
-	o += vec3(0.0, -0.021, -0.008) * jaw * face_e.y;
+	// ağız açma: alt dudak + çene aşağı ve geri; ağız köşesi yerinde kalır, ağız içi (dudakların arkası) kıpırdamaz
+	float ly = mouth.x - 3.0 * ax * ax;
+	float d = ly - p.y + ny * 0.0014;
+	float inner = smoothstep(mouth.y - 24.0 * ax * ax - 0.005, mouth.y - 24.0 * ax * ax - 0.007, p.z) * step(ly - 0.018, p.y) * step(ax, 0.026);
+	float jaw = smoothstep(-0.0004, 0.0004, d) * smoothstep(1.50, 1.56, p.y) * smoothstep(0.03, 0.10, p.z) * (1.0 - inner);
+	jaw *= mix(1.0 - smoothstep(0.012, 0.027, ax), 1.0 - 0.3 * smoothstep(0.03, 0.06, ax), smoothstep(0.002, 0.022, d));
+	o += vec3(0.0, -0.019, -0.006) * jaw * face_e.y;
 	// gülümseme: ağız köşeleri yana-yukarı, yanak kabarır
-	vec2 c = vec2((ax - 0.027) / 0.016, (p.y - 1.603) / 0.013);
+	vec2 c = vec2((ax - 0.027) / 0.016, (p.y - ly) / 0.013);
 	float cor = exp(-dot(c, c)) * front;
 	o += vec3(sign(p.x) * 0.0055, 0.006, -0.001) * cor * face_e.z;
 	vec2 ck = vec2((ax - 0.041) / 0.016, (p.y - 1.632) / 0.016);
@@ -113,7 +119,7 @@ void vertex() {
 	if (wc.b > 0.5 || part > 6.5) {
 #ifdef NEAR
 		VERTEX += NORMAL * face_shape(rp);
-		if (face_e != vec4(0.0) && part < 6.5 || part > 12.5) { VERTEX += head_b * face_ofs(rp); }
+		if (face_e != vec4(0.0) && part < 6.5 || part > 12.5) { VERTEX += head_b * face_ofs(rp, (transpose(head_b) * NORMAL).y); }
 #endif
 	} else if (part > 0.5 && part < 3.5 && flutter > 0.0) {
 		// koşarken etek, kol ağzı ve paça dalgalanır

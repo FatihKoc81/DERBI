@@ -125,7 +125,7 @@ void fragment() {
 				vec2 g = vec2(texture(skin_tex, UV + vec2(tp.x, 0.0)).g / skin_avg.g - h0, texture(skin_tex, UV + vec2(0.0, tp.y)).g / skin_avg.g - h0);
 				nn = bump(nn, VERTEX, UV * 1024.0, g * -0.0011 * near_k);
 			}
-			spec = 0.3;
+			spec = mix(0.15, 0.3, smoothstep(0.03, 0.3, dot(skin_c, vec3(0.3, 0.59, 0.11))));      // koyu tende boz parlama olmaz
 			BACKLIGHT = skin_c * vec3(0.24, 0.09, 0.055);
 			rim = 0.06;
 		}

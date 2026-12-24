@@ -115,6 +115,14 @@ void fragment() {
 			float sc = scalp_mask(rp) * stubble;
 			col = mix(col, hair_c * 0.8 + skin_c * 0.07, clamp(sc * (0.72 + 0.3 * grain), 0.0, 0.96));
 			rough = mix(rough, 0.85, sc);
+			// 3.31: ağız açıkken dudakların arkasındaki yüz: üstte dişler, altta karanlık ağız içi
+			if (face_e.y > 0.02 && abs(rp.x) < 0.027 && abs(rp.y - mouth.x) < 0.024 && rp.z < mouth.y - 24.0 * rp.x * rp.x - 0.0045 && rp.z > 0.1) {
+				float dy = mouth.x - 3.0 * rp.x * rp.x - rp.y;
+				float tooth = smoothstep(0.0085, 0.0075, dy + 60.0 * rp.x * rp.x * 0.1) * smoothstep(0.021, 0.018, abs(rp.x));
+				tooth *= 1.0 - 0.35 * smoothstep(0.38, 0.5, abs(fract(rp.x / 0.0075) - 0.5));
+				col = mix(vec3(0.035, 0.008, 0.008), vec3(0.62, 0.59, 0.53), tooth);
+				rough = 0.4; aok = 1.0;
+			}
 			// ter parlaması: alın, burun, elmacık
 			rough -= 0.1 * (1.0 - sc) * smoothstep(0.1, 0.15, rp.z);
 		} else if (rp.y > HEM - 0.2 && rp.y > BAND) {
@@ -134,7 +142,7 @@ void fragment() {
 				vec2 g = vec2(texture(skin_tex, UV + vec2(tp.x, 0.0)).g / skin_avg.g - h0, texture(skin_tex, UV + vec2(0.0, tp.y)).g / skin_avg.g - h0);
 				nn = bump(nn, VERTEX, UV * 1024.0, g * -0.0011 * near_k);
 			}
-			spec = 0.3;
+			spec = mix(0.15, 0.3, smoothstep(0.03, 0.3, dot(skin_c, vec3(0.3, 0.59, 0.11))));      // koyu tende boz parlama olmaz
 			BACKLIGHT = skin_c * vec3(0.24, 0.09, 0.055);
 			rim = 0.06;
 		}

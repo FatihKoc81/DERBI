@@ -13,6 +13,14 @@ var shadow: MeshInstance3D
 # 3.25: top sürmede görsel sekme (yalnız ağ kayar; mantıksal konum yerde kalır)
 var hop := 0.0
 var hop_v := 0.0
+# 3.31 gerçek dönüş: top artık her an hızına göre yuvarlanıyormuş gibi dönmez. Vuruşta aldığı dönüşle havada döner, yere değince
+# önce kayar, sonra yuvarlanmaya geçer. om: açısal hız (rad/s, dünya ekseni)
+var om := Vector3.ZERO
+var bounced := 0.0                # bu adımda yere çarpma hızı (Match ses çalar ve sıfırlar)
+var trail: MeshInstance3D
+var trail_mat: ShaderMaterial
+var _tr_v := Vector3.ZERO
+var _rough_t := 0.0
 
 func _ready() -> void:
 	mesh = MeshInstance3D.new()
@@ -85,6 +93,19 @@ void fragment(){
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shadow.top_level = true
 	add_child(shadow)
+	# Hızlı şut/pasta hareket bulanıklığı: topun arkasında kısa, saydam iz (tek dörtgen; köşeleri gölgelendirici yerleştirir)
+	trail = MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1, 1)
+	trail.mesh = qm
+	trail.top_level = true
+	trail.custom_aabb = AABB(Vector3(-4, -4, -4), Vector3(8, 8, 8))
+	trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	trail_mat = ShaderMaterial.new()
+	trail_mat.shader = load("res://shaders/ball_trail.gdshader")
+	trail.material_override = trail_mat
+	trail.visible = false
+	add_child(trail)
 
 func on_ground() -> bool:
 	return position.y <= R + 0.02 and absf(vel.y) < 0.8
@@ -101,6 +122,7 @@ func step(delta: float) -> void:
 	if position.y < R:
 		position.y = R
 		if vel.y < -1.2:
+			bounced = -vel.y
 			vel.y = -vel.y * (0.42 if wet else 0.52)
 			vel.x *= 0.93 if wet else 0.86
 			vel.z *= 0.93 if wet else 0.86
@@ -132,19 +154,49 @@ func roll_visual(delta: float) -> void:
 			hop_v = 0.0
 	# 3.30: yayın kamerasında top uzakta birkaç piksele iniyordu; uzaklıkla en çok 1.45 kat büyük çizilir
 	# (yalnız görüntü; fizik yarıçapı aynı). Büyüyen top yere gömülmesin diye merkez yükselir.
-	var vs := 1.0
+	# 3.31: yakında gerçek ölçü (yarıçap 11 cm; fizik yarıçapı 14 cm yakın çekimde plaj topu gibi duruyordu)
+	var vs := 0.79
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam:
-		vs = clampf(1.0 + (cam.global_position.distance_to(global_position) - 18.0) * 0.016, 1.0, 1.45)
+		vs = clampf(0.79 + (cam.global_position.distance_to(global_position) - 11.0) * 0.021, 0.79, 1.45)
+	var flat := Vector3(vel.x, 0, vel.z)
+	var fl := flat.length()
+	# zemin pürüzü: hızlı yerden pasta top milimetrik seker (buz üstünde kayar gibi gitmez)
+	var ground := position.y <= R + 0.03 and hop <= 0.012
+	if ground and fl > 5.0:
+		_rough_t -= delta
+		if _rough_t <= 0.0:
+			_rough_t = randf_range(0.05, 0.16)
+			hop_v = maxf(hop_v, randf_range(0.12, 0.34) * clampf(fl / 14.0, 0.4, 1.1))
 	mesh.scale = Vector3.ONE * vs
 	mesh.position.y = hop + R * (vs - 1.0)
-	var flat := Vector3(vel.x, 0, vel.z)
-	if flat.length() > 0.05:
-		var axis := Vector3.UP.cross(flat.normalized())
-		mesh.rotate(axis, flat.length() / R * delta)
+	# dönüş: yerde yuvarlanma hızına yaklaşır (ilk anda kayar), havada korunur
+	var roll := Vector3.UP.cross(flat) / (R * 0.79) if fl > 0.05 else Vector3.ZERO
+	if ground:
+		om = om.lerp(roll, 1.0 - exp(-11.0 * delta))
+	else:
+		om *= 1.0 - 0.25 * delta
+	var w := om.length()
+	if w > 0.05:
+		# 60 karede tam turu geçen dönüş göz yanılmasıyla ters döner gibi görünür: görünen hız sınırlı
+		mesh.quaternion = (Quaternion(om / w, minf(w, 34.0) * delta) * mesh.quaternion).normalized()
 	shadow.global_position = Vector3(global_position.x, 0.025, global_position.z)
 	var h := clampf(1.0 - position.y * 0.08, 0.35, 1.0)
-	shadow.scale = Vector3.ONE * (1.6 - h * 0.6)
+	shadow.scale = Vector3.ONE * (1.6 - h * 0.6) * minf(vs, 1.1)
+	_tr_v = _tr_v.lerp(vel, 1.0 - exp(-22.0 * delta))
+	var sp := _tr_v.length()
+	var tr := clampf((sp - 13.0) / 14.0, 0.0, 1.0)
+	trail.visible = tr > 0.02
+	if trail.visible:
+		trail.global_position = global_position + Vector3(0, mesh.position.y, 0)
+		trail_mat.set_shader_parameter("tail", -_tr_v * lerpf(0.03, 0.062, tr))
+		trail_mat.set_shader_parameter("rad", R * vs * 0.92)
+		trail_mat.set_shader_parameter("alpha", tr * 0.5)
+
+## Vuruşta top dönüş alır: falso (spin) + yerden vuruşta hafif geri, aşırtmada belirgin geri dönüş.
+func struck(v: Vector3, sp: Vector3) -> void:
+	var side := Vector3.UP.cross(Vector3(v.x, 0, v.z).normalized())
+	om = sp * 1.6 - side * (4.0 + clampf(v.y, 0.0, 12.0) * 1.6)
 
 ## t saniye sonraki konumu kabaca tahmin eder (uçuş + yuvarlanma).
 func predict(t: float) -> Vector3:

@@ -1,5 +1,5 @@
 extends SceneTree
-## Geliştirici aracı: altı yüz varyantını yakından çizer (dışa aktarılmaz). SHOT_DIR, ROT (derece)
+## Geliştirici aracı: altı yüz varyantını yakından çizer (dışa aktarılmaz). SHOT_DIR, ROT (derece), EXPR=göz,ağız,gülüş,kaş
 func _initialize() -> void:
 	call_deferred("_run")
 func _run() -> void:
@@ -41,6 +41,10 @@ func _run() -> void:
 		m.rotation.y = deg_to_rad(float(OS.get_environment("ROT")))
 		var an := OS.get_environment("ANIM")
 		m.pose(an if an != "" else "run", float(OS.get_environment("T")) + i * 0.7, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
+		if OS.get_environment("EXPR") != "":
+			var ea := OS.get_environment("EXPR").split_floats(",")
+			m.sp("face_e", Vector4(ea[0], ea[1], ea[2], ea[3]))
+			m.sp("head_b", m.skel.get_bone_global_pose(PlayerModel.B_HEAD).basis)
 		print(i, " variant ", m.variant)
 	var cam := Camera3D.new()
 	w.add_child(cam)

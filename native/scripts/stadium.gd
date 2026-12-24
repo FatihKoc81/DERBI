@@ -242,7 +242,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 		fill.light_energy = 0.5
 	elif t == 1:
 		sun.rotation_degrees = Vector3(-30, -55, 0)
-		sun.light_color = Color(1.0, 0.68, 0.42)
+		sun.light_color = Color(1.0, 0.79, 0.58)
 		sun.light_energy = 1.15 if not rain else 0.6
 		fill.rotation_degrees = Vector3(-70, 120, 0)
 		fill.light_color = Color(0.85, 0.9, 1.0)

@@ -86,6 +86,7 @@ var _r := PackedVector3Array()
 var _rest_hips: Vector3 = BONE_OFS[B_HIPS]
 const Mocap := preload("res://scripts/mocap.gd")
 const LOD_DIST := 24.0
+const MOUTH := [Vector2(1.6099, 0.1569), Vector2(1.6097, 0.155), Vector2(1.6111, 0.1564), Vector2(1.6152, 0.1637), Vector2(1.6146, 0.1625), Vector2(1.608, 0.1435)]
 var _mq_w: Array = []
 ## Vuruş kurulumu: windup 0..1 (basılı tutma), kick_wu: vuruş başladığında kurulum miktarı
 var windup := 0.0
@@ -155,6 +156,7 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 	var gl := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	sp("skin_avg", (SKIN_AVG_GL if gl else SKIN_AVG)[VARIANT_TEX[variant]])
 	sp("skin_avg_face", (SKIN_AVG_FACE_GL if gl else SKIN_AVG_FACE)[VARIANT_TEX[variant]])
+	sp("mouth", MOUTH[variant])
 	sp("hair_tex", _res(HAIR_TEX[mini(hair_style, 4)]))
 	sp("brow_tex", _res("res://assets/players/tex/brow.png"))
 	sp("lash_tex", _res("res://assets/players/tex/lash.png"))
@@ -311,6 +313,41 @@ func set_wet(w: float) -> void:
 
 func set_glow(g: float) -> void:
 	sp("glow", g)
+
+## 3.31 Yüz canlılığı: yalnız yakın çekimde (tören, sevinç, tekrar, menü) çalışır; oyun kamerasında hiç maliyeti yok.
+## Göz kırpar; golü atan bağırır, kaçıran kaşını çatar, vuruşta ve depar atarken yüzü gerilir. Forma koşuda dalgalanır.
+func life(d: float, a: String, spd: float) -> void:
+	if near_inst == null:
+		return
+	var nm := near_inst.material_override as ShaderMaterial
+	if not near_cam:
+		if expr != Vector4.ZERO or _flut > 0.0:
+			expr = Vector4.ZERO
+			_flut = 0.0
+			nm.set_shader_parameter("face_e", expr)
+			nm.set_shader_parameter("flutter", 0.0)
+		return
+	var t := Vector4(0.0, 0.0, 0.0, 0.0)
+	if a.begins_with("cel"):
+		var sh := 0.55 + 0.45 * sin(_seed + Time.get_ticks_msec() * 0.0052)
+		t = Vector4(0.12, 0.35 + 0.65 * sh, 0.95, 0.0)
+	elif a in ["dejected", "fall"]:
+		t = Vector4(0.3, 0.12, -0.5, 0.9)
+	elif a in ["shot", "volley", "bicycle", "header", "slide", "tackle", "dive", "dive_low", "dive_high", "lob"]:
+		t = Vector4(0.2, 0.3, 0.1, 1.0)
+	elif spd > 5.0:
+		t = Vector4(0.08, 0.3 + 0.12 * sin(_seed + Time.get_ticks_msec() * 0.011), 0.05, 0.45)
+	expr = expr.lerp(t, 1.0 - exp(-9.0 * d))
+	_blink_t -= d
+	if _blink_t < -0.14:
+		_blink_t = randf_range(1.6, 4.8)
+	var e := expr
+	if _blink_t < 0.0:
+		e.x = maxf(e.x, sin(-_blink_t / 0.14 * PI))
+	nm.set_shader_parameter("face_e", e)
+	nm.set_shader_parameter("head_b", skel.get_bone_global_pose(B_HEAD).basis.orthonormalized())
+	_flut = lerpf(_flut, clampf((spd - 1.5) / 6.0, 0.0, 1.0), 1.0 - exp(-5.0 * d))
+	nm.set_shader_parameter("flutter", _flut)
 
 func _mat(path: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -1061,7 +1098,7 @@ func _skill_pose(r: PackedVector3Array, a: String, k: float, s: float) -> void:
 			r[B_SPINE].x += 0.42 * fl * w
 			r[B_HEAD].x -= 0.75 * smoothstep(0.34, 0.5, k) * (1.0 - smoothstep(0.7, 0.92, k)) * w
 			arms = 1.1
-	r[B_ROOT].z += -s * 0.27 * sway * w
+	r[B_ROOT].z += -s * 0.2 * sway * w
 	r[B_ROOT].x += 0.07 * w
 	r[B_HIPS].z += s * 0.1 * sway * w
 	r[B_SPINE] = r[B_SPINE].lerp(Vector3(r[B_SPINE].x * 0.5 + 0.2, s * twist * 0.45, -s * 0.14 * sway), w)

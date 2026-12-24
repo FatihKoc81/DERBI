@@ -1382,6 +1382,7 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 	_path_frame = -1
 	ball.vel = v
 	ball.spin = spin
+	ball.struck(v, spin)
 	ball.position.y = maxf(ball.position.y, Ball.R + 0.01)
 	if p.anim != "throw":
 		var kk := "pass"
@@ -3094,6 +3095,9 @@ func _ball_update(delta: float) -> void:
 		return
 	var prev := ball.position
 	ball.step(delta)
+	if ball.bounced > 2.2:
+		sfx.play("bounce", clampf(-16.0 + ball.bounced * 1.2, -16.0, -5.0), rng.randf_range(0.9, 1.1))
+	ball.bounced = 0.0
 	_frame_collisions()
 	_blocks()
 	# Kapma
@@ -3550,6 +3554,8 @@ func _cull_poses() -> void:
 				vis = false
 				break
 		p.on_screen = vis
+		# 3.31: yüz ifadesi ve kumaş dalgası yalnız yüzü seçilecek kadar yakın çekimde
+		p.model.near_cam = vis and camera.global_position.distance_to(c) * camera.fov < 420.0
 
 ## Otomatik grafik: oyunun 8.-28. saniyeleri arasında ortalama FPS hedefin çok altındaysa kalite bir kademe iner
 ## (sonraki maçtan geçerli; maç ortasında sahne yeniden kurulmaz). Vitrin maçında da ölçer, kaydetmez.
@@ -4243,10 +4249,10 @@ func _camera(delta: float) -> void:
 		var fw := flat(cpl.vel)
 		fw = fw.normalized() if fw.length() > 0.8 else cpl.forward()
 		to_c = (fw * 0.8 + to_c * 0.2).normalized()
-		var wantg := cpl.position + to_c * 5.2 + Vector3(0, 1.55, 0)
+		var wantg := cpl.position + to_c * 4.3 + Vector3(0, 1.6, 0)
 		wantg.x = clampf(wantg.x, -(HX + 1.8), HX + 1.8)
 		wantg.z = clampf(wantg.z, -(HZ + 2.3), HZ + 2.3)
-		var lookg := cpl.position + Vector3(0, 1.25, 0)
+		var lookg := cpl.position + Vector3(0, 1.32, 0)
 		if not cam_cut:
 			camera.position = wantg
 			cam_look = lookg

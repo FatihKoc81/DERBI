@@ -507,10 +507,11 @@ var ip_vis := Vector3.INF
 var on_screen := true
 ## Kaleci hazır duruş hedefi (Match ayarlar)
 var gk_tgt := 0.0
-func _process(_d: float) -> void:
+func _process(d: float) -> void:
 	if _pose_dirty and on_screen:
 		_pose_dirty = false
 		_apply()
+	model.life(d, model_anim(), Vector2(vel.x, vel.z).length())
 
 func _apply() -> void:
 	model.windup = windup if anim == "run" else 0.0
