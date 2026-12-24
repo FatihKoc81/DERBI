@@ -53,7 +53,7 @@ const R_FACE := 10
 const R_SLEEVE := 12
 
 const SKINS := [Color(0.84, 0.66, 0.55), Color(0.78, 0.59, 0.47), Color(0.70, 0.51, 0.38), Color(0.55, 0.38, 0.27), Color(0.41, 0.27, 0.185), Color(0.285, 0.19, 0.135)]
-const HAIR_COLORS := [Color(0.05, 0.042, 0.036), Color(0.13, 0.085, 0.055), Color(0.24, 0.155, 0.09), Color(0.52, 0.39, 0.23), Color(0.21, 0.092, 0.045), Color(0.10, 0.07, 0.05)]
+const HAIR_COLORS := [Color(0.05, 0.042, 0.036), Color(0.13, 0.085, 0.055), Color(0.24, 0.155, 0.09), Color(0.52, 0.39, 0.23), Color(0.235, 0.12, 0.062), Color(0.10, 0.07, 0.05)]
 const HAIR_STYLES := 6          # 0 kısa, 1 kazıtılmış, 2 hacimli, 3 kıvırcık, 4 uzun, 5 kel
 
 const ST_NONE := 0
@@ -149,10 +149,8 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 	sp("skin_avg", (SKIN_AVG_GL if gl else SKIN_AVG)[VARIANT_TEX[variant]])
 	sp("skin_avg_face", (SKIN_AVG_FACE_GL if gl else SKIN_AVG_FACE)[VARIANT_TEX[variant]])
 	sp("mouth", Vector2(1.6106, 0.1575))
-	sp("hair_tex", _res(HAIR_TEX[mini(hair_style, 4)]))
-	sp("brow_tex", _res("res://assets/players/tex/brow.png"))
 	sp("lash_tex", _res("res://assets/players/tex/lash.png"))
-	sp("eye_tex", _res("res://assets/players/tex/eye_dark.png" if variant == 3 or variant == 4 else "res://assets/players/tex/eye_brown.png"))
+	sp("eye_tex", _res("res://assets/players/tex/eye_brown.png"))
 	sp("boot_tex", _res("res://assets/players/tex/boot.jpg"))
 	sp("cloth_tex", _res("res://assets/players/tex/cloth.png"))
 	_r.resize(B_COUNT)
@@ -191,9 +189,6 @@ func set_look(l: Dictionary) -> void:
 	# aynı ten içinde kişi başına küçük ton farkı
 	sp("skin_c", (SKINS[sk] as Color).lerp(SKINS[mini(sk + 1, 5)], fr.randf() * 0.35))
 	sp("hair_c", HAIR_COLORS[hc])
-	# kişiye özgü yüz: çene, yanak, burun, kaş kemiği / çene ucu, dudak, elmacık
-	sp("face_a", Vector4(fr.randf_range(-0.9, 1.0), fr.randf_range(-1.0, 0.8), fr.randf_range(-0.8, 1.0), fr.randf_range(-0.6, 1.0)))
-	sp("face_b", Vector4(fr.randf_range(-0.8, 1.0), fr.randf_range(-0.8, 1.0), fr.randf_range(-0.5, 1.0), 0.0))
 	sp("stubble", [0.92, 0.85, 0.9, 0.95, 0.9, [0.0, 0.45, 0.75][fr.randi() % 3]][clampi(int(l.get("hair_style", 0)), 0, 5)])
 	var brd := float(l.get("beard", 0.0))
 	sp("beard", brd)
@@ -205,7 +200,7 @@ func set_look(l: Dictionary) -> void:
 		face_mat.set_shader_parameter("kas_sec", ks)
 		# tam sakal, top sakal, ince çerçeve, bıyık; sakalsızda kirli sakal kişiye göre değişir
 		var bicim: int = [0, 0, 0, 1, 1, 2, 3][kr.randi() % 7] if brd > 0.0 else 0
-		face_mat.set_shader_parameter("sakal", Vector4([0.0, 0.62, 1.0][0 if brd <= 0.0 else (1 if brd < 0.6 else 2)], bicim, kr.randf_range(0.15, 0.9), 0.0))
+		face_mat.set_shader_parameter("sakal", Vector4([0.0, 0.74, 1.0][0 if brd <= 0.0 else (1 if brd < 0.6 else 2)], bicim, kr.randf_range(0.15, 0.9), 0.0))
 		var ir: Array = [0, 1, 2, 0, 1, 3] if sk >= 2 else [0, 1, 3, 4, 5, 1]
 		if sk >= 4:
 			ir = [2, 2, 0]
@@ -439,8 +434,6 @@ const SKIN_AVG_FACE := [Vector3(0.65, 0.24, 0.16), Vector3(0.539, 0.229, 0.163),
 # Uyumluluk (GLES) çizicisi doku rengini doğrusala çevirmeden verir: aynı ortalamaların sRGB karşılıkları
 const SKIN_AVG_GL := [Vector3(0.851, 0.634, 0.522), Vector3(0.768, 0.594, 0.502), Vector3(0.461, 0.313, 0.23), Vector3(0.768, 0.594, 0.502)]
 const SKIN_AVG_FACE_GL := [Vector3(0.819, 0.506, 0.422), Vector3(0.755, 0.502, 0.43), Vector3(0.289, 0.182, 0.134), Vector3(0.759, 0.506, 0.433)]
-const HAIR_TEX := ["res://assets/players/tex/hair_short02.png", "res://assets/players/tex/hair_short04.png",
-	"res://assets/players/tex/hair_short01.png", "res://assets/players/tex/hair_afro01.png", "res://assets/players/tex/hair_short03.png"]
 static var _cache := {}
 
 static func _res(path: String) -> Resource:

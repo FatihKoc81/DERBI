@@ -69,11 +69,6 @@ void fragment() {
 	} else if (pt == 5) {
 		col = (rp.y > 1.1 ? shirt_a : (rp.y > 0.8 ? shirt_a : shorts_c)) * 0.22;
 		rough = 0.95; spec = 0.05;
-	} else if (pt == 13) {
-		vec4 h = texture(brow_tex, UV);
-		if (h.a < 0.34) discard;
-		col = mix(skin_c * 0.35, hair_c * 0.85 + skin_c * 0.05, smoothstep(0.34, 0.75, h.a));
-		rough = 0.8;
 	} else if (pt == 15) {
 		vec4 h = texture(lash_tex, UV);
 		if (h.a < 0.62) discard;

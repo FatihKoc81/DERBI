@@ -24,6 +24,8 @@ void vertex() {
 	wc = COLOR;
 	rp = CUSTOM0.xyz;
 	ao = CUSTOM0.w;
+	if (part > 10.5 && part < 12.5) VERTEX -= head_b * vec3(0.0, 0.0, mix(0.009, 0.0015, smoothstep(0.05, 0.4, face_e.y)));      // ağız kapalıyken diş görünmez
+	if (abs(part - 11.0) < 0.5) VERTEX += head_b * (vec3(0.0, -0.0175, -0.006) * face_e.y);
 	if (face_e != vec4(0.0) && part < 6.5) { VERTEX += head_b * face_ofs(rp, (transpose(head_b) * NORMAL).y); }
 }
 
@@ -61,6 +63,13 @@ void fragment() {
 		rough = 0.08;
 		spec = 0.5;
 		aok = 1.0;
+	} else if (pt == 11 || pt == 12) {
+		// dişler: aralarında ince koyu çizgi, kenarlara doğru gölgede
+		float dk = abs(fract(UV.x * 10.0) - 0.5) * 2.0;
+		col = vec3(0.56, 0.52, 0.45) * mix(1.0, 0.45, smoothstep(0.86, 0.99, dk)) * mix(1.0, 0.25, smoothstep(0.25, 0.5, abs(UV.x - 0.5)));
+		col *= pt == 12 ? mix(1.0, 0.5, UV.y) : mix(0.4, 0.8, UV.y);
+		rough = 0.3;
+		aok = 0.8;
 	} else if (pt == 15) {
 		vec4 h = texture(lash_tex, UV);
 		if (h.a < 0.5) discard;
@@ -104,6 +113,7 @@ void fragment() {
 		// saç dibi
 		float sc = scalp_mask(rp) * stubble * mix(1.0, smoothstep(1.632, 1.722, rp.y), solma);
 		sc *= mix(0.55, 1.0, smoothstep(0.099, 0.084, rp.z) + smoothstep(1.71, 1.74, rp.y));
+		sc *= 1.0 - 0.75 * smoothstep(0.074, 0.098, rp.z + 0.006 * (b.a - 0.5)) * smoothstep(0.040, 0.058, ax) * (1.0 - smoothstep(1.718, 1.745, rp.y));      // şakakta seyrelir
 		float sd = sc * (0.75 + 0.25 * b.a);
 		col = mix(col, hair_c * 0.5 + skin_c * 0.05, smoothstep(0.15, 1.0, sc) * 0.86);
 		col = mix(col, hair_c * 0.8, smoothstep(1.0 - sc, 1.12 - sc, b.a) * sc * 0.85);
@@ -112,9 +122,9 @@ void fragment() {
 		float ks = dot(texture(kas_tex, clamp(kq, vec2(0.0), vec2(1.0))), kas_sec) * step(0.08, rp.z);
 		vec3 kc = mix(hair_c * 0.75, skin_c * 0.30, 0.18);
 		col = mix(col, kc, smoothstep(0.08, 0.75, ks) * 0.93);
-		// ağız içi ve dişler
-		if (face_e.y > 0.02 && ax < 0.027 && abs(rp.y - mouth.x) < 0.024 && rp.z < mouth.y - 24.0 * rp.x * rp.x - 0.0045 && rp.z > 0.1) {
-			col = vec3(0.03, 0.007, 0.007);
+		// ağız içi: dudakların arkasındaki yüz (ağ üretilirken işaretlenir)
+		if (wc.a > 0.15) {
+			col = vec3(0.045, 0.010, 0.010);
 			aok = 1.0;
 			mode = 0.0;
 		}
@@ -140,6 +150,7 @@ void fragment() {
 		spec = mix(mix(0.15, 0.3, smoothstep(0.03, 0.3, lumk)), spec, ten_k);
 		col *= mix(0.85, 0.56, smoothstep(0.02, 0.35, lumk));
 	}
+	if (mode < 0.5 && pt == 0) { spec = 0.0; rough = 1.0; }
 	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	aok = clamp(aok, 0.0, 1.0);
 	col *= roof_tint_p(roof_shadow(wpos));

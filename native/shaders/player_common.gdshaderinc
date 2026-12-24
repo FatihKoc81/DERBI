@@ -26,9 +26,6 @@ uniform float glow = 0.0;
 uniform sampler2D skin_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec3 skin_avg = vec3(0.55, 0.31, 0.22);        // kol/bacak (doğrusal)
 uniform vec3 skin_avg_face = vec3(0.54, 0.23, 0.16);
-uniform sampler2D hair_tex : filter_linear_mipmap, repeat_disable;
-uniform float hair_avg = 0.25;
-uniform sampler2D brow_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D lash_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D eye_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D boot_tex : filter_linear_mipmap;
@@ -37,8 +34,6 @@ uniform sampler2D plate_tex : filter_linear_mipmap, repeat_disable;  // forma ar
 uniform vec4 plate = vec4(0.0);                                       // bu oyuncunun levhadaki yeri (u0, v0, du, dv); du=0: yok
 uniform float stubble = 0.8;                                          // saç dibi / kazınmış kafa gölgesi
 uniform float flutter = 0.0;                                          // koşuda kumaş dalgalanması
-uniform vec4 face_a = vec4(0.0);                                      // çene, yanak, burun, kaş kemiği (normal boyunca, -1..1)
-uniform vec4 face_b = vec4(0.0);                                      // çene ucu, dudak, elmacık, kulak
 uniform vec4 face_e = vec4(0.0);                                      // göz kırpma, ağız açma, gülümseme, kaş çatma (yakın çekim)
 uniform mat3 head_b = mat3(1.0);                                      // kafa kemiğinin dönüşü (yalnız yakın çekimde güncellenir)
 
@@ -87,28 +82,6 @@ vec3 face_ofs(vec3 p, float ny) {
 	return o;
 }
 
-// 3.31: her oyuncunun yüzü farklı: aynı ağ, kişiye özgü kemik/hacim farkları (normal boyunca)
-float face_shape(vec3 p) {
-	float ax = abs(p.x);
-	float front = smoothstep(0.02, 0.09, p.z);
-	float d = 0.0;
-	vec2 q = vec2((p.y - 1.592) / 0.026, (p.z - 0.075) / 0.04);
-	d += face_a.x * 0.0065 * exp(-dot(q, q)) * smoothstep(0.03, 0.055, ax);               // çene köşesi
-	q = vec2((ax - 0.05) / 0.02, (p.y - 1.625) / 0.022);
-	d += face_a.y * 0.0055 * exp(-dot(q, q)) * front;                                      // yanak
-	q = vec2(ax / 0.017, (p.y - 1.64) / 0.016);
-	d += face_a.z * 0.0042 * exp(-dot(q, q)) * smoothstep(0.135, 0.155, p.z);              // burun
-	q = vec2((ax - 0.026) / 0.026, (p.y - 1.704) / 0.012);
-	d += face_a.w * 0.0035 * exp(-dot(q, q)) * front;                                      // kaş kemiği
-	q = vec2(ax / 0.024, (p.y - 1.567) / 0.016);
-	d += face_b.x * 0.006 * exp(-dot(q, q)) * front;                                       // çene ucu
-	q = vec2(ax / 0.026, (p.y - 1.602) / 0.009);
-	d += face_b.y * 0.0026 * exp(-dot(q, q)) * front;                                      // dudak
-	q = vec2((ax - 0.052) / 0.016, (p.y - 1.655) / 0.013);
-	d += face_b.z * 0.0045 * exp(-dot(q, q)) * front;                                      // elmacık
-	return d;
-}
-
 #ifndef OWN_VERTEX
 void vertex() {
 	part = COLOR.r * 16.0;
@@ -116,12 +89,7 @@ void vertex() {
 	rp = CUSTOM0.xyz;
 	ao = CUSTOM0.w;
 	kuv = vec2(fract(atan(rp.z - 0.025, rp.x) / 6.2831853 + 1.0), (rp.y - 0.98) / 0.54);
-	if (wc.b > 0.5 || part > 6.5) {
-#ifdef NEAR
-		VERTEX += NORMAL * face_shape(rp);
-		if (face_e != vec4(0.0) && part < 6.5 || part > 12.5) { VERTEX += head_b * face_ofs(rp, (transpose(head_b) * NORMAL).y); }
-#endif
-	} else if (part > 0.5 && part < 3.5 && flutter > 0.0) {
+	if (part > 0.5 && part < 3.5 && flutter > 0.0) {
 		// koşarken etek, kol ağzı ve paça dalgalanır
 		float hem = part < 1.5 ? smoothstep(1.2, 0.87, rp.y) : (part < 2.5 ? smoothstep(1.36, 1.24, rp.y) : smoothstep(0.82, 0.61, rp.y));
 		float w = sin(TIME * 21.0 + rp.y * 26.0 + kuv.x * 19.0) * 0.6 + sin(TIME * 13.0 - rp.y * 17.0 + kuv.x * 31.0) * 0.4;
@@ -214,7 +182,7 @@ float scalp_mask(vec3 p) {
 	float line = mix(1.612, 1.733 + 0.013 * smoothstep(0.018, 0.05, ax), smoothstep(0.035, 0.112, p.z)) + 0.002 * sin(p.x * 210.0 + 0.7) * smoothstep(0.08, 0.12, p.z);
 	float side = smoothstep(0.045, 0.066, ax) * smoothstep(0.03, 0.06, p.z) * (1.0 - smoothstep(0.088, 0.098, p.z));   // favori
 	line = mix(line, 1.652, side);
-	float ear = smoothstep(0.0735, 0.0755, ax) * smoothstep(1.708, 1.702, p.y) * smoothstep(0.008, 0.016, p.z) * smoothstep(0.08, 0.072, p.z);
+	float ear = smoothstep(0.0735, 0.0755, ax) * smoothstep(1.704, 1.698, p.y) * smoothstep(0.010, 0.016, p.z) * smoothstep(0.08, 0.072, p.z);
 	return smoothstep(line - 0.006, line + 0.014, p.y) * (1.0 - ear);
 }
 
