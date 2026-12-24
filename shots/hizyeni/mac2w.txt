@@ -23,27 +23,27 @@ ERROR: Parameter "synth" is null.
        [1] setup (res://scripts/match_hud.gd:78)
        [2] _ready (res://scripts/match.gd:182)
        [3] _run (res://scripts/_perf_ab.gd:27)
-hepsi            338.4 ms  çizim 45+34 üçgen 102881
--zemin          -163.1 ms  çizim 44+34 üçgen 102879
--seyirci          -8.0 ms  çizim 44+34 üçgen 65121
--tribun          -10.6 ms  çizim 38+30 üçgen 97373
--kart_saç        -16.2 ms  çizim 39+20 üçgen 94349
--kabuk            -9.6 ms  çizim 44+34 üçgen 102231
--yüz              -4.0 ms  çizim 45+34 üçgen 102881
--yakın_gövde      -1.6 ms  çizim 45+34 üçgen 102881
--uzak_gövde      -36.0 ms  çizim 38+19 üçgen 53790
--pano             -3.5 ms  çizim 38+34 üçgen 102737
--yazı             -6.0 ms  çizim 39+34 üçgen 102791
--top_vb           -3.7 ms  çizim 36+33 üçgen 101777
--parlama         -51.2 ms  çizim 45+34 üçgen 102881
--renk ayarı      -10.0 ms  çizim 45+34 üçgen 102881
--sis              94.1 ms  çizim 45+34 üçgen 102881
--gökyüzü          -5.5 ms  çizim 45+34 üçgen 102881
--gölge           -39.0 ms  çizim 45+0 üçgen 102881
--arayüz           -8.6 ms  çizim 45+34 üçgen 102881
--fxaa             -3.1 ms  çizim 45+34 üçgen 102881
-ölçek 0.7       -108.7 ms  çizim 45+34 üçgen 102881
-ölçek 0.5       -163.5 ms  çizim 45+34 üçgen 102881
+hepsi           1602.4 ms  çizim 45+34 üçgen 102881
+-zemin         -1453.2 ms  çizim 44+34 üçgen 102879
+-seyirci           0.3 ms  çizim 44+34 üçgen 65121
+-tribun            8.2 ms  çizim 38+30 üçgen 97373
+-kart_saç         19.3 ms  çizim 39+20 üçgen 94349
+-kabuk             4.1 ms  çizim 44+34 üçgen 102231
+-yüz               8.9 ms  çizim 45+34 üçgen 102881
+-yakın_gövde      10.4 ms  çizim 45+34 üçgen 102881
+-uzak_gövde      -14.1 ms  çizim 38+19 üçgen 53790
+-pano             10.1 ms  çizim 38+34 üçgen 102737
+-yazı              2.2 ms  çizim 39+34 üçgen 102791
+-top_vb            5.0 ms  çizim 36+33 üçgen 101777
+-parlama          -2.6 ms  çizim 45+34 üçgen 102881
+-renk ayarı      108.9 ms  çizim 45+34 üçgen 102881
+-sis             588.1 ms  çizim 45+34 üçgen 102881
+-gökyüzü          90.3 ms  çizim 45+34 üçgen 102881
+-gölge            42.5 ms  çizim 45+0 üçgen 102881
+-arayüz           89.1 ms  çizim 45+34 üçgen 102881
+-fxaa             99.2 ms  çizim 45+34 üçgen 102881
+ölçek 0.7       -723.5 ms  çizim 45+34 üçgen 102881
+ölçek 0.5      -1088.3 ms  çizim 45+34 üçgen 102881
 WARNING: ObjectDB instances leaked at exit (run with --verbose for details).
      at: cleanup (core/object/object.cpp:2514)
 ERROR: 3 resources still in use at exit (run with --verbose for details).
