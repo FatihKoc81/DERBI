@@ -30,3 +30,21 @@ SRC=/tmp/mout godot --headless --path native --script res://scripts/_import_play
 ```
 
 `textures.py`: `cloth.png` (kumaş/gözenek), `strand.png` (saç teli), `glyphs.png` (forma arkası harfleri; yazı tipi açık lisanslı).
+
+## 3.32.0: yüzler ve saç (`yuz/`)
+
+Altı gövdenin kafası ortak topolojide; ortalamaları "ortak kafa"dır (`canon.py`). Her kafa bundan biçimlenir, dokular ortak kafanın açılımına
+çizildiği için göz, dudak, kaş ve sakal bütün kafalarda aynı doku yerine düşer. Kafalar uydurmadır; gerçek kişi örnek alınmaz.
+
+```
+export MOUT=/tmp/mout                                  # kit.py çıktısı
+python3 tools/players/yuz/boya.py                      # yuz_a.png, yuz_b.png, kas.png
+python3 tools/players/yuz/kafa.py /tmp/mout2           # body_V_0 (kafasız) + kafa_0..14
+python3 tools/players/yuz/sac.py /tmp/mout2            # sac_B_L, kabuk_L, tutam.png
+SRC=/tmp/mout2 godot --headless --path native --script res://scripts/_import_players.gd
+```
+
+- `bas.py`: `HEADS` listesi (mm ölçüleriyle kafa biçimleri); `clay.py`: boyasız ön izleme.
+- Boyun halkası bütün kafalarda ve gövdelerde birebir aynı köşelerdir (`HK`, `RW`): dikişte aralık olmaz.
+- Dört dokunun `.import` ayarı: VRAM sıkıştırma + yüksek kalite, mipmap, detect_3d kapalı.
+- Kontrol: `_portre.gd` (SHOT_DIR, TAKIM, BAS, YAW, TERS, TOD, EXPR, UZAK).

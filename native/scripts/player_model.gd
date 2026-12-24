@@ -53,7 +53,7 @@ const R_FACE := 10
 const R_SLEEVE := 12
 
 const SKINS := [Color(0.84, 0.66, 0.55), Color(0.78, 0.59, 0.47), Color(0.70, 0.51, 0.38), Color(0.55, 0.38, 0.27), Color(0.41, 0.27, 0.185), Color(0.285, 0.19, 0.135)]
-const HAIR_COLORS := [Color(0.05, 0.042, 0.036), Color(0.13, 0.085, 0.055), Color(0.24, 0.155, 0.09), Color(0.52, 0.39, 0.23), Color(0.33, 0.16, 0.08), Color(0.10, 0.07, 0.05)]
+const HAIR_COLORS := [Color(0.05, 0.042, 0.036), Color(0.13, 0.085, 0.055), Color(0.24, 0.155, 0.09), Color(0.52, 0.39, 0.23), Color(0.235, 0.12, 0.062), Color(0.10, 0.07, 0.05)]
 const HAIR_STYLES := 6          # 0 kısa, 1 kazıtılmış, 2 hacimli, 3 kıvırcık, 4 uzun, 5 kel
 
 const ST_NONE := 0
@@ -70,6 +70,8 @@ var variant := 0
 var mat: ShaderMaterial              # uzak gövde
 var mats: Array[ShaderMaterial] = [] # uzak, yakın, saç (ortak parametreler hepsine yazılır)
 var near_inst: MeshInstance3D
+var face_inst: MeshInstance3D
+var face_mat: ShaderMaterial
 ## 3.31 yüz ifadesi (yakın çekimde): x göz kırpma, y ağız açma, z gülümseme, w kaş çatma
 var near_cam := false
 var expr := Vector4.ZERO
@@ -86,7 +88,9 @@ var _r := PackedVector3Array()
 var _rest_hips: Vector3 = BONE_OFS[B_HIPS]
 const Mocap := preload("res://scripts/mocap.gd")
 const LOD_DIST := 24.0
-const MOUTH := [Vector2(1.6099, 0.1569), Vector2(1.6097, 0.155), Vector2(1.6111, 0.1564), Vector2(1.6152, 0.1637), Vector2(1.6146, 0.1625), Vector2(1.608, 0.1435)]
+# 3.32: yakın çekimde 15 ayrı kafa (tools/players/yuz): ten tonuna göre aday kafalar
+const KAFA := [[0, 1, 2, 3, 4, 8, 9], [0, 1, 2, 3, 4, 5, 8, 9], [5, 6, 7, 3, 4, 13], [6, 7, 13, 12, 5], [10, 11, 12, 13, 14], [10, 11, 12, 14]]
+const IRIS := [Color(0.115, 0.05, 0.022), Color(0.17, 0.082, 0.032), Color(0.075, 0.032, 0.016), Color(0.20, 0.13, 0.05), Color(0.13, 0.15, 0.075), Color(0.12, 0.20, 0.27)]
 var _mq_w: Array = []
 ## Vuruş kurulumu: windup 0..1 (basılı tutma), kick_wu: vuruş başladığında kurulum miktarı
 var windup := 0.0
@@ -128,39 +132,25 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 		near_inst = _part(_res("res://assets/players/body_%d_0.res" % variant), shadows, _mat("res://shaders/player_near.gdshader"))
 		near_inst.visibility_range_end = LOD_DIST
 		near_inst.visibility_range_end_margin = 2.0
+		var kl: Array = KAFA[clampi(int(look.get("skin", 1)), 0, 5)]
+		face_mat = _mat("res://shaders/player_face.gdshader")
+		face_inst = _part(_res("res://assets/players/kafa_%d.res" % kl[absi(int(look.get("face", 0)) / 7) % kl.size()]), shadows, face_mat)
+		face_inst.visibility_range_end = LOD_DIST
+		face_inst.visibility_range_end_margin = 2.0
+		for tn in ["yuz_a", "yuz_b"]:
+			face_mat.set_shader_parameter(tn, _res("res://assets/players/tex/%s.png" % tn))
+		face_mat.set_shader_parameter("kas_tex", _res("res://assets/players/tex/kas.png"))
+		face_mat.set_shader_parameter("eye_tex", _res("res://assets/players/tex/eye_brown.png"))
 		mesh_inst.visibility_range_begin = LOD_DIST
 		mesh_inst.visibility_range_begin_margin = 2.0
-	if hair_style in [1, 2]:
-		hair_inst = _part(_res("res://assets/players/hair_%d_%d.res" % [variant, hair_style]), shadows, _mat("res://shaders/player_hair.gdshader"))
-	elif hair_style != 5:
-		# 3.31: katmanlı kısa saç (0 yanı kısa kesim, 3 afro, 4 dağınık orta boy)
-		var hm := _mat("res://shaders/player_crop.gdshader")
-		var hr := RandomNumberGenerator.new()
-		hr.seed = hash("sac%d" % int(look.get("face", 0)))
-		hm.set_shader_parameter("cut", {0: Vector4(hr.randf_range(0.009, 0.017), hr.randf_range(0.0008, 0.004), 0.5, 0.0), 3: Vector4(hr.randf_range(0.014, 0.034), hr.randf_range(0.01, 0.028), 0.0, 1.0),
-			4: Vector4(hr.randf_range(0.02, 0.03), hr.randf_range(0.004, 0.009), 0.8, 0.25)}[hair_style])
-		hm.set_shader_parameter("strand_tex", _res("res://assets/players/tex/strand.png"))
-		hm.set_shader_parameter("layers", 7.0 if lod == 0 else 1.0)
-		hair_inst = _part(_res("res://assets/players/crop_%d_%d.res" % [variant, 0 if lod == 0 else 1]), shadows and lod != 0, hm)
-		if lod == 0:
-			hair_inst.visibility_range_end = LOD_DIST
-			hair_inst.visibility_range_end_margin = 2.0
-			var hf := _mat("res://shaders/player_crop.gdshader")
-			hf.set_shader_parameter("cut", hm.get_shader_parameter("cut"))
-			hf.set_shader_parameter("strand_tex", _res("res://assets/players/tex/strand.png"))
-			hf.set_shader_parameter("layers", 1.0)
-			var hfar := _part(_res("res://assets/players/crop_%d_1.res" % variant), shadows, hf)
-			hfar.visibility_range_begin = LOD_DIST
-			hfar.visibility_range_begin_margin = 2.0
+	_sac(look, lod, shadows)
 	sp("skin_tex", _res(SKIN_TEX[VARIANT_TEX[variant]]))
 	var gl := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	sp("skin_avg", (SKIN_AVG_GL if gl else SKIN_AVG)[VARIANT_TEX[variant]])
 	sp("skin_avg_face", (SKIN_AVG_FACE_GL if gl else SKIN_AVG_FACE)[VARIANT_TEX[variant]])
-	sp("mouth", MOUTH[variant])
-	sp("hair_tex", _res(HAIR_TEX[mini(hair_style, 4)]))
-	sp("brow_tex", _res("res://assets/players/tex/brow.png"))
+	sp("mouth", Vector2(1.6106, 0.1575))
 	sp("lash_tex", _res("res://assets/players/tex/lash.png"))
-	sp("eye_tex", _res("res://assets/players/tex/eye_dark.png" if variant == 3 or variant == 4 else "res://assets/players/tex/eye_brown.png"))
+	sp("eye_tex", _res("res://assets/players/tex/eye_brown.png"))
 	sp("boot_tex", _res("res://assets/players/tex/boot.jpg"))
 	sp("cloth_tex", _res("res://assets/players/tex/cloth.png"))
 	_r.resize(B_COUNT)
@@ -199,11 +189,26 @@ func set_look(l: Dictionary) -> void:
 	# aynı ten içinde kişi başına küçük ton farkı
 	sp("skin_c", (SKINS[sk] as Color).lerp(SKINS[mini(sk + 1, 5)], fr.randf() * 0.35))
 	sp("hair_c", HAIR_COLORS[hc])
-	# kişiye özgü yüz: çene, yanak, burun, kaş kemiği / çene ucu, dudak, elmacık
-	sp("face_a", Vector4(fr.randf_range(-0.9, 1.0), fr.randf_range(-1.0, 0.8), fr.randf_range(-0.8, 1.0), fr.randf_range(-0.6, 1.0)))
-	sp("face_b", Vector4(fr.randf_range(-0.8, 1.0), fr.randf_range(-0.8, 1.0), fr.randf_range(-0.5, 1.0), 0.0))
 	sp("stubble", [0.92, 0.85, 0.9, 0.95, 0.9, [0.0, 0.45, 0.75][fr.randi() % 3]][clampi(int(l.get("hair_style", 0)), 0, 5)])
-	sp("beard", float(l.get("beard", 0.0)))
+	var brd := float(l.get("beard", 0.0))
+	sp("beard", brd)
+	if face_mat:
+		var kr := RandomNumberGenerator.new()
+		kr.seed = hash("kas%d" % int(l.get("face", 0)))
+		var ks := Vector4.ZERO
+		ks[kr.randi() % 4] = 1.0
+		face_mat.set_shader_parameter("kas_sec", ks)
+		# tam sakal, top sakal, ince çerçeve, bıyık; sakalsızda kirli sakal kişiye göre değişir
+		var bicim: int = [0, 0, 0, 1, 1, 2, 3][kr.randi() % 7] if brd > 0.0 else 0
+		face_mat.set_shader_parameter("sakal", Vector4([0.0, 0.74, 1.0][0 if brd <= 0.0 else (1 if brd < 0.6 else 2)], bicim, kr.randf_range(0.15, 0.9), 0.0))
+		var ir: Array = [0, 1, 2, 0, 1, 3] if sk >= 2 else [0, 1, 3, 4, 5, 1]
+		if sk >= 4:
+			ir = [2, 2, 0]
+		elif hc in [0, 1, 5]:
+			ir = [0, 1, 2, 0, 3, 0]        # koyu saçlıda mavi göz yok denecek kadar az
+		face_mat.set_shader_parameter("iris_c", IRIS[ir[kr.randi() % ir.size()]])
+		face_mat.set_shader_parameter("cil", kr.randf_range(0.5, 1.0) if sk == 0 and (hc in [3, 4] or kr.randf() < 0.2) else 0.0)
+		face_mat.set_shader_parameter("ben", kr.randf_range(0.1, 1.0) if kr.randf() < 0.35 else 0.0)
 	var h := float(l.get("height", 1.0))
 	scale = Vector3(h, h, h)
 	# Vücut yapısı: -1 ince … +1 iri (omuz/göğüs genişliği, kol ve uyluk kalınlığı)
@@ -314,6 +319,50 @@ func set_wet(w: float) -> void:
 func set_glow(g: float) -> void:
 	sp("glow", g)
 
+## 3.32 saç: kısa kabuk (yanlar, ense) + biçime göre tutam kartları. Bütün kafaların kafa derisi ortak olduğundan saç ağları da ortak.
+## Biçim: 0 dokulu kısa, 1 yana taralı, 2 arkaya kabarık, 3 kıvırcık, 4 orta boy dağınık; -1 yalnız kısa kabuk (makineyle kesilmiş), -2 kazınmış.
+static func sac_bicim(look: Dictionary) -> int:
+	var hs := clampi(int(look.get("hair_style", 0)), 0, HAIR_STYLES - 1)
+	var h := absi(hash("sacb%d" % int(look.get("face", 0))))
+	if hs == 5:
+		return -2
+	if int(look.get("skin", 1)) >= 4:
+		return [-1, 3, -1, 3, 3][hs] if h % 5 > 0 else 0        # koyu tende düz saç seyrek
+	if hs == 0:
+		return [0, 0, -1][h % 3]
+	return hs
+
+func _sac(look: Dictionary, lod: int, shadows: bool) -> void:
+	var b := sac_bicim(look)
+	if b == -2:
+		return
+	var h := absi(hash("sacu%d" % int(look.get("face", 0))))
+	var u := float(h % 100) / 100.0
+	var koyu: bool = int(look.get("skin", 1)) >= 4
+	var cut: Vector4 = {-1: Vector4(lerpf(0.004, 0.009, u), lerpf(0.0008, 0.0035, u), 0.3, 1.0 if koyu else 0.0), 0: Vector4(0.010, lerpf(0.0012, 0.004, u), 0.5, 0.0),
+		1: Vector4(0.011, 0.006, 0.6, 0.0), 2: Vector4(0.009, lerpf(0.001, 0.003, u), 0.5, 0.0), 3: Vector4(0.012, lerpf(0.002, 0.008, u), 0.2, 1.0), 4: Vector4(0.012, 0.010, 0.6, 0.0)}[b]
+	var sol: float = {-1: 0.9 if h % 3 > 0 else 0.3, 0: 0.95, 1: 0.25, 2: 1.0, 3: 0.8, 4: 0.0}[b]
+	if face_mat:
+		face_mat.set_shader_parameter("solma", sol)
+	for far in ([0, 1] if lod == 0 else [1]):
+		for tur in ([0] if b < 0 else ([0, 1] if far == 0 else [1])):      # uzakta tek çizim: yanları gövdedeki saç boyası kapatır
+			var mt := _mat("res://shaders/player_sac.gdshader")
+			mt.set_shader_parameter("strand_tex", _res("res://assets/players/tex/strand.png"))
+			mt.set_shader_parameter("tutam_tex", _res("res://assets/players/tex/tutam.png"))
+			mt.set_shader_parameter("kabuk", (8.0 if far == 0 else 1.0) if tur == 0 else 0.0)
+			mt.set_shader_parameter("cut", cut)
+			mt.set_shader_parameter("solma", sol)
+			var mi := _part(_res("res://assets/players/kabuk_%d.res" % far if tur == 0 else "res://assets/players/sac_%d_%d.res" % [b, far]), shadows and far == 1 and tur == 1, mt)
+			if lod == 0:
+				if far == 0:
+					mi.visibility_range_end = LOD_DIST
+					mi.visibility_range_end_margin = 2.0
+				else:
+					mi.visibility_range_begin = LOD_DIST
+					mi.visibility_range_begin_margin = 2.0
+			if hair_inst == null or tur == 1:
+				hair_inst = mi
+
 ## 3.31 Yüz canlılığı: yalnız yakın çekimde (tören, sevinç, tekrar, menü) çalışır; oyun kamerasında hiç maliyeti yok.
 ## Göz kırpar; golü atan bağırır, kaçıran kaşını çatar, vuruşta ve depar atarken yüzü gerilir. Forma koşuda dalgalanır.
 func life(d: float, a: String, spd: float) -> void:
@@ -324,7 +373,7 @@ func life(d: float, a: String, spd: float) -> void:
 		if expr != Vector4.ZERO or _flut > 0.0:
 			expr = Vector4.ZERO
 			_flut = 0.0
-			nm.set_shader_parameter("face_e", expr)
+			face_mat.set_shader_parameter("face_e", expr)
 			nm.set_shader_parameter("flutter", 0.0)
 		return
 	var t := Vector4(0.0, 0.0, 0.0, 0.0)
@@ -344,8 +393,8 @@ func life(d: float, a: String, spd: float) -> void:
 	var e := expr
 	if _blink_t < 0.0:
 		e.x = maxf(e.x, sin(-_blink_t / 0.14 * PI))
-	nm.set_shader_parameter("face_e", e)
-	nm.set_shader_parameter("head_b", skel.get_bone_global_pose(B_HEAD).basis.orthonormalized())
+	face_mat.set_shader_parameter("face_e", e)
+	face_mat.set_shader_parameter("head_b", skel.get_bone_global_pose(B_HEAD).basis.orthonormalized())
 	_flut = lerpf(_flut, clampf((spd - 1.5) / 6.0, 0.0, 1.0), 1.0 - exp(-5.0 * d))
 	nm.set_shader_parameter("flutter", _flut)
 
@@ -385,8 +434,6 @@ const SKIN_AVG_FACE := [Vector3(0.65, 0.24, 0.16), Vector3(0.539, 0.229, 0.163),
 # Uyumluluk (GLES) çizicisi doku rengini doğrusala çevirmeden verir: aynı ortalamaların sRGB karşılıkları
 const SKIN_AVG_GL := [Vector3(0.851, 0.634, 0.522), Vector3(0.768, 0.594, 0.502), Vector3(0.461, 0.313, 0.23), Vector3(0.768, 0.594, 0.502)]
 const SKIN_AVG_FACE_GL := [Vector3(0.819, 0.506, 0.422), Vector3(0.755, 0.502, 0.43), Vector3(0.289, 0.182, 0.134), Vector3(0.759, 0.506, 0.433)]
-const HAIR_TEX := ["res://assets/players/tex/hair_short02.png", "res://assets/players/tex/hair_short04.png",
-	"res://assets/players/tex/hair_short01.png", "res://assets/players/tex/hair_afro01.png", "res://assets/players/tex/hair_short03.png"]
 static var _cache := {}
 
 static func _res(path: String) -> Resource:

@@ -345,3 +345,8 @@
   export_presets iki ayarda da). Ses: tribün sesi önceden hazırlanmış 3 döngü (`tools/audio/make_sfx.py`); eskiden her kare GDScript'te örnek
   üretiliyordu. Araçlar: `_look_shot.gd` (PART=line/play/goal), `_skill_shot.gd` (MV=...), `_face_shot.gd` (EXPR=...). Görünüm kararını Mobile (Vulkan)
   çizicide ver; gl_compatibility teni ve çimi daha parlak gösterir (`SKIN_AVG_GL`). validate: `SKILL PATHS OK`, `VIBRATION OK`, `SHIRT NAME OK`.
+- 3.32.0 (code 68, sahip 2026-12-24: "Yüzleri daha da geliştir"): yakın gövde ağları (`body_V_0`) artık kafasız; kafa ayrı ağ (`kafa_0..14`,
+  tene göre `PlayerModel.KAFA`) ve ayrı gölgelendirici `player_face.gdshader` (gözenek, kan rengi, ten altı ışık, iris, diş, kaş/sakal telleri;
+  kendi `light()`'ı var, boyunda gövdeyle aynı arka/kenar ışığı şart). Saç: `kabuk_L` (kısa kabuk) + `sac_B_L` (tutam kartları),
+  `player_sac.gdshader`; uzakta tek çizim. Eski `hair_*`, `crop_*`, `player_hair/crop.gdshader` ve `face_a/b` silindi. Üretim:
+  `tools/players/yuz/` (README), kontrol: `_portre.gd`. Yüzler uydurmadır, gerçek futbolcu yok. Cihazda denenmedi.

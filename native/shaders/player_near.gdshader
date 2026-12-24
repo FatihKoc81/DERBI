@@ -69,11 +69,6 @@ void fragment() {
 	} else if (pt == 5) {
 		col = (rp.y > 1.1 ? shirt_a : (rp.y > 0.8 ? shirt_a : shorts_c)) * 0.22;
 		rough = 0.95; spec = 0.05;
-	} else if (pt == 13) {
-		vec4 h = texture(brow_tex, UV);
-		if (h.a < 0.34) discard;
-		col = mix(skin_c * 0.35, hair_c * 0.85 + skin_c * 0.05, smoothstep(0.34, 0.75, h.a));
-		rough = 0.8;
 	} else if (pt == 15) {
 		vec4 h = texture(lash_tex, UV);
 		if (h.a < 0.62) discard;
@@ -151,7 +146,7 @@ void fragment() {
 		col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.86);
 	}
 	// 3.31: gerçekçi yansıtma düzeyi: ten ve kumaş gündüz güneşinde beyaza yanmaz
-	col *= skin ? mix(0.85, 0.52, smoothstep(0.02, 0.35, dot(skin_c, vec3(0.3, 0.59, 0.11)))) : (pt == 14 ? 0.8 : 0.7);
+	col *= skin ? mix(0.85, 0.56, smoothstep(0.02, 0.35, dot(skin_c, vec3(0.3, 0.59, 0.11)))) : (pt == 14 ? 0.8 : 0.7);
 	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// ortam kapanması: çene altı, koltuk altı, göz çukuru, paça içi; dolaylı ışığı tam, doğrudan ışığı kısmen kısar
 	aok = clamp(aok, 0.0, 1.0);
