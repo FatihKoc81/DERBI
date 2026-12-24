@@ -19,7 +19,7 @@ void fragment() {
 		rim = 0.1;
 	}
 	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	col *= roof_tint(roof_shadow(wpos));
+	col *= roof_tint_p(roof_shadow(wpos));
 	ALBEDO = col;
 	ROUGHNESS = mix(rough, rough * 0.55, wet);
 	SPECULAR = spec;

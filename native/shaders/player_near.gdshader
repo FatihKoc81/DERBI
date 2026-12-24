@@ -155,7 +155,7 @@ void fragment() {
 	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// ortam kapanması: çene altı, koltuk altı, göz çukuru, paça içi; dolaylı ışığı tam, doğrudan ışığı kısmen kısar
 	aok = clamp(aok, 0.0, 1.0);
-	col *= roof_tint(roof_shadow(wpos)) * mix(0.7, 1.0, aok);
+	col *= roof_tint_p(roof_shadow(wpos)) * mix(0.7, 1.0, aok);
 	NORMAL = nn;
 	ALBEDO = col;
 	AO = aok;
