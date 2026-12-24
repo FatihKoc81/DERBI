@@ -1568,6 +1568,7 @@ func _setting_text(k: String) -> String:
 		"yorum": return "SESLİ YORUM: " + ("AÇIK" if GS.commentary_voice else "KAPALI")
 		"kol": return "KOL DÜZENİ: " + GS.PAD_LAYOUTS[GS.pad_layout]
 		"fps": return "KARE HIZI: " + GS.FPS_NAMES[GS.fps_mode]
+		"titresim": return "TİTREŞİM: " + ("AÇIK" if GS.vibration else "KAPALI")
 		"oto": return "OTOMATİK GRAFİK: " + ("AÇIK" if GS.auto_quality else "KAPALI")
 	return k
 
@@ -1589,7 +1590,7 @@ func _build_settings() -> void:
 	vb2.position = Vector2(860, 290)
 	vb2.add_theme_constant_override("separation", 12)
 	pg.add_child(vb2)
-	for k in ["kol", "fps", "oto"]:
+	for k in ["kol", "fps", "oto", "titresim"]:
 		var key: String = k
 		settings_btns[key] = _button(vb2, _setting_text(key), func(): _cycle_setting(key), 720)
 	var kh := _label(vb2, "", 22, Color(0.75, 0.85, 1.0, 0.85))
@@ -1637,6 +1638,9 @@ func _cycle_setting(k: String) -> void:
 			GS.fps_mode = (GS.fps_mode + 1) % GS.FPS_NAMES.size()
 			GS.apply_fps()
 		"oto": GS.auto_quality = not GS.auto_quality
+		"titresim":
+			GS.vibration = not GS.vibration
+			GS.buzz("test")
 	settings_btns[k].text = _setting_text(k)
 	GS.save()
 

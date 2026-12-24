@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 66
-const VERSION_NAME := "3.30.1"
+const VERSION_CODE := 67
+const VERSION_NAME := "3.31.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -43,6 +43,7 @@ const PAD_LAYOUTS := ["STANDART", "KLASİK"]
 var pad_layout := 0               # 0: A pas, X şut, B orta, Y ara pas  1 (PS/FIFA düzeni): A pas, B şut, X orta, Y ara pas
 const FPS_NAMES := ["60 FPS", "30 FPS (PİL)", "EKRAN HIZI"]
 var fps_mode := 0                 # 2.3.0: varsayılan 60 FPS (120 Hz ekranlarda ısınma/pil)
+var vibration := true             # golde telefon (ve kol) titreşimi
 var auto_quality := true          # maçta FPS düşükse grafik bir kademe iner (sonraki maçtan geçerli)
 var league: Dictionary = {}
 var cup: Dictionary = {}
@@ -191,6 +192,7 @@ func _load() -> void:
 	pad_layout = clampi(int(cfg.get_value("ayar", "kol_duzeni", pad_layout)), 0, PAD_LAYOUTS.size() - 1)
 	fps_mode = clampi(int(cfg.get_value("ayar", "fps", fps_mode)), 0, FPS_NAMES.size() - 1)
 	auto_quality = bool(cfg.get_value("ayar", "oto_grafik", auto_quality))
+	vibration = bool(cfg.get_value("ayar", "titresim", vibration))
 	home_team = int(cfg.get_value("ayar", "ev", home_team))
 	away_team = int(cfg.get_value("ayar", "dep", away_team))
 	wins = int(cfg.get_value("rekor", "g", 0))
@@ -230,6 +232,7 @@ func save() -> void:
 	cfg.set_value("ayar", "kol_duzeni", pad_layout)
 	cfg.set_value("ayar", "fps", fps_mode)
 	cfg.set_value("ayar", "oto_grafik", auto_quality)
+	cfg.set_value("ayar", "titresim", vibration)
 	# Lig/kupa maçı sırasında hızlı maç seçimleri bozulmasın (menü "pick" ile geri yükler)
 	var pk: Array = get_meta("pick") if has_meta("pick") else [home_team, away_team]
 	cfg.set_value("ayar", "ev", pk[0])
@@ -240,6 +243,33 @@ func save() -> void:
 	cfg.set_value("rekor", "ag", goals_for)
 	cfg.set_value("rekor", "yg", goals_against)
 	cfg.save(CFG_PATH)
+
+# --- 3.31 titreşim (sahip 2026-12-24: "Gol olunca telefon titresin"). Desen: [saniye, süre ms, güç 0..1]
+const BUZZ := {
+	"goal": [[0.0, 380, 1.0], [0.52, 180, 0.8], [0.8, 180, 0.8], [1.08, 420, 1.0]],     # kendi golün
+	"concede": [[0.0, 260, 0.7]],                                                        # yediğin gol
+	"test": [[0.0, 200, 0.9]],
+}
+var buzz_log: Array = []          # doğrulama: son desenin atımları
+var _buzz_id := 0
+## Telefonu titretir; bağlı kol varsa kolu da. AYARLAR > TİTREŞİM kapalıysa hiçbir şey yapmaz.
+func buzz(kind: String) -> void:
+	if not vibration or not BUZZ.has(kind):
+		return
+	_buzz_id += 1
+	var id := _buzz_id
+	buzz_log.clear()
+	for b: Array in BUZZ[kind]:
+		if float(b[0]) > 0.0:
+			get_tree().create_timer(float(b[0]), true, false, true).timeout.connect(func(): if id == _buzz_id and vibration: _pulse(int(b[1]), float(b[2])))
+		else:
+			_pulse(int(b[1]), float(b[2]))
+
+func _pulse(ms: int, amp: float) -> void:
+	buzz_log.append([ms, amp])
+	Input.vibrate_handheld(ms, amp)
+	for d in Input.get_connected_joypads():
+		Input.start_joy_vibration(d, amp * 0.6, amp, ms / 1000.0)
 
 # --- Giriş haritası: device = -1 => tüm kollar (TV kumandası 0 olabilir). ---
 func _key(code: int) -> InputEventKey:

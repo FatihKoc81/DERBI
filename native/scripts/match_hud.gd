@@ -463,6 +463,8 @@ func _center_lbl(l: Label) -> void:
 
 func banner(text: String, t: float) -> void:
 	banner_lbl.text = text
+	banner_lbl.offset_top = 200.0
+	banner_lbl.offset_bottom = 290.0
 	banner_lbl.visible = text != ""
 	_center_lbl(banner_lbl)
 	banner_t = t
@@ -530,6 +532,9 @@ func halftime_hide() -> void:
 
 func goal_banner(team_short: String, scorer: String, minute: int) -> void:
 	banner("GOOOL!  %s\n%s  %d'" % [team_short, scorer, minute], 3.0)
+	# 3.31: yazı alt üçte birde: yakın çekimde golü atanın yüzünü kapatmaz
+	banner_lbl.offset_top = 800.0
+	banner_lbl.offset_bottom = 890.0
 
 func say(text: String, important := false) -> void:
 	say_lbl.text = text

@@ -334,3 +334,14 @@
 - Testlerden geçen her değişiklik doğrudan varsayılan dala (`main`) birleştirilir ve gönderilir.
 - "Birleştireyim mi?", "main'e alayım mı?" gibi onay soruları sorulmaz; PR açılmaz (sahip ayrıca isterse açılır).
 - Testler/derleme geçmezse birleştirilmez; hata düzeltilir, tekrar test edilir.
+- 3.31.0 (code 67, sahip 2026-12-24: "Gerçek PlayStation havası olsun. Oyuncuların yüzleri topun ilerleyişi, çalım... R2 çalım... Ama oyun
+  donmasın... Gol olunca telefon titresin"): oyuncu ağı yeniden (`tools/players/kit.py`: bol forma, kol ağzı/paça/yaka astarı, katmanlı kısa saç
+  `crop_V_L.res`, köşe başına ortam kapanması; `CUSTOM0` = dinlenme konumu + kapanma). `PlayerModel.mats`: uzak `player.gdshader` (24 m ötesi),
+  yakın `player_near.gdshader`, saç `player_hair/crop.gdshader`; ortak kod `player_common.gdshaderinc`; parametre hepsine `sp()` ile yazılır.
+  Kişiye özgü yüz (`face_a/b`), yüz ifadesi (`face_e`, `head_b`, `PlayerModel.life`: göz kırpma, golde bağırma, yalnız `near_cam` iken).
+  Forma arkası isim+numara levhası (`plate_*`, tek doku, bütün oyuncular). R2: `SKILL_MOVES` + `_skill_ball` (topun yolu) + `_skill_pose`
+  (`_foot_to` ters kinematik: ayak topa gerçekten değer); geri analog drag/cruyff, basılı R2 + boş analog top saklama (`shield_t`). Top: `Ball.om`
+  gerçek dönüş (kayma → yuvarlanma), zemin sekmesi, hız izi `ball_trail.gdshader`, yakında gerçek ölçü. Titreşim `GS.buzz` (ayar `titresim`, izin
+  export_presets iki ayarda da). Ses: tribün sesi önceden hazırlanmış 3 döngü (`tools/audio/make_sfx.py`); eskiden her kare GDScript'te örnek
+  üretiliyordu. Araçlar: `_look_shot.gd` (PART=line/play/goal), `_skill_shot.gd` (MV=...), `_face_shot.gd` (EXPR=...). Görünüm kararını Mobile (Vulkan)
+  çizicide ver; gl_compatibility teni ve çimi daha parlak gösterir (`SKIN_AVG_GL`). validate: `SKILL PATHS OK`, `VIBRATION OK`, `SHIRT NAME OK`.
