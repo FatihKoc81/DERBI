@@ -1,0 +1,35 @@
+yükleme 485 ms
+ortanca 77.5 ms, %99 869.4 ms, en kötü 20236.2 ms
+TAKILMA 20236 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 53, 0, 23]
+TAKILMA 1793 ms  1 intro/ t=0.3
+TAKILMA 607 ms  3 intro/ t=0.6
+TAKILMA 597 ms  4 intro/ t=0.7
+TAKILMA 559 ms  5 intro/ t=0.8
+TAKILMA 869 ms  6 intro/ t=1.0
+TAKILMA 555 ms  8 intro/ t=1.2
+TAKILMA 529 ms  9 intro/ t=1.4
+TAKILMA 515 ms  10 intro/ t=1.5
+TAKILMA 507 ms  11 intro/ t=1.6
+TAKILMA 509 ms  13 intro/ t=1.9
+TAKILMA 233 ms  14 intro/ t=2.0
+TAKILMA 239 ms  16 intro/ t=2.2
+TAKILMA 194 ms  17 intro/ t=2.4
+TAKILMA 218 ms  85 goal/ t=1.3
+TAKILMA 312 ms  135 play/ t=0.5  derleme (ağ, yüzey, çizim, uzman) [0, 53, 0, 23] → [0, 53, 0, 24]
+TAKILMA 213 ms  136 play/ t=0.7
+TAKILMA 327 ms  167 play/ t=2.8  derleme (ağ, yüzey, çizim, uzman) [0, 53, 0, 24] → [0, 53, 0, 25]
+TAKILMA 218 ms  168 play/ t=2.9
+yükleme 199 ms
+ortanca 80.3 ms, %99 789.4 ms, en kötü 1177.6 ms
+TAKILMA 1157 ms  0 intro/ t=0.2  derleme (ağ, yüzey, çizim, uzman) [] → [0, 53, 0, 23]
+TAKILMA 1178 ms  1 intro/ t=0.3
+TAKILMA 553 ms  2 intro/ t=0.4
+TAKILMA 585 ms  3 intro/ t=0.6
+TAKILMA 583 ms  4 intro/ t=0.7
+TAKILMA 530 ms  5 intro/ t=0.8
+TAKILMA 789 ms  6 intro/ t=1.0
+TAKILMA 504 ms  8 intro/ t=1.2
+TAKILMA 500 ms  9 intro/ t=1.4
+TAKILMA 471 ms  10 intro/ t=1.5
+TAKILMA 465 ms  11 intro/ t=1.6
+TAKILMA 449 ms  12 intro/ t=1.8
