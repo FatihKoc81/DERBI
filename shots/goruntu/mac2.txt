@@ -22,13 +22,25 @@ ERROR: Parameter "synth" is null.
        [0] _tts_setup (res://scripts/match_hud.gd:555)
        [1] setup (res://scripts/match_hud.gd:78)
        [2] _ready (res://scripts/match.gd:182)
-       [3] _run (res://scripts/_portre.gd:13)
-SURE hazır 1839
-SURE kur 1840
-SURE 0 7917
-SURE kur 7922
-SURE 1 12761
-SURE kur 12767
-SURE 2 16529
-SURE kur 16539
-SURE 3 20459
+       [3] _run (res://scripts/_perf_ab.gd:27)
+hepsi            616.7 ms  çizim 55+24 üçgen 102901
+-zemin          -307.5 ms  çizim 54+24 üçgen 102899
+-seyirci         -10.8 ms  çizim 54+24 üçgen 65141
+-tribun           -6.1 ms  çizim 48+24 üçgen 97393
+-kart_saç        -20.6 ms  çizim 49+13 üçgen 94369
+-kabuk            -0.7 ms  çizim 54+24 üçgen 102251
+-yüz              -0.4 ms  çizim 55+24 üçgen 102901
+-yakın_gövde       0.2 ms  çizim 55+24 üçgen 102901
+-uzak_gövde      -61.1 ms  çizim 48+12 üçgen 53810
+-pano             -2.3 ms  çizim 48+24 üçgen 102757
+-yazı              0.1 ms  çizim 49+24 üçgen 102811
+-top_vb          -11.9 ms  çizim 36+23 üçgen 101777
+-parlama         -92.5 ms  çizim 55+24 üçgen 102901
+-renk ayarı        0.4 ms  çizim 55+24 üçgen 102901
+-sis             190.0 ms  çizim 55+24 üçgen 102901
+-gökyüzü          -8.1 ms  çizim 55+24 üçgen 102901
+-gölge           -65.7 ms  çizim 55+0 üçgen 102901
+-arayüz           -2.1 ms  çizim 55+24 üçgen 102901
+-fxaa              2.3 ms  çizim 55+24 üçgen 102901
+ölçek 0.7       -198.4 ms  çizim 55+24 üçgen 102901
+ölçek 0.5       -307.2 ms  çizim 55+24 üçgen 102901
