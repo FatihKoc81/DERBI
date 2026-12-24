@@ -454,7 +454,7 @@ func _draw_home_info() -> void:
 	var lg: Dictionary = GS.league
 	var ti: int = int(lg.team) if not lg.is_empty() else GS.home_team
 	UiArt.crest(c, o + Vector2(190, 56) * sc, 60.0 * sc, ti, false)
-	c.draw_string(f, o + Vector2(235, 51) * sc, str(Teams.get_team(ti).name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 260.0 * sc, int(24 * sc), Color.WHITE)
+	c.draw_string(f, o + Vector2(235, 51) * sc, str(Teams.get_team(ti).name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 260.0 * sc, int(24 * sc), Color.WHITE)
 	var sub := "ÇEVRİMDIŞI  •  KARİYER"
 	if not lg.is_empty():
 		sub = "SEZON %d  •  %d. SIRA" % [int(lg.season), Competition.position_of(lg, ti)]
@@ -473,7 +473,7 @@ func _draw_profile() -> void:
 	UiArt.glass(c, Rect2(Vector2.ZERO, c.size), 48, Color(0.05, 0.09, 0.2, 0.85), Color(0.02, 0.04, 0.1, 0.9), Color(0.5, 0.7, 1.0, 0.35))
 	UiArt.crest(c, Vector2(48, 48), 70, ti, false)
 	var f := ThemeDB.fallback_font
-	c.draw_string(f, Vector2(96, 42), str(Teams.get_team(ti).name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 330, 26, Color.WHITE)
+	c.draw_string(f, Vector2(96, 42), str(Teams.get_team(ti).name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 330, 26, Color.WHITE)
 	var sub := "ÇEVRİMDIŞI  •  KARİYER"
 	if not lg.is_empty():
 		sub = "SEZON %d  •  %d. SIRA" % [int(lg.season), Competition.position_of(lg, ti)]
@@ -621,7 +621,7 @@ func _draw_team_card(card: Dictionary) -> void:
 	var f := ThemeDB.fallback_font
 	c.draw_string(f, Vector2(0, 46), card.head, HORIZONTAL_ALIGNMENT_CENTER, w, 24, Color(0.75, 0.85, 1.0))
 	UiArt.crest(c, Vector2(w * 0.5, 150), 170, ti)
-	var nm := str(tm.name).to_upper()
+	var nm := str(tm.name).replace("i", "İ").to_upper()
 	c.draw_string_outline(f, Vector2(0, 288), nm, HORIZONTAL_ALIGNMENT_CENTER, w, 40, 8, Color(0, 0, 0, 0.7))
 	c.draw_string(f, Vector2(0, 288), nm, HORIZONTAL_ALIGNMENT_CENTER, w, 40, Color.WHITE)
 	var ovr := Teams.team_overall(ti)
@@ -873,8 +873,8 @@ func _build_plan() -> void:
 		pg.set_meta("tab_" + key, b)
 		tab_btns.append(b)
 		ti += 1
-	var hn := str(ht.name).to_upper()
-	var an := str(at.name).to_upper()
+	var hn := str(ht.name).replace("i", "İ").to_upper()
+	var an := str(at.name).replace("i", "İ").to_upper()
 	var hf := _user_form(GS.home_team)
 	var hb := HBoxContainer.new()
 	hb.position = Vector2(60, 184)
@@ -1008,7 +1008,7 @@ func _draw_form_row(c: Control, ti: int, row: Dictionary, pos: int) -> void:
 	var f := ThemeDB.fallback_font
 	UiArt.glass(c, Rect2(Vector2(0, 8), c.size - Vector2(0, 16)), 16, Color(1, 1, 1, 0.05), Color(0, 0, 0, 0.2), Color(1, 1, 1, 0.1))
 	UiArt.crest(c, Vector2(90, c.size.y * 0.5), 150, ti)
-	c.draw_string(f, Vector2(190, 70), str(Teams.get_team(ti).name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 600, 36, Color.WHITE)
+	c.draw_string(f, Vector2(190, 70), str(Teams.get_team(ti).name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 600, 36, Color.WHITE)
 	if row.is_empty():
 		return
 	c.draw_string(f, Vector2(190, 120), "%d. SIRA   •   %d PUAN   •   %dG %dB %dM   •   GOL %d-%d" % [pos, int(row.p), int(row.g), int(row.b), int(row.m), int(row.ag), int(row.yg)], HORIZONTAL_ALIGNMENT_LEFT, 1000, 26, Color(0.8, 0.88, 1.0))
@@ -1088,7 +1088,7 @@ func _build_squad() -> void:
 	head.draw.connect(func():
 		var f := ThemeDB.fallback_font
 		UiArt.crest(head, Vector2(60, 50), 96, ti, false)
-		head.draw_string(f, Vector2(130, 46), str(tm.name).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 800, 38, Color.WHITE)
+		head.draw_string(f, Vector2(130, 46), str(tm.name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 800, 38, Color.WHITE)
 		head.draw_string(f, Vector2(130, 84), "%s  •  %s  •  %s  •  GÜÇ %d" % [tm.city, form, Teams.STYLES.get(tm.style, "Dengeli"), Teams.team_overall(ti)], HORIZONTAL_ALIGNMENT_LEFT, 1000, 24, Color(0.75, 0.85, 1.0))
 		UiArt.stars(head, Vector2(1400, 50), 16, Teams.team_overall(ti)))
 	var tbl := Control.new()
@@ -1196,7 +1196,7 @@ func _build_league() -> void:
 	vb.add_theme_constant_override("separation", 12)
 	pg.add_child(vb)
 	var weeks := Competition.league_weeks(lg)
-	_label(vb, "SEZON %d  •  %s" % [int(lg.season), Teams.get_team(me).name.to_upper()], 30, Color(1, 0.85, 0.3))
+	_label(vb, "SEZON %d  •  %s" % [int(lg.season), Teams.get_team(me).name.replace("i", "İ").to_upper()], 30, Color(1, 0.85, 0.3))
 	var first: Button
 	if lg.done:
 		var champ: int = int(tbl[0].team)
@@ -1276,7 +1276,7 @@ func _build_cup() -> void:
 	vb.position = Vector2(1280, 262)
 	vb.add_theme_constant_override("separation", 12)
 	pg.add_child(vb)
-	_label(vb, "KUPA  •  %s" % Teams.get_team(me).name.to_upper(), 30, Color(1, 0.85, 0.3))
+	_label(vb, "KUPA  •  %s" % Teams.get_team(me).name.replace("i", "İ").to_upper(), 30, Color(1, 0.85, 0.3))
 	var first: Button
 	if cp.done:
 		var champ := int(cp.champion)
@@ -1500,7 +1500,7 @@ func _refresh_tactics() -> void:
 		if tactic_btns[k] is Button:
 			tactic_btns[k].text = _tactic_text(k)
 	if pitch_view:
-		(pitch_view.get_meta("title") as Label).text = "%s  •  %s" % [str(Teams.get_team(_tactic_team()).name).to_upper(), _user_form(_tactic_team())]
+		(pitch_view.get_meta("title") as Label).text = "%s  •  %s" % [str(Teams.get_team(_tactic_team()).name).replace("i", "İ").to_upper(), _user_form(_tactic_team())]
 		pitch_view.queue_redraw()
 		(pages["tactics"].get_meta("bars") as Control).queue_redraw()
 
@@ -1569,7 +1569,8 @@ func _setting_text(k: String) -> String:
 		"kol": return "KOL DÜZENİ: " + GS.PAD_LAYOUTS[GS.pad_layout]
 		"fps": return "KARE HIZI: " + GS.FPS_NAMES[GS.fps_mode]
 		"titresim": return "TİTREŞİM: " + ("AÇIK" if GS.vibration else "KAPALI")
-		"oto": return "OTOMATİK GRAFİK: " + ("AÇIK" if GS.auto_quality else "KAPALI")
+		"oto": return "AKICILIK AYARI: " + ("OTOMATİK" if GS.auto_quality else "KAPALI")
+		"hiz": return "HIZ GÖSTERGESİ: " + ("AÇIK" if GS.hiz_goster else "KAPALI")
 	return k
 
 func _build_settings() -> void:
@@ -1590,7 +1591,7 @@ func _build_settings() -> void:
 	vb2.position = Vector2(860, 290)
 	vb2.add_theme_constant_override("separation", 12)
 	pg.add_child(vb2)
-	for k in ["kol", "fps", "oto", "titresim"]:
+	for k in ["kol", "fps", "oto", "hiz", "titresim"]:
 		var key: String = k
 		settings_btns[key] = _button(vb2, _setting_text(key), func(): _cycle_setting(key), 720)
 	var kh := _label(vb2, "", 22, Color(0.75, 0.85, 1.0, 0.85))
@@ -1624,7 +1625,9 @@ func _cycle_setting(k: String) -> void:
 		"zorluk": GS.difficulty = (GS.difficulty + 1) % GS.DIFF_NAMES.size()
 		"sure": GS.duration_idx = (GS.duration_idx + 1) % GS.DURATIONS.size()
 		"kamera": GS.camera_mode = (GS.camera_mode + 1) % GS.CAMERA_NAMES.size()
-		"kalite": GS.quality = (GS.quality + 1) % GS.QUALITY_NAMES.size()
+		"kalite":
+			GS.quality = (GS.quality + 1) % GS.QUALITY_NAMES.size()
+			GS.hiz.sifirla()
 		"saat":
 			GS.time_of_day = (GS.time_of_day + 1) % 3
 			GS.night = GS.time_of_day == 2
@@ -1637,7 +1640,10 @@ func _cycle_setting(k: String) -> void:
 		"fps":
 			GS.fps_mode = (GS.fps_mode + 1) % GS.FPS_NAMES.size()
 			GS.apply_fps()
-		"oto": GS.auto_quality = not GS.auto_quality
+		"oto":
+			GS.auto_quality = not GS.auto_quality
+			GS.hiz.sifirla()
+		"hiz": GS.hiz_goster = not GS.hiz_goster
 		"titresim":
 			GS.vibration = not GS.vibration
 			GS.buzz("test")

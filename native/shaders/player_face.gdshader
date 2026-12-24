@@ -58,6 +58,7 @@ void fragment() {
 		scl = mix(vec3(0.52, 0.475, 0.445), scl, 0.35) * 0.80;
 		scl = mix(scl, scl * vec3(1.0, 0.72, 0.66), smoothstep(1.7, 2.35, r) * 0.6);
 		col = mix(ir, scl, smoothstep(0.95, 1.06, r));
+		col *= mix(1.0, 0.72, smoothstep(0.95, 1.06, r));      // 3.33: göz akı parlak değil, faltaşı bakış olmasın
 		// üst kapağın ve kirpiğin göze düşen gölgesi
 		col *= mix(0.30, 1.0, smoothstep(1.6925, 1.6835, rp.y)) * mix(0.75, 1.0, smoothstep(0.0165, 0.024, ax) * smoothstep(0.0475, 0.040, ax));
 		rough = 0.08;
@@ -86,7 +87,7 @@ void fragment() {
 		// çil, ben
 		if (cil > 0.0) {
 			float f = smoothstep(0.66, 0.8, vnoise(rp.xy * 980.0)) * exp(-pow((ax - 0.03) / 0.035, 2.0) - pow((rp.y - 1.655) / 0.02, 2.0)) * smoothstep(0.1, 0.13, rp.z);
-			col *= mix(vec3(1.0), vec3(0.74, 0.58, 0.48), f * cil);
+			col *= mix(vec3(1.0), vec3(0.86, 0.74, 0.66), f * cil * near_k);
 		}
 		if (ben > 0.0) {
 			vec2 bp = vec2(fract(ben * 7.31) * 0.08 - 0.04, 1.60 + fract(ben * 3.77) * 0.075);
@@ -153,7 +154,7 @@ void fragment() {
 		rough = mix(0.6, rough, ten_k);
 		spec *= mix(0.12, 1.0, smoothstep(0.0008, 0.0032, abs(rp.y - (1.6106 - 3.0 * ax * ax)) + smoothstep(0.030, 0.038, ax)));      // dudak arası parlamaz
 		spec = mix(mix(0.15, 0.3, smoothstep(0.03, 0.3, lumk)), spec, ten_k);
-		col *= mix(0.85, 0.56, smoothstep(0.02, 0.35, lumk));
+		col *= mix(0.85, 0.50, smoothstep(0.02, 0.35, lumk));
 	}
 	if (mode < 0.5 && pt == 0) { spec = 0.0; rough = 1.0; }
 	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

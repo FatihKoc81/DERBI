@@ -207,7 +207,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.ambient_light_sky_contribution = 0.55 if t != 2 else 0.25
 	env.ambient_light_color = amb
 	# 3.31: gölgede kalan yüzler ve formalar telefonda kararıyordu; dolaylı ışık arttı
-	env.ambient_light_energy = [1.0, 1.05, 0.75][t] * (0.85 if rain else 1.0)
+	env.ambient_light_energy = [1.0, 1.05, 0.9][t] * (0.85 if rain else 1.0)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Sinematik ACES ton eşleme (konsol yayın görünümü): parlak alanlar doğal sıkışır, çim neon olmaz.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -250,10 +250,10 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 		fill.light_energy = 0.65
 	else:
 		# Projektör ışığı: yukarıdan, hafif açılı, gölgeli; karşıdan gölgesiz dolgu.
-		sun.rotation_degrees = Vector3(-66, -28, 0)
+		sun.rotation_degrees = Vector3(-47, -30, 0)      # 3.33: dik ışık göz çukurlarını karartıyordu
 		sun.light_color = Color(0.94, 0.97, 1.0)
-		sun.light_energy = 1.35
-		fill.rotation_degrees = Vector3(-60, 152, 0)
+		sun.light_energy = 1.3
+		fill.rotation_degrees = Vector3(-34, 58, 0)
 		fill.light_color = Color(0.9, 0.94, 1.0)
 		fill.light_energy = 0.55
 	sun.shadow_enabled = real_sun_shadow(q)
@@ -504,6 +504,20 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 				buf.append_array([x.x, 0.0, z.x, o.x, x.y, 1.0, z.y, o.y, x.z, 0.0, z.z, o.z,
 					col.r, col.g, col.b, 1.0, rng.randf(), rng.randf(), rng.randf(), 1.0 if away else 0.0])
 				n += 1
+	# 3.33: karışık sıra: akıcılık için seyirci azaltılınca (ilk n kart çizilir) boşluklar tribüne dağılır
+	if phone():
+		var sira := range(n)
+		for i in range(n - 1, 0, -1):
+			var j := rng.randi() % (i + 1)
+			var t: int = sira[i]
+			sira[i] = sira[j]
+			sira[j] = t
+		var kar := PackedFloat32Array()
+		for i in sira:
+			kar.append_array(buf.slice(i * 20, i * 20 + 20))
+		buf = kar
+	var tb := buf
+	buf = PackedFloat32Array()
 	# yedek kulübesindeki oyuncular da tribün kartı olarak (takım renginde)
 	for side in 2:
 		var cx := -10.0 if side == 0 else 10.0
@@ -513,6 +527,7 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 			buf.append_array([-1.0, 0.0, 0.0, o2.x, 0.0, 1.0, 0.0, o2.y, 0.0, 0.0, -1.0, o2.z,
 				col2.r, col2.g, col2.b, 1.0, rng.randf(), rng.randf(), 0.0, float(side)])
 			n += 1
+	buf.append_array(tb)
 	var qm := QuadMesh.new()
 	qm.size = Vector2(0.55, 1.15)
 	qm.center_offset = Vector3(0, 0.575, 0)
@@ -534,6 +549,7 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	root.add_child(mmi)
 	out["crowd"] = cm
 	out["fans"] = n
+	out["fans_mm"] = mm
 	# bayraklar (tribünlerde sallanan büyük bayraklar)
 	var fm := ShaderMaterial.new()
 	var fs := Shader.new()

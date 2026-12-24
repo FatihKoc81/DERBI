@@ -126,7 +126,7 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	_kit = k
 	model = PlayerModel.new()
 	add_child(model)
-	model.build(look, k, 0 if q >= 2 else 1, q >= 1)
+	model.build(look, k, 0, q >= 1)
 	model.set_number(number if role != "REF" else -1, PlayerModel.shirt_name(pname))
 	blob = MeshInstance3D.new()
 	var bp := PlaneMesh.new()
@@ -137,7 +137,7 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(blob)
 	# 3.4: gündüz/akşam gölge haritası kapalıyken (telefonda düşük/orta) güneşin düşürdüğü uzun oyuncu gölgesi
-	if Stadium.tod() != 2 and not Stadium.real_sun_shadow(q) and role != "_":
+	if Stadium.tod() != 2 and role != "_":
 		var ss := MeshInstance3D.new()
 		var sp := PlaneMesh.new()
 		sp.size = Vector2(7.5, 7.5)
@@ -145,6 +145,8 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 		ss.position.y = 0.013
 		ss.material_override = _sun_mat()
 		ss.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ss.visible = not Stadium.real_sun_shadow(q)
+		sun_plane = ss
 		add_child(ss)
 	# Gece projektörleri: dört köşe direğinden düşen soluk, uzamış gölgeler (gerçek maç yayını görünümü).
 	if q >= 1 and Stadium.tod() == 2 and role != "_":
@@ -220,7 +222,7 @@ func replace_identity(data: Dictionary) -> void:
 		model.queue_free()
 	model = PlayerModel.new()
 	add_child(model)
-	model.build(look, _kit, 0 if q >= 2 else 1, q >= 1)
+	model.build(look, _kit, 0, q >= 1)
 	model.set_number(number, PlayerModel.shirt_name(pname))
 	PlayerModel.plate_flush()
 	model.set_wet(wet)
@@ -313,6 +315,12 @@ void fragment() {
 		_sun = ShaderMaterial.new()
 		_sun.shader = sh
 	return _sun
+
+## 3.33: gerçek gölge maç içinde kapatılırsa (akıcılık) ayak dibi gölgesi koyulaşır, güneş gölgesi düz çizime geçer
+var sun_plane: MeshInstance3D
+static func golge_koyu(k: float) -> void:
+	if _blobs.has(0.26):
+		(_blobs[0.26] as ShaderMaterial).set_shader_parameter("strength", k)
 
 static func _blob_mat(strength: float) -> ShaderMaterial:
 	if not _blobs.has(strength):
@@ -505,6 +513,7 @@ var ip_cur := Vector3.ZERO
 var ip_vis := Vector3.INF
 
 var on_screen := true
+var su_adim := 0            # 3.33: ıslak zeminde ayak basışı sayacı
 ## Kaleci hazır duruş hedefi (Match ayarlar)
 var gk_tgt := 0.0
 func _process(d: float) -> void:

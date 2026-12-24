@@ -39,6 +39,7 @@ func _run() -> void:
 		md.position = Vector3(2.0, 0, 6.0)
 		md.rotation.y = (PI if _e("TERS", "0") == "1" else 0.0) + deg_to_rad(float(_e("YAW", "0"))) + [0.0, 0.5, -0.35, 0.8][k % 4]
 		md.near_cam = true
+		md.yakin(true)
 		md.pose("run", k * 0.7, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
 		if _e("EXPR", "") != "":
 			var ea := _e("EXPR", "").split_floats(",")
