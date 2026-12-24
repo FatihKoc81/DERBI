@@ -11,6 +11,8 @@ func _run() -> void:
 		gs.duration_idx = 0
 		var m: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 		root.add_child(m)
+		if OS.get_environment("HR") != "":
+			m.time_rate = m.HALF_GAME / float(OS.get_environment("HR"))
 		var fr := 0
 		while m.state != "fulltime" and fr < 40000:
 			await physics_frame

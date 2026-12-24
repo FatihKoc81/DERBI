@@ -206,7 +206,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.ambient_light_sky_contribution = 0.55 if t != 2 else 0.25
 	env.ambient_light_color = amb
 	# 3.31: gölgede kalan yüzler ve formalar telefonda kararıyordu; dolaylı ışık arttı
-	env.ambient_light_energy = [0.85, 1.05, 0.75][t] * (0.85 if rain else 1.0)
+	env.ambient_light_energy = [1.0, 1.05, 0.75][t] * (0.85 if rain else 1.0)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Sinematik ACES ton eşleme (konsol yayın görünümü): parlak alanlar doğal sıkışır, çim neon olmaz.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
@@ -238,8 +238,8 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 		sun.light_color = Color(1.0, 0.95, 0.86)
 		sun.light_energy = 1.4 if not rain else 0.75
 		fill.rotation_degrees = Vector3(-40, 150, 0)
-		fill.light_color = Color(0.7, 0.8, 1.0)
-		fill.light_energy = 0.5
+		fill.light_color = Color(0.93, 0.95, 1.0)      # nötr dolgu: gölgedeki yüzler boz/mavi görünmez
+		fill.light_energy = 0.95
 	elif t == 1:
 		sun.rotation_degrees = Vector3(-30, -55, 0)
 		sun.light_color = Color(1.0, 0.79, 0.58)

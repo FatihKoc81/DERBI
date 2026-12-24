@@ -1,5 +1,3 @@
 case $IS in
-goruntu) run line1 _look_shot PART=line TOD=1 & run play2 _look_shot PART=play TOD=2 & wait;;
-hizeski) git fetch -q --depth 1 origin main && git worktree add -f ../eski FETCH_HEAD; godot --headless --editor --path ../eski/native --quit >/dev/null 2>&1; D=../eski/native; olc;;
-hizyeni) D=native; olc;;
+goruntu) run line0 _look_shot PART=line TOD=0 & run play0 _look_shot PART=play TOD=0 & wait; run goal0 _look_shot PART=goal TOD=0;;
 esac
