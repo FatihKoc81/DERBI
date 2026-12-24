@@ -1,6 +1,0 @@
-eski_mac hepsi            370.5 ms  çizim 45+34 üçgen 102881
-yeni_mac hepsi            211.2 ms  çizim 45+34 üçgen 102881
-eski_toren hepsi           1774.2 ms  çizim 54+13 üçgen 349674
-yeni_toren hepsi            417.1 ms  çizim 52+34 üçgen 135459
-eski_mac hepsi            369.7 ms  çizim 45+34 üçgen 102881
-yeni_mac hepsi            205.8 ms  çizim 45+34 üçgen 102881
