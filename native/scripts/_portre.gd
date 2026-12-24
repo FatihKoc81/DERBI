@@ -1,5 +1,5 @@
 extends SceneTree
-## Geliştirici aracı (dışa aktarılmaz): gerçek maç ışığında yakın portreler, tek sayfada. SHOT_DIR, TOD, TAKIM (0..15), YAW (derece), EXPR, UZAK (m), BAS (ilk oyuncu)
+## Geliştirici aracı (dışa aktarılmaz): gerçek maç ışığında yakın portreler, tek sayfada. SHOT_DIR, TOD, TAKIM (0..15), YAW (derece), EXPR, UZAK (m), BAS (ilk oyuncu), TERS=1 (güneş arkada)
 func _initialize() -> void:
 	call_deferred("_run")
 func _e(k: String, d: String) -> String:
@@ -37,7 +37,7 @@ func _run() -> void:
 		md.build(d.look, m.team_data[0], 0)
 		md.set_number(d.number, d.name)
 		md.position = Vector3(2.0, 0, 6.0)
-		md.rotation.y = deg_to_rad(float(_e("YAW", "0"))) + [0.0, 0.5, -0.35, 0.8][k % 4]
+		md.rotation.y = (PI if _e("TERS", "0") == "1" else 0.0) + deg_to_rad(float(_e("YAW", "0"))) + [0.0, 0.5, -0.35, 0.8][k % 4]
 		md.near_cam = true
 		md.pose("run", k * 0.7, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
 		if _e("EXPR", "") != "":
@@ -46,7 +46,7 @@ func _run() -> void:
 			md.face_mat.set_shader_parameter("head_b", md.skel.get_bone_global_pose(PlayerModel.B_HEAD).basis.orthonormalized())
 		var h: float = md.scale.y
 		m.camera.fov = 22.0
-		m.camera.look_at_from_position(md.position + Vector3(0, 1.67 * h, uz), md.position + Vector3(0, 1.655 * h, 0))
+		m.camera.look_at_from_position(md.position + Vector3(0, 1.67 * h, uz * (-1.0 if _e("TERS", "0") == "1" else 1.0)), md.position + Vector3(0, 1.655 * h, 0))
 		print("SURE kur ", Time.get_ticks_msec())
 		for i in 3:
 			await process_frame

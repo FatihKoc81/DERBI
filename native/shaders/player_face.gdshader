@@ -170,7 +170,7 @@ void fragment() {
 	SPECULAR = spec;
 	k_spec = spec;
 	float parla = pt == 14 ? smoothstep(0.982, 0.992, dot(NORMAL, normalize(vec3(-0.26, 0.36, 0.9)))) * 0.55 : 0.0;       // gözde canlılık veren ışık noktası
-	EMISSION = col * glow * 0.18 + vec3(parla);
+	EMISSION = col * glow * 0.30 + vec3(parla);
 }
 
 void light() {
@@ -180,8 +180,12 @@ void light() {
 	if (mode > 0.5 && mode < 1.5) {
 		vec3 w = vec3(0.19, 0.10, 0.07) * ten_k;
 		vec3 dif = clamp((vec3(ndl) + w) / (1.0 + w), 0.0, 1.0);
-				at = pow(max(at, vec3(1e-4)), vec3(0.72, 1.0, 1.06));
+		at = pow(max(at, vec3(1e-4)), vec3(0.72, 1.0, 1.06));
 		DIFFUSE_LIGHT += dif * at * LIGHT_COLOR / PI;
+		// arkadan gelen ışık ve kenar ışığı: gövde derisiyle aynı (boyunda ton farkı olmaz)
+		DIFFUSE_LIGHT += (vec3(1.0) - dif) / PI * skin_c * vec3(0.24, 0.09, 0.055) * mix(1.0, 0.6, ten_k) * ATTENUATION * LIGHT_COLOR;
+		float kn = pow(max(1.0 - max(dot(NORMAL, VIEW), 0.0), 1e-4), (1.0 - k_rough) * 16.0);
+		DIFFUSE_LIGHT += kn * (0.06 + glow * 0.5) * mix(vec3(1.0), skin_c, 0.6) * LIGHT_COLOR;
 	} else {
 		DIFFUSE_LIGHT += nl * at * LIGHT_COLOR / PI;
 	}

@@ -345,14 +345,14 @@ func _sac(look: Dictionary, lod: int, shadows: bool) -> void:
 	if face_mat:
 		face_mat.set_shader_parameter("solma", sol)
 	for far in ([0, 1] if lod == 0 else [1]):
-		for tur in ([0, 1] if b >= 0 else [0]):
+		for tur in ([0] if b < 0 else ([0, 1] if far == 0 else [1])):      # uzakta tek çizim: yanları gövdedeki saç boyası kapatır
 			var mt := _mat("res://shaders/player_sac.gdshader")
 			mt.set_shader_parameter("strand_tex", _res("res://assets/players/tex/strand.png"))
 			mt.set_shader_parameter("tutam_tex", _res("res://assets/players/tex/tutam.png"))
 			mt.set_shader_parameter("kabuk", (8.0 if far == 0 else 1.0) if tur == 0 else 0.0)
 			mt.set_shader_parameter("cut", cut)
 			mt.set_shader_parameter("solma", sol)
-			var mi := _part(_res("res://assets/players/kabuk_%d.res" % far if tur == 0 else "res://assets/players/sac_%d_%d.res" % [b, far]), shadows and tur == 1 and far == 1, mt)
+			var mi := _part(_res("res://assets/players/kabuk_%d.res" % far if tur == 0 else "res://assets/players/sac_%d_%d.res" % [b, far]), shadows and far == 1 and tur == 1, mt)
 			if lod == 0:
 				if far == 0:
 					mi.visibility_range_end = LOD_DIST
