@@ -32,6 +32,9 @@ func _run() -> void:
 			m._gain(p)
 			for i in 30:
 				await physics_frame
+			var g = m.keeper_of(1)
+			g.position = Vector3(d * 52.0, 0, 2.6)
+			g.stun = 3.0
 			m._shoot(p, 0.7, Vector3(0, 0, -0.8), true, 1.0)
 			for i in 1300:
 				await physics_frame
