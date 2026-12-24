@@ -175,6 +175,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	var sky := Sky.new()
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://shaders/sky.gdshader")
+	sm.set_shader_parameter("cim", load("res://assets/saha/cim.png"))
 	var amb: Color
 	if t == 0:
 		sm.set_shader_parameter("top_col", Color(0.16, 0.36, 0.74) if not rain else Color(0.36, 0.4, 0.46))
@@ -206,14 +207,14 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.ambient_light_sky_contribution = 0.55 if t != 2 else 0.25
 	env.ambient_light_color = amb
 	# 3.31: gölgede kalan yüzler ve formalar telefonda kararıyordu; dolaylı ışık arttı
-	env.ambient_light_energy = [1.0, 1.05, 0.75][t] * (0.85 if rain else 1.0)
+	env.ambient_light_energy = [1.0, 1.05, 0.9][t] * (0.85 if rain else 1.0)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Sinematik ACES ton eşleme (konsol yayın görünümü): parlak alanlar doğal sıkışır, çim neon olmaz.
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = [1.22, 1.24, 1.28][t]
 	env.tonemap_white = 8.0
 	# 3.2: telefonda da en yüksek kalitede parlama (mobil işleyici destekler)
-	env.glow_enabled = q >= (2 if phone() else 1)
+	env.glow_enabled = q >= 1 and not phone()      # 3.33: telefonda parlama kapalı (ek tam ekran geçişleri + beyaz topta hale)
 	env.glow_intensity = [0.35, 0.6, 0.85][t]
 	env.glow_strength = 0.9
 	env.glow_bloom = 0.03 if t == 0 else 0.08
@@ -249,10 +250,10 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 		fill.light_energy = 0.65
 	else:
 		# Projektör ışığı: yukarıdan, hafif açılı, gölgeli; karşıdan gölgesiz dolgu.
-		sun.rotation_degrees = Vector3(-66, -28, 0)
+		sun.rotation_degrees = Vector3(-47, -30, 0)      # 3.33: dik ışık göz çukurlarını karartıyordu
 		sun.light_color = Color(0.94, 0.97, 1.0)
-		sun.light_energy = 1.35
-		fill.rotation_degrees = Vector3(-60, 152, 0)
+		sun.light_energy = 1.3
+		fill.rotation_degrees = Vector3(-34, 58, 0)
 		fill.light_color = Color(0.9, 0.94, 1.0)
 		fill.light_energy = 0.55
 	sun.shadow_enabled = real_sun_shadow(q)
@@ -275,11 +276,13 @@ static func _pitch(root: Node3D, q: int) -> ShaderMaterial:
 	pm.size = Vector2(A0 * 2.0 + 2.0, B0 * 2.0 + 2.0)
 	mi.mesh = pm
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/pitch.gdshader")
+	mat.shader = load("res://shaders/pitch_wet.gdshader" if rain else "res://shaders/pitch.gdshader")
+	mat.set_shader_parameter("cim", load("res://assets/saha/cim.png"))
+	mat.set_shader_parameter("saha", load("res://assets/saha/saha.png"))
 	var t := tod()
 	if t == 2:
-		mat.set_shader_parameter("g1", Color(0.17, 0.315, 0.105))
-		mat.set_shader_parameter("g2", Color(0.125, 0.25, 0.08))
+		mat.set_shader_parameter("g1", Color(0.198, 0.36, 0.122))
+		mat.set_shader_parameter("g2", Color(0.148, 0.288, 0.094))
 	elif t == 1:
 		mat.set_shader_parameter("g1", Color(0.2, 0.375, 0.11))
 		mat.set_shader_parameter("g2", Color(0.15, 0.3, 0.085))
@@ -403,6 +406,7 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	_ring(gt, top_d, 29.0, top_y, top_y)
 	var stand_mat := ShaderMaterial.new()
 	stand_mat.shader = load("res://shaders/stand.gdshader")
+	stand_mat.set_shader_parameter("atlas", load("res://assets/saha/seyirci.png"))
 	stand_mat.set_shader_parameter("seat_a", home_a.darkened(0.35).lerp(Color(0.2, 0.2, 0.22), 0.25))
 	stand_mat.set_shader_parameter("seat_b", home_b.darkened(0.25))
 	stand_mat.set_shader_parameter("concrete", concrete)
@@ -500,6 +504,20 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 				buf.append_array([x.x, 0.0, z.x, o.x, x.y, 1.0, z.y, o.y, x.z, 0.0, z.z, o.z,
 					col.r, col.g, col.b, 1.0, rng.randf(), rng.randf(), rng.randf(), 1.0 if away else 0.0])
 				n += 1
+	# 3.33: karışık sıra: akıcılık için seyirci azaltılınca (ilk n kart çizilir) boşluklar tribüne dağılır
+	if phone():
+		var sira := range(n)
+		for i in range(n - 1, 0, -1):
+			var j := rng.randi() % (i + 1)
+			var t: int = sira[i]
+			sira[i] = sira[j]
+			sira[j] = t
+		var kar := PackedFloat32Array()
+		for i in sira:
+			kar.append_array(buf.slice(i * 20, i * 20 + 20))
+		buf = kar
+	var tb := buf
+	buf = PackedFloat32Array()
 	# yedek kulübesindeki oyuncular da tribün kartı olarak (takım renginde)
 	for side in 2:
 		var cx := -10.0 if side == 0 else 10.0
@@ -509,6 +527,7 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 			buf.append_array([-1.0, 0.0, 0.0, o2.x, 0.0, 1.0, 0.0, o2.y, 0.0, 0.0, -1.0, o2.z,
 				col2.r, col2.g, col2.b, 1.0, rng.randf(), rng.randf(), 0.0, float(side)])
 			n += 1
+	buf.append_array(tb)
 	var qm := QuadMesh.new()
 	qm.size = Vector2(0.55, 1.15)
 	qm.center_offset = Vector3(0, 0.575, 0)
@@ -523,12 +542,14 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	mmi.multimesh = mm
 	var cm := ShaderMaterial.new()
 	cm.shader = load("res://shaders/crowd.gdshader")
+	cm.set_shader_parameter("atlas", load("res://assets/saha/seyirci.png"))
 	cm.set_shader_parameter("light_k", [0.9, 0.78, 0.55][tod()])
 	mmi.material_override = cm
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mmi)
 	out["crowd"] = cm
 	out["fans"] = n
+	out["fans_mm"] = mm
 	# bayraklar (tribünlerde sallanan büyük bayraklar)
 	var fm := ShaderMaterial.new()
 	var fs := Shader.new()
@@ -578,10 +599,10 @@ static func _roof(root: Node3D, q: int, out: Dictionary) -> void:
 	var top := Geo.new()
 	var under := Geo.new()
 	var beams := Geo.new()
-	_ring(top, 8.5, 31.0, y_top.call(8.5), y_top.call(31.0), true)
+	_ring(top, 8.5, 31.0, y_top.call(8.5), y_top.call(31.0), false)
 	_ring(under, 8.5, 31.0, y_top.call(8.5) - 1.1, y_top.call(31.0) - 1.1, false)
 	_band(under, 8.5, y_top.call(8.5) - 1.7, y_top.call(8.5) + 0.05)
-	_band(under, 31.0, 0.0, y_top.call(31.0), true)
+	_band(under, 31.0, 0.0, y_top.call(31.0), false)
 	var a := _loop(8.5)
 	var b := _loop(31.0)
 	for j in a.size() - 1:
@@ -806,6 +827,10 @@ static func make_rain(q: int) -> Node3D:
 	m.albedo_color = Color(0.8, 0.85, 0.95, 0.28)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	m.billboard_keep_scale = true
+	# 3.33: objektife yapışan kalın çizgiler olmasın
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 5.0
+	m.distance_fade_max_distance = 11.0
 	qm.material = m
 	p.draw_pass_1 = qm
 	p.position = Vector3(0, 8, -10)

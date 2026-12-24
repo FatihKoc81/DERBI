@@ -29,8 +29,8 @@ const BONE_NAMES := ["root", "hips", "spine", "chest", "neck", "head", "uarm_l",
 const BONE_PARENT := [-1, 0, 1, 2, 3, 4, 3, 6, 7, 3, 9, 10, 1, 12, 13, 1, 15, 16]
 const BONE_OFS := [
 	Vector3(0, 0, 0), Vector3(0, 1.02, 0), Vector3(0, 0.11, 0), Vector3(0, 0.19, 0), Vector3(0, 0.23, 0), Vector3(0, 0.09, 0.01),
-	Vector3(0.189, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
-	Vector3(-0.189, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
+	Vector3(0.179, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
+	Vector3(-0.179, 0.13, -0.01), Vector3(0, -0.27, 0), Vector3(0, -0.26, 0),
 	Vector3(0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.445, 0),
 	Vector3(-0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.445, 0),
 ]
@@ -87,7 +87,21 @@ var plant_on := false
 var _r := PackedVector3Array()
 var _rest_hips: Vector3 = BONE_OFS[B_HIPS]
 const Mocap := preload("res://scripts/mocap.gd")
-const LOD_DIST := 24.0
+## 3.33: yakın/uzak gövde seçimi ekrandaki boya göre (Match._cull_poses); görünmeyen takım çizilmez, deri hesabı yapılmaz
+var yakin_mi := false
+var yakin_sac: Array[MeshInstance3D] = []
+var uzak_sac: Array[MeshInstance3D] = []
+func yakin(on: bool) -> void:
+	if on == yakin_mi or near_inst == null:
+		return
+	yakin_mi = on
+	near_inst.visible = on
+	face_inst.visible = on
+	mesh_inst.visible = not on
+	for m in yakin_sac:
+		m.visible = on
+	for m in uzak_sac:
+		m.visible = not on
 # 3.32: yakın çekimde 15 ayrı kafa (tools/players/yuz): ten tonuna göre aday kafalar
 const KAFA := [[0, 1, 2, 3, 4, 8, 9], [0, 1, 2, 3, 4, 5, 8, 9], [5, 6, 7, 3, 4, 13], [6, 7, 13, 12, 5], [10, 11, 12, 13, 14], [10, 11, 12, 14]]
 const IRIS := [Color(0.115, 0.05, 0.022), Color(0.17, 0.082, 0.032), Color(0.075, 0.032, 0.016), Color(0.20, 0.13, 0.05), Color(0.13, 0.15, 0.075), Color(0.12, 0.20, 0.27)]
@@ -130,19 +144,18 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 	if lod == 0:
 		# Ayrıntılı gövde yalnız yakın çekimde; oyun kamerasında hafif gövde çizilir (görünmeyen ağ deri hesabı yapmaz)
 		near_inst = _part(_res("res://assets/players/body_%d_0.res" % variant), shadows, _mat("res://shaders/player_near.gdshader"))
-		near_inst.visibility_range_end = LOD_DIST
-		near_inst.visibility_range_end_margin = 2.0
 		var kl: Array = KAFA[clampi(int(look.get("skin", 1)), 0, 5)]
 		face_mat = _mat("res://shaders/player_face.gdshader")
 		face_inst = _part(_res("res://assets/players/kafa_%d.res" % kl[absi(int(look.get("face", 0)) / 7) % kl.size()]), shadows, face_mat)
-		face_inst.visibility_range_end = LOD_DIST
-		face_inst.visibility_range_end_margin = 2.0
 		for tn in ["yuz_a", "yuz_b"]:
 			face_mat.set_shader_parameter(tn, _res("res://assets/players/tex/%s.png" % tn))
 		face_mat.set_shader_parameter("kas_tex", _res("res://assets/players/tex/kas.png"))
 		face_mat.set_shader_parameter("eye_tex", _res("res://assets/players/tex/eye_brown.png"))
-		mesh_inst.visibility_range_begin = LOD_DIST
-		mesh_inst.visibility_range_begin_margin = 2.0
+		near_inst.visible = false
+		face_inst.visible = false
+	yakin_mi = false
+	yakin_sac.clear()
+	uzak_sac.clear()
 	_sac(look, lod, shadows)
 	sp("skin_tex", _res(SKIN_TEX[VARIANT_TEX[variant]]))
 	var gl := RenderingServer.get_current_rendering_method() == "gl_compatibility"
@@ -217,6 +230,7 @@ func set_look(l: Dictionary) -> void:
 	var tb := 1.0 + (0.05 if bd > 0.0 else 0.04) * bd
 	skel.set_bone_pose_scale(B_SPINE, Vector3(sb, 1.0, 1.0 + 0.04 * bd))
 	skel.set_bone_pose_scale(B_NECK, Vector3(1.0 / sb, 1.0, 1.0 / (1.0 + 0.04 * bd)))
+	skel.set_bone_pose_scale(B_HEAD, Vector3.ONE * 1.045)      # 3.33: kafa/boy oranı gerçeğe yakın (yaklaşık 1/7,8)
 	for T in [B_THIGH_L, B_THIGH_R]:
 		skel.set_bone_pose_scale(T, Vector3(tb, 1.0, tb))
 		skel.set_bone_pose_scale(T + 1, Vector3(1.0 / tb, 1.0, 1.0 / tb))
@@ -354,12 +368,8 @@ func _sac(look: Dictionary, lod: int, shadows: bool) -> void:
 			mt.set_shader_parameter("solma", sol)
 			var mi := _part(_res("res://assets/players/kabuk_%d.res" % far if tur == 0 else "res://assets/players/sac_%d_%d.res" % [b, far]), shadows and far == 1 and tur == 1, mt)
 			if lod == 0:
-				if far == 0:
-					mi.visibility_range_end = LOD_DIST
-					mi.visibility_range_end_margin = 2.0
-				else:
-					mi.visibility_range_begin = LOD_DIST
-					mi.visibility_range_begin_margin = 2.0
+				(yakin_sac if far == 0 else uzak_sac).append(mi)
+				mi.visible = far == 1
 			if hair_inst == null or tur == 1:
 				hair_inst = mi
 
@@ -376,7 +386,7 @@ func life(d: float, a: String, spd: float) -> void:
 			face_mat.set_shader_parameter("face_e", expr)
 			nm.set_shader_parameter("flutter", 0.0)
 		return
-	var t := Vector4(0.0, 0.0, 0.0, 0.0)
+	var t := Vector4(0.10 + 0.10 * fmod(absf(_seed) * 3.7, 1.0), 0.0, 0.0, 0.0)      # 3.33: göz kapağı kişiye göre hafif inik (faltaşı bakış yok)
 	if a.begins_with("cel"):
 		var sh := 0.55 + 0.45 * sin(_seed + Time.get_ticks_msec() * 0.0052)
 		t = Vector4(0.12, 0.35 + 0.65 * sh, 0.95, 0.0)
@@ -948,8 +958,8 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[B_FARM_R] = Vector3(-0.4, 0, 0)
 		"lineup":
 			# Tören dizilişi: eller arkada birleşik, göğüs dik, baş hafif yukarı
-			r[B_UARM_L] = Vector3(0.26, -1.25, 0.1)
-			r[B_UARM_R] = Vector3(0.26, 1.25, -0.1)
+			r[B_UARM_L] = Vector3(0.24, -1.2, 0.02)
+			r[B_UARM_R] = Vector3(0.24, 1.2, -0.02)
 			r[B_FARM_L] = Vector3(-1.2, 0.0, 0.0)
 			r[B_FARM_R] = Vector3(-1.2, 0.0, 0.0)
 			r[B_CHEST].x -= 0.05

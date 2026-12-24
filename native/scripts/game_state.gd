@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 68
-const VERSION_NAME := "3.32.0"
+const VERSION_CODE := 69
+const VERSION_NAME := "3.33.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -44,7 +44,10 @@ var pad_layout := 0               # 0: A pas, X şut, B orta, Y ara pas  1 (PS/F
 const FPS_NAMES := ["60 FPS", "30 FPS (PİL)", "EKRAN HIZI"]
 var fps_mode := 0                 # 2.3.0: varsayılan 60 FPS (120 Hz ekranlarda ısınma/pil)
 var vibration := true             # golde telefon (ve kol) titreşimi
-var auto_quality := true          # maçta FPS düşükse grafik bir kademe iner (sonraki maçtan geçerli)
+var auto_quality := true          # 3.33: maç sürerken 3B çözünürlük telefona göre ayarlanır (perf.gd)
+var hiz_goster := false           # hız göstergesi (FPS, kare süresi)
+var hiz: Hiz
+var _hiz0 := [0, 0]
 var league: Dictionary = {}
 var cup: Dictionary = {}
 var trophies := {"lig": 0, "kupa": 0}
@@ -60,6 +63,10 @@ func _ready() -> void:
 	_load()
 	_load_career()
 	_setup_input()
+	hiz = Hiz.new()
+	add_child(hiz)
+	hiz.adim = clampi(_hiz0[0], 0, Hiz.OLCEK.size() - 1)
+	hiz.ozellik = clampi(_hiz0[1], 0, 2)
 	apply_fps()
 	if RenderingServer.get_rendering_device() == null and not OS.has_feature("editor") and not _loaded_once:
 		quality = 0
@@ -67,15 +74,9 @@ func _ready() -> void:
 var _loaded_once := false
 
 ## Kare hızı: 60 FPS (varsayılan), 30 FPS pil tasarrufu, ya da ekran yenileme hızı (fizik adımı ekrana eşit, 90/120 Hz).
-## Telefonda 3B sahne düşük/orta kalitede biraz düşük çözünürlükte çizilir (FSR) (arayüz tam çözünürlükte); kalite kademesine göre.
-func apply_render_scale(vp: Viewport) -> void:
-	if Stadium.phone() and vp:
-		# 3.2: FSR 1 (keskinleştirerek büyütür); en yüksek kalitede tam çözünürlük
-		vp.scaling_3d_scale = [0.7, 0.85, 1.0][clampi(quality, 0, 2)]
-		# 3.28: FSR yalnız Forward+'ta var; telefondaki Mobile çizicide hata verip zaten çift doğrusal kalıyordu
-		var fsr := vp.scaling_3d_scale < 1.0 and RenderingServer.get_current_rendering_method() == "forward_plus"
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if fsr else Viewport.SCALING_3D_MODE_BILINEAR
-		vp.fsr_sharpness = 0.3
+## Telefonda 3B sahne düşük/orta kalitede biraz düşük çözünürlükte çizilir (arayüz tam çözünürlükte); kalite kademesine göre, bkz. perf.gd.
+func apply_render_scale(v: Viewport, mac: Node = null) -> void:
+	hiz.basla(v, mac)
 
 func apply_fps() -> void:
 	if OS.has_feature("editor"):
@@ -193,6 +194,9 @@ func _load() -> void:
 	fps_mode = clampi(int(cfg.get_value("ayar", "fps", fps_mode)), 0, FPS_NAMES.size() - 1)
 	auto_quality = bool(cfg.get_value("ayar", "oto_grafik", auto_quality))
 	vibration = bool(cfg.get_value("ayar", "titresim", vibration))
+	hiz_goster = bool(cfg.get_value("ayar", "hiz_goster", hiz_goster))
+	if int(cfg.get_value("ayar", "hiz_surum", 0)) == VERSION_CODE:
+		_hiz0 = [int(cfg.get_value("ayar", "hiz_adim", 0)), int(cfg.get_value("ayar", "hiz_ozellik", 0))]
 	home_team = int(cfg.get_value("ayar", "ev", home_team))
 	away_team = int(cfg.get_value("ayar", "dep", away_team))
 	wins = int(cfg.get_value("rekor", "g", 0))
@@ -233,6 +237,10 @@ func save() -> void:
 	cfg.set_value("ayar", "fps", fps_mode)
 	cfg.set_value("ayar", "oto_grafik", auto_quality)
 	cfg.set_value("ayar", "titresim", vibration)
+	cfg.set_value("ayar", "hiz_goster", hiz_goster)
+	cfg.set_value("ayar", "hiz_surum", VERSION_CODE)
+	cfg.set_value("ayar", "hiz_adim", hiz.adim if hiz else 0)
+	cfg.set_value("ayar", "hiz_ozellik", hiz.ozellik if hiz else 0)
 	# Lig/kupa maçı sırasında hızlı maç seçimleri bozulmasın (menü "pick" ile geri yükler)
 	var pk: Array = get_meta("pick") if has_meta("pick") else [home_team, away_team]
 	cfg.set_value("ayar", "ev", pk[0])

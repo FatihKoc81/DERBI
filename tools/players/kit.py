@@ -6,7 +6,8 @@ import sys, os, subprocess, numpy as np, dpm
 SHIRT_HEM = 0.865      # forma eteği
 SHORT_HEM = 0.605      # şort paçası
 SLEEVE = 1.235         # kol ağzı
-NARROW = 0.016         # omuz daraltma (BONE_OFS üst kol x 0.205 → 0.189)
+NARROW = 0.026         # omuz daraltma (BONE_OFS üst kol x 0.205 → 0.179)
+OMX = 0.205 - NARROW
 AXZ = 0.025            # gövde ekseni z
 
 def ss(a, b, x):
@@ -155,9 +156,15 @@ def build(src0, src1, lod, aobin, tmp):
         sh = np.maximum(arm, ss(1.2, 1.42, P[:, 1]) * ss(0.09, 0.2, np.abs(P[:, 0])) * (P[:, 1] < 1.56) * (a['W'][:, 5] < .5))
         P[:, 0] -= sx * NARROW * sh
         # omuz başını yatayla (dik yamaç gibi inen omuz yerine köşeli atletik omuz)
-        P[:, 1] += 0.003 * ss(0.10, 0.17, np.abs(P[:, 0])) * ss(1.40, 1.47, P[:, 1]) * (P[:, 1] < 1.56) * (a['W'][:, 5] < .5)
+        hd = a['W'][:, 5]; ax = np.abs(P[:, 0])
+        P[:, 1] += 0.002 * ss(0.12, 0.17, ax) * ss(1.40, 1.47, P[:, 1]) * (P[:, 1] < 1.56) * (hd < .5)
+        # 3.33 atletik gövde: telefon görüntüsünde gövde fıçı, boyun kısa duruyordu. Gövde %6 dar, %11 ince; kollar %10 ince; boyun yanı (trapez) 14 mm alçak
+        lg = a['W'][:, 12:18].sum(1); tr = np.clip(1 - arm - hd - lg, 0, 1) * ss(1.53, 1.40, P[:, 1]) * ss(0.92, 1.02, P[:, 1])
+        P[:, 0] *= 1 - 0.06 * tr; P[:, 2] = AXZ + (P[:, 2] - AXZ) * (1 - 0.11 * tr)
+        P[:, 1] -= 0.014 * ss(0.052, 0.085, ax) * ss(0.175, 0.12, ax) * ss(1.42, 1.48, P[:, 1]) * ss(1.60, 1.53, P[:, 1]) * (hd < .5)
+        ka = 0.10 * arm * ss(0.98, 1.06, P[:, 1]); P[:, 0] -= sx * (np.abs(P[:, 0]) - OMX) * ka; P[:, 2] *= 1 - ka
         # deltoid ve üst kol incelt (balon omuz yerine atletik kol)
-        k = arm * ss(1.2, 1.36, P[:, 1]) * 0.12; P[:, 0] -= sx * (np.abs(P[:, 0]) - 0.189) * k; P[:, 2] -= (P[:, 2] - 0.0) * k * 0.6
+        k = arm * ss(1.2, 1.36, P[:, 1]) * 0.12; P[:, 0] -= sx * (np.abs(P[:, 0]) - OMX) * k; P[:, 2] -= (P[:, 2] - 0.0) * k * 0.6
         br = a['part'] == 13; P[br, 1] += 0.0042 * ss(0.045, 0.012, np.abs(P[br, 0])) - 0.0012 * ss(0.03, 0.055, np.abs(P[br, 0]))
         return a
     ref, a = prep(src0), prep(src1 if lod else src0)
@@ -168,15 +175,15 @@ def build(src0, src1, lod, aobin, tmp):
     # --- haritalar (her iki ayrıntı düzeyi LOD0 vücudundan)
     tax = lambda y: (np.zeros_like(y), np.full_like(y, AXZ))
     T = Polar(RP[(arm < .5) & (head < .5) & (RP[:, 1] > .8) & (RP[:, 1] < 1.5)], tax, 0.8, 1.5)
-    T.hang(lambda y: 0.012 + 0.012 * ss(1.25, 1.0, y) + 0.008 * ss(1.0, 0.86, y), 0.05, 1.34)
+    T.hang(lambda y: 0.010 + 0.006 * ss(1.25, 1.0, y) + 0.005 * ss(1.0, 0.86, y), 0.10, 1.34)
     S = {}; A = {}
     for sd in (1, -1):
         lx = lambda y, sd=sd: (sd * (0.093 + 0.02 * ss(0.9, 0.55, y)), 0.018 - 0.012 * ss(0.8, 0.5, y))
         q = (arm < .5) & (np.sign(RP[:, 0]) == sd) & (RP[:, 1] > .5) & (RP[:, 1] < .98)
         S[sd] = Polar(RP[q], lx, 0.5, 0.98).hang(lambda y: 0.012 + 0.012 * ss(0.84, 0.62, y), 0.0, 0.86)
-        cx = lambda y, sd=sd: (np.full_like(y, sd * 0.192), np.interp(y, [1.0, 1.2, 1.45], [0.0, -0.012, -0.006]))
+        cx = lambda y, sd=sd: (np.full_like(y, sd * (OMX + 0.003)), np.interp(y, [1.0, 1.2, 1.45], [0.0, -0.012, -0.006]))
         q = (arm >= .5) & (np.sign(RP[:, 0]) == sd) & (RP[:, 1] > 1.12) & (RP[:, 1] < 1.44)
-        A[sd] = Polar(RP[q], cx, 1.12, 1.44).hang(lambda y: 0.010 + 0.010 * ss(1.36, 1.24, y), 0.02, 1.37)
+        A[sd] = Polar(RP[q], cx, 1.12, 1.44).hang(lambda y: 0.008 + 0.006 * ss(1.36, 1.24, y), 0.05, 1.37)
     arm, head, leg = grp(bod); P = bod['P']
     bod['s_arm'] = arm; bod['s_head'] = head; bod['id'] = weld(P).astype(float)
     # yaka alanı: >0 forma
@@ -216,7 +223,7 @@ def build(src0, src1, lod, aobin, tmp):
     for sd in (1, -1):
         s = np.sign(P0[:, 0]) == sd; Q[s] = S[sd].apply(P0[s], np.ones(s.sum()), 0.012, 4, 0.9 * sd, SHORT_HEM, 0.22)
         x = Q[s][:, 0] * sd; lim = 0.004 + 0.022 * ss(0.74, 0.62, P0[s][:, 1]) ; Qs = Q[s]; Qs[:, 0] = np.where(P0[s][:, 1] < .8, np.maximum(x, np.minimum(lim, np.abs(P0[s][:, 0]))), x) * sd; Q[s] = Qs
-    q['P'] = Q * (1 - pel[:, None]) + (P0 + N * 0.010) * pel[:, None]; q['part'][:] = 3
+    q['P'] = Q * (1 - pel[:, None]) + (P0 + N * (0.010 - 0.007 * ss(0.84, 0.875, P0[:, 1]))[:, None]) * pel[:, None]; q['part'][:] = 3
     smooth(q, 4 if lod == 0 else 1, 0.5, q['edge']); shr = q; parts.append(q)
     # astarlar
     sg = lambda y: None
