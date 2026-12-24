@@ -24,7 +24,7 @@ void vertex() {
 	wc = COLOR;
 	rp = CUSTOM0.xyz;
 	ao = CUSTOM0.w;
-	if (part > 10.5 && part < 12.5) VERTEX -= head_b * vec3(0.0, 0.0, mix(0.009, 0.0015, smoothstep(0.05, 0.4, face_e.y)));      // ağız kapalıyken diş görünmez
+	if (part > 10.5 && part < 12.5) VERTEX -= head_b * vec3(0.0, 0.0, mix(0.022, 0.0015, smoothstep(0.05, 0.4, face_e.y)));      // ağız kapalıyken diş görünmez
 	if (abs(part - 11.0) < 0.5) VERTEX += head_b * (vec3(0.0, -0.0175, -0.006) * face_e.y);
 	if (face_e != vec4(0.0) && part < 6.5) { VERTEX += head_b * face_ofs(rp, (transpose(head_b) * NORMAL).y); }
 }
@@ -65,9 +65,9 @@ void fragment() {
 		aok = 1.0;
 	} else if (pt == 11 || pt == 12) {
 		// dişler: aralarında ince koyu çizgi, kenarlara doğru gölgede
-		float dk = abs(fract(UV.x * 10.0) - 0.5) * 2.0;
-		col = vec3(0.56, 0.52, 0.45) * mix(1.0, 0.45, smoothstep(0.86, 0.99, dk)) * mix(1.0, 0.25, smoothstep(0.25, 0.5, abs(UV.x - 0.5)));
-		col *= pt == 12 ? mix(1.0, 0.5, UV.y) : mix(0.4, 0.8, UV.y);
+		float dk = abs(fract(UV.x * 11.0) - 0.5) * 2.0;
+		col = vec3(0.46, 0.415, 0.355) * mix(1.0, 0.6, smoothstep(0.86, 0.99, dk)) * mix(1.0, 0.10, smoothstep(0.18, 0.5, abs(UV.x - 0.5)));
+		col *= pt == 12 ? mix(1.0, 0.35, UV.y) : mix(0.4, 0.8, UV.y);
 		rough = 0.3;
 		aok = 0.8;
 	} else if (pt == 15) {
@@ -123,8 +123,13 @@ void fragment() {
 		vec3 kc = mix(hair_c * 0.75, skin_c * 0.30, 0.18);
 		col = mix(col, kc, smoothstep(0.08, 0.75, ks) * 0.93);
 		// ağız içi: dudakların arkasındaki yüz (ağ üretilirken işaretlenir)
+		// ağız açılınca köşelerde gerilen dudak arası kesilir: arkasındaki dişler ve ağız içi görünür
+		float ara = abs(rp.y - (1.6106 - 3.0 * ax * ax));
+		float acikk = smoothstep(0.08, 0.35, face_e.y) * step(0.1, rp.z) * (1.0 - smoothstep(0.024, 0.029, ax));
+		if (ara < 0.0021 && acikk > 0.6 && ax < 0.0205 && wc.a < 0.45) discard;
+		col = mix(col, vec3(0.075, 0.016, 0.015), (1.0 - smoothstep(0.0018, 0.0032, ara)) * acikk);
 		if (wc.a > 0.45) {
-			col = vec3(0.045, 0.010, 0.010);
+			col = vec3(0.075, 0.016, 0.015);
 			aok = 1.0;
 			mode = 0.0;
 		}
@@ -194,6 +199,6 @@ void light() {
 		s += (i == 0 ? 0.8 : 0.2) * D / (4.0 * (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
 	}
 	float f0 = k_spec * k_spec * 0.16;
-	float F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+	float F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0) * clamp(k_spec * k_spec * 14.0, 0.0, 1.0);
 	SPECULAR_LIGHT += vec3(min(s, 40.0) * F * nl * SPECULAR_AMOUNT) * LIGHT_COLOR * ATTENUATION;
 }
