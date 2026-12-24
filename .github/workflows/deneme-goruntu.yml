@@ -1,0 +1,27 @@
+name: DERBİ deneme görüntüleri
+on:
+  push:
+    branches: [ "claude/project-thread-7r15cf" ]
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Araçlar
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers xvfb >/dev/null
+          curl -fsSL https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gb"
+          sudo ln -sf "$RUNNER_TEMP/gb/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --editor --path native --quit || true
+      - name: Çek
+        run: bash tools/ci_shots.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 3
