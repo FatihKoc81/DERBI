@@ -430,7 +430,9 @@ func lineup_caption(main: String, sub: String, col: Color) -> void:
 		return
 	if lineup_panel == null:
 		lineup_panel = PanelContainer.new()
-		lineup_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.1, 0.86), 6, Color(1, 1, 1, 0.22), 2))
+		var lsb2 := _sb(Color(0.03, 0.05, 0.1, 0.86), 6, Color(1, 1, 1, 0.22), 2)
+		lsb2.content_margin_right = 24
+		lineup_panel.add_theme_stylebox_override("panel", lsb2)
 		lineup_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(lineup_panel)
 		var row := HBoxContainer.new()

@@ -11,7 +11,7 @@ var _mat: ShaderMaterial
 var _r := RandomNumberGenerator.new()
 
 func kur(q: int) -> void:
-	_n = 220 if q >= 2 else 140
+	_n = 320 if q >= 2 else 180
 	var qm := QuadMesh.new()
 	qm.size = Vector2.ONE
 	var mm := MultiMesh.new()
@@ -50,7 +50,7 @@ func sic(p: Vector3, v: Vector3, n: int, guc: float, bugu := true) -> void:
 		var a := _r.randf() * TAU
 		var g := _r.randf_range(0.25, 0.75) * guc
 		_ekle(o + Vector3(cos(a), 0, sin(a)) * 0.07, v * _r.randf_range(0.35, 0.95) + Vector3(cos(a) * g, _r.randf_range(0.45, 1.0) * guc, sin(a) * g),
-			_r.randf_range(0.3, 0.62), _r.randf_range(0.018, 0.036), 0.0)
+			_r.randf_range(0.3, 0.62), _r.randf_range(0.011, 0.024), 0.0)
 	if bugu:
 		_ekle(o + Vector3(0, 0.08, 0), v * 0.4 + Vector3(0, guc * 0.25, 0), 0.4, 0.22 + guc * 0.07, 2.0)
 

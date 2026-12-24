@@ -6,9 +6,9 @@ void fragment() {
 	float L; vec4 na; vec4 nb;
 	vec3 vw = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	vec3 col = cim_rengi(wp.xz, vw, L, na, nb);
-	float su = smoothstep(0.50, 0.66, na.g * 0.6 + na.r * 0.4) * wet;
+	float su = smoothstep(0.44, 0.78, na.g * 0.45 + na.r * 0.35 + nb.g * 0.2) * wet;
 	col *= 1.0 - wet * 0.2 - su * 0.18;
-	vec2 g = (nb.bg - 0.5) * mix(0.22, 0.06, su);
+	vec2 g = (nb.bg - 0.5) * mix(0.24, 0.13, su);
 	float yakin = 1.0 - smoothstep(12.0, 38.0, -VERTEX.z);
 	if (su > 0.05 && yakin > 0.0) {
 		// yağmur halkaları: her hücrede bir damla
@@ -19,6 +19,6 @@ void fragment() {
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(g.x, 1.0, g.y, 0.0)).xyz);
 	ALBEDO = col * roof_tint(roof_shadow(wp));
-	ROUGHNESS = mix(0.62, 0.22, su) - L * 0.05;
-	SPECULAR = mix(0.3, 0.65, su) * wet;
+	ROUGHNESS = mix(0.62, 0.36, su) - L * 0.05;
+	SPECULAR = mix(0.28, 0.46, su) * wet;
 }

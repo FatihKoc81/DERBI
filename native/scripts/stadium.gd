@@ -281,8 +281,8 @@ static func _pitch(root: Node3D, q: int) -> ShaderMaterial:
 	mat.set_shader_parameter("saha", load("res://assets/saha/saha.png"))
 	var t := tod()
 	if t == 2:
-		mat.set_shader_parameter("g1", Color(0.17, 0.315, 0.105))
-		mat.set_shader_parameter("g2", Color(0.125, 0.25, 0.08))
+		mat.set_shader_parameter("g1", Color(0.198, 0.36, 0.122))
+		mat.set_shader_parameter("g2", Color(0.148, 0.288, 0.094))
 	elif t == 1:
 		mat.set_shader_parameter("g1", Color(0.2, 0.375, 0.11))
 		mat.set_shader_parameter("g2", Color(0.15, 0.3, 0.085))
@@ -599,10 +599,10 @@ static func _roof(root: Node3D, q: int, out: Dictionary) -> void:
 	var top := Geo.new()
 	var under := Geo.new()
 	var beams := Geo.new()
-	_ring(top, 8.5, 31.0, y_top.call(8.5), y_top.call(31.0), true)
+	_ring(top, 8.5, 31.0, y_top.call(8.5), y_top.call(31.0), false)
 	_ring(under, 8.5, 31.0, y_top.call(8.5) - 1.1, y_top.call(31.0) - 1.1, false)
 	_band(under, 8.5, y_top.call(8.5) - 1.7, y_top.call(8.5) + 0.05)
-	_band(under, 31.0, 0.0, y_top.call(31.0), true)
+	_band(under, 31.0, 0.0, y_top.call(31.0), false)
 	var a := _loop(8.5)
 	var b := _loop(31.0)
 	for j in a.size() - 1:
@@ -827,6 +827,10 @@ static func make_rain(q: int) -> Node3D:
 	m.albedo_color = Color(0.8, 0.85, 0.95, 0.28)
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	m.billboard_keep_scale = true
+	# 3.33: objektife yapışan kalın çizgiler olmasın
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 5.0
+	m.distance_fade_max_distance = 11.0
 	qm.material = m
 	p.draw_pass_1 = qm
 	p.position = Vector3(0, 8, -10)

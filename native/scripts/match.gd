@@ -2389,7 +2389,7 @@ func _gain(p: Footballer) -> void:
 	shot_live = false
 	if ball.position.y > Ball.R + 0.04 and not (p.role == "GK" and _in_own_box(p, ball.position)):
 		# havadan gelen top ayağa/göğse alınınca yere düşer, küçük sekmelerle söner (eskiden bir karede yere atlıyordu)
-		ball.indir(ball.position.y - Ball.R, ball.vel.y * 0.25)
+		ball.indir(ball.position.y - Ball.R, minf(ball.vel.y * 0.4, -1.4 * (ball.position.y - Ball.R)))
 		ball.position.y = Ball.R
 	if p.team == human_team:
 		_set_controlled(p)
@@ -3801,7 +3801,7 @@ func _su_dokunus(p: Vector3, v: Vector3, n: int, guc: float) -> void:
 
 func _su_carpma(p: Vector3, v: Vector3, vy: float) -> void:
 	if su:
-		su.sic(p, v * 0.5, int(clampf(3.0 + vy * 2.2, 3.0, 18.0)), clampf(vy * 0.42, 0.8, 3.0))
+		su.sic(p, v * 0.5, int(clampf(5.0 + vy * 3.0, 5.0, 26.0)), clampf(vy * 0.42, 0.8, 3.0))
 		su.halka(p, clampf(0.35 + vy * 0.09, 0.35, 0.9))
 
 func _su_adim(delta: float) -> void:
@@ -3825,7 +3825,7 @@ func _su_adim(delta: float) -> void:
 		var sp := v.length()
 		if p.anim == "slide" and p.anim_t < 0.6 and sp > 1.5:
 			if tik:
-				su.sic(p.position + p.forward() * 0.75, v * 0.7, 4, 2.4)
+				su.sic(p.position + p.forward() * 0.75, v * 0.7, 9, 2.9)
 				su.iz(p.position + p.forward() * 0.3, v, 0.5, 5.0)
 			continue
 		var f := int(floor(p.phase / PI))
@@ -4221,7 +4221,15 @@ func _replay_step(delta: float) -> void:
 	replay_i += delta * 30.0 * 0.6
 	var skip := state_t > 0.6 and (dokunuldu or Input.is_action_just_pressed("pass_ball") or Input.is_action_just_pressed("pause") or Input.is_action_just_pressed("shoot"))
 	dokunuldu = false
-	if replay_i >= replay_buf.size() - 1 or skip:
+	if int(get_meta("rep_shot", -1)) == 1:
+		replay_i -= delta * 30.0 * 0.6 * 0.4        # ağlara gidiş de ağır
+	var bitti := replay_i >= replay_buf.size() - 2
+	if bitti and not skip:
+		# son karede kısa bekleme: top ağda görülsün
+		replay_i = replay_buf.size() - 2.01
+		_rep_son += delta
+	if _rep_son > 0.9 or skip:
+		_rep_son = 0.0
 		hud.replay(false)
 		_after_goal()
 		return
@@ -4252,8 +4260,15 @@ func _replay_step(delta: float) -> void:
 	# çekim içinde yer değiştirmez, yalnız topu yumuşakça izler; bakış yerden yükselmez (yüksek topta gökyüzü ve tabela kalmasın).
 	var bp := ball.position
 	var r0: float = get_meta("rep0", 0.0)
-	var k := clampf((replay_i - r0) / maxf(1.0, replay_buf.size() - 1.0 - r0), 0.0, 1.0)
-	var shot := 0 if k < 0.45 else (1 if k < 0.8 else 2)
+	if not has_meta("rep_vurus"):
+		set_meta("rep_vurus", _vurus_ani())
+	# yan kamera → vuruş anında atanın yakın çekimi (ağır) → kale arkasından topun ağlara gidişi
+	var vur := int(get_meta("rep_vurus"))
+	var shot := 0
+	if vur > 0:
+		shot = 0 if replay_i < vur - 15 else (2 if replay_i < vur + 7 else 1)
+	elif replay_i > r0 + (replay_buf.size() - r0) * 0.6:
+		shot = 1
 	var tgt := Vector3(bp.x, clampf(bp.y * 0.55, 0.7, 2.2), bp.z)
 	var hero: Footballer = celebrate_player if celebrate_player else last_touch
 	if shot != int(get_meta("rep_shot", -1)):
@@ -4285,8 +4300,20 @@ func _replay_step(delta: float) -> void:
 	camera.look_at(cam_look, Vector3.UP)
 	camera.fov = lerpf(camera.fov, fov, 1.0 - exp(-2.5 * delta))
 
+## Golü atanın topa son dokunduğu tekrar karesi (bulunamazsa -1)
+func _vurus_ani() -> int:
+	var h: Footballer = celebrate_player if celebrate_player else null
+	var idx := players.find(h) if h else -1
+	if idx < 0:
+		return -1
+	for i in range(replay_buf.size() - 3, maxi(replay_buf.size() - 90, 20), -1):
+		if dist2d(replay_buf[i].p[idx][0], replay_buf[i].ball) < 1.1:
+			return i
+	return -1
+
 ## 3.33 yakın çekim: oyuncunun önünde, objektifin önünü kimsenin kapatmadığı bir açı seçer ve orada kalır; açı en çok 0,35 rad/sn
 ## döner (eskiden oyuncu döndükçe kamera çevresinde savruluyor, bir oyuncunun kafası ekranı kapatabiliyordu). Önü kapanırsa keser.
+var _rep_son := 0.0
 var _yakin_a := INF
 var _yakin_t := 0.0
 var _yakin_kesme := false
@@ -4334,6 +4361,8 @@ func _after_goal() -> void:
 	replay_buf.clear()
 	if has_meta("rep_shot"):
 		remove_meta("rep_shot")
+	if has_meta("rep_vurus"):
+		remove_meta("rep_vurus")
 	camera.fov = 40
 	if celebrate_player:
 		celebrate_player.anim = "run"

@@ -46,6 +46,10 @@ func _run() -> void:
 		print("%-14s %7.1f ms  çizim %d+%d üçgen %d" % [ad, t, RenderingServer.viewport_get_render_info(rid, 0, 2), RenderingServer.viewport_get_render_info(rid, 1, 2), RenderingServer.viewport_get_render_info(rid, 0, 1)])
 	var taban: float = await _olc(N)
 	say.call("hepsi", taban)
+	print("ölçek ", vp.scaling_3d_scale)
+	if _e("YALNIZ", "") == "1":
+		quit(0)
+		return
 	var g := {"zemin": [], "seyirci": [], "tribun": [], "kart_saç": [], "kabuk": [], "yüz": [], "yakın_gövde": [], "uzak_gövde": [], "pano": [], "yazı": [], "top_vb": [], "hakem_vb": []}
 	for x in m.find_children("*", "GeometryInstance3D", true, false):
 		if not x.visible:
