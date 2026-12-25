@@ -131,6 +131,7 @@ func step(delta: float) -> void:
 	vel += acc * delta
 	position += vel * delta
 	spin *= maxf(0.0, 1.0 - 0.45 * delta)
+	_kenar()
 	if position.y < R:
 		position.y = R
 		if vel.y < -SEK_ESIK:
@@ -147,6 +148,27 @@ func step(delta: float) -> void:
 			vel.x *= nf / f
 			vel.z *= nf / f
 	roll_visual(delta)
+
+## 3.36: saha dışına çıkan top panoya çarpıp geri seker, üstünden aşarsa tribünde kalır (eskiden panonun ve seyircinin
+## içinden geçip stadın dışına kadar yuvarlanıyordu)
+const PANO := Vector2(57.15, 38.15)
+func _kenar() -> void:
+	for i in [0, 2]:
+		var s: float = PANO.x if i == 0 else PANO.y
+		var a := absf(position[i])
+		if a <= s:
+			continue
+		var y := signf(position[i])
+		if a < s + 0.9 and position.y < 1.1:
+			position[i] = y * s
+			if vel[i] * y > 0.0:
+				vel[i] *= -0.32
+				vel[2 - i] *= 0.7
+				vel.y *= 0.6
+				spin *= 0.3
+		elif a > s + 7.0:
+			position[i] = y * (s + 7.0)
+			vel *= 0.2
 
 ## Yerde yavaşlama (m/s²): sert vuruşta çimde kayar, çabuk yavaşlar; yuvarlanmaya geçince uzun ve yumuşak söner
 ## (3.35; eskiden sabite yakındı, yavaş top birden duruyordu). Pas planı da bunu kullanır (Match._roll_decel).

@@ -31,9 +31,10 @@ const HOME_H := 841.0
 const HOME_RECTS := {"quick": [115, 433, 475, 645], "league": [475, 433, 780, 645], "cup": [790, 433, 1090, 645],
 	"pens": [1105, 433, 1425, 645], "demo": [1420, 433, 1765, 645], "tactics": [318, 673, 615, 757], "squad": [627, 673, 925, 757],
 	"settings": [945, 673, 1245, 757], "exit": [1262, 673, 1548, 757]}
-var heroes: Array = []         # ana sayfa / takım seçimi: iki takımın formasıyla 3B futbolcu
+var shade_rect: ColorRect
 var hero_root: Node3D
-var plan_tab := "kadro"
+var plan_tab := "mac"
+var taktik_don := "main"      # TAKTİK sayfasından dönülecek yer
 var squad_team := -1
 var squad_view: Control
 var cur_page := "main"
@@ -143,6 +144,7 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var shade := ColorRect.new()
+	shade_rect = shade
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.color = Color(0.0, 0.02, 0.06, 0.5)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -212,6 +214,7 @@ func _ready() -> void:
 	ver.offset_top = -60
 	_build_main()
 	_build_teams()
+	_build_forma()
 	_page("league")
 	_page("cup")
 	_page("plan")
@@ -241,6 +244,8 @@ func _clear(c: Control) -> void:
 func show_page(name: String) -> void:
 	_confirm = ""
 	cur_page = name
+	if name == "main":
+		taktik_don = "main"
 	match name:
 		"league": _build_league()
 		"plan": _build_plan()
@@ -257,7 +262,7 @@ func show_page(name: String) -> void:
 	if logo_big:
 		logo_big.visible = false
 		profile.visible = false
-		logo_small.visible = name not in ["main", "teams", "plan", "squad"]
+		logo_small.visible = name not in ["main", "teams", "forma", "plan", "squad"]
 		chips.visible = name in ["league", "cup"]
 	if name == "main":
 		_layout_home()
@@ -527,6 +532,89 @@ func _refresh_info() -> void:
 				ch.queue_redraw()
 
 # ---------------------------------------------------------------- forma çizimi
+# ---------------------------------------------------------------- forma seçimi (3.36)
+var forma_ctl: Array = [null, null]
+func _build_forma() -> void:
+	var pg := _page("forma")
+	_ust_yazi(pg, "HIZLI MAÇ", "Formaları seç")
+	for i in 2:
+		var yan: int = i
+		var c := Control.new()
+		c.position = Vector2(470 if i == 0 else 970, 300)
+		c.size = Vector2(480, 420)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pg.add_child(c)
+		forma_ctl[i] = c
+		c.draw.connect(func(): _forma_ciz(c, yan))
+		for d in [-1, 1]:
+			var yon: int = d
+			var b := _button(pg, "◀" if d < 0 else "▶", func(): _forma_degis(yan, yon), 64, 96, 32)
+			b.position = c.position + Vector2(-6 if d < 0 else 422, 150)
+			b.size = Vector2(64, 96)
+			pg.set_meta("ok%d%d" % [i, maxi(d, 0)], b)
+	var go := _action_button(pg, "DEVAM", func():
+		if GS.match_kind == "penalties":
+			_start_quick()
+		else:
+			plan_tab = "mac"
+			show_page("plan"), Vector2(600, 850), Vector2(440, 100), "green", "pad_a")
+	var back := _action_button(pg, "GERİ", func(): show_page("teams"), Vector2(1070, 850), Vector2(250, 100), "dark", "pad_b")
+	go.focus_neighbor_right = go.get_path_to(back)
+	back.focus_neighbor_left = back.get_path_to(go)
+	go.focus_neighbor_top = go.get_path_to(pg.get_meta("ok01"))
+	back.focus_neighbor_top = back.get_path_to(pg.get_meta("ok11"))
+	pg.set_meta("first", go)
+
+func _forma_no(yan: int) -> int:
+	if GS.formalar[yan] >= 0:
+		return GS.formalar[yan]
+	var k: Dictionary = GS.maclik_formalar()[yan]
+	return 2 if k.get("kit_third", false) else (1 if k.get("kit_away", false) else 0)
+
+func _forma_degis(yan: int, d: int) -> void:
+	GS.formalar[yan] = posmod(_forma_no(yan) + d, 3)
+	for c: Control in forma_ctl:
+		c.queue_redraw()
+	_update_heroes()
+
+func _forma_ciz(c: Control, yan: int) -> void:
+	var ti: int = GS.home_team if yan == 0 else GS.away_team
+	var n := _forma_no(yan)
+	var f := ThemeDB.fallback_font
+	var w := c.size.x
+	c.draw_string(f, Vector2(0, 30), str(Teams.get_team(ti).name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w, 34, Color.WHITE)
+	c.draw_string(f, Vector2(0, 66), str(Teams.FORMA_ADI[n]) + " forması" if n != 2 else "Üçüncü forma", HORIZONTAL_ALIGNMENT_CENTER, w, 24, Color(0.35, 0.92, 0.85))
+	for d in [-1, 1, 0]:
+		var k := Teams.forma(ti, posmod(n + d, 3))
+		if d == 0:
+			k = GS.maclik_formalar()[yan]
+		var o := 0.92 if d == 0 else 0.55
+		c.draw_set_transform(Vector2(w * 0.5 + d * 122.0, 200.0), 0.0, Vector2(o, o))
+		_draw_kit_at(c, Vector2.ZERO, k)
+	c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for d in 3:
+		c.draw_rect(Rect2(w * 0.5 - 63 + d * 44, 352, 38, 5), Color(0.35, 0.92, 0.85) if d == n else Color(1, 1, 1, 0.28))
+	var fl: Array = GS.maclik_formalar()
+	if yan == 1 and Teams.forma_karisir(fl[0], fl[1]):
+		c.draw_string(f, Vector2(-240, 408), "Bu iki forma sahada birbirine karışır", HORIZONTAL_ALIGNMENT_CENTER, w, 24, Color(1, 0.8, 0.3))
+
+## Sol üst başlık: küçük monogram, bölüm adı ve sayfa
+func _ust_yazi(pg: Control, bolum: String, sayfa: String) -> void:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.position = Vector2(-40, 34)
+	c.size = Vector2(900, 70)
+	pg.add_child(c)
+	c.draw.connect(func():
+		var f := ThemeDB.fallback_font
+		for i in 2:
+			var x := 4.0 + i * 24.0
+			c.draw_colored_polygon(PackedVector2Array([Vector2(x + 16, 4), Vector2(x + 34, 4), Vector2(x + 18, 48), Vector2(x, 48)]), Color(0.35, 0.92, 0.85) if i == 0 else Color.WHITE)
+		c.draw_string(f, Vector2(82, 40), bolum, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color.WHITE)
+		var bw := f.get_string_size(bolum, HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x
+		c.draw_line(Vector2(100 + bw, 8), Vector2(100 + bw, 46), Color(1, 1, 1, 0.55), 3)
+		c.draw_string(f, Vector2(120 + bw, 39), sayfa, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color(1, 1, 1, 0.8)))
+
 func _shirt_poly(c: Vector2) -> PackedVector2Array:
 	return PackedVector2Array([c + Vector2(-60, -60), c + Vector2(-20, -70), c + Vector2(20, -70), c + Vector2(60, -60), c + Vector2(95, -25),
 		c + Vector2(70, 0), c + Vector2(55, -15), c + Vector2(55, 70), c + Vector2(-55, 70), c + Vector2(-55, -15), c + Vector2(-70, 0), c + Vector2(-95, -25)])
@@ -662,18 +750,15 @@ func _refresh_card(card: Dictionary) -> void:
 # ---------------------------------------------------------------- hızlı maç / penaltı
 func _build_teams() -> void:
 	var pg := _page("teams")
-	var title := _label(pg, "TAKIM SEÇİMİ", 46)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.position = Vector2(0, 22)
-	title.size = Vector2(1920, 60)
+	_ust_yazi(pg, "HIZLI MAÇ", "Takımları seç")
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pg.add_child(holder)
-	home_card = _team_card(holder, "EV SAHİBİ (SEN)", func(): return [GS.home_team, Teams.kit_for(GS.home_team, false), _user_form(GS.home_team)],
-		func(d: int): GS.home_team = posmod(GS.home_team + d, Teams.count()); _refresh_card(away_card), 540,
+	home_card = _team_card(holder, "EV SAHİBİ (SEN)", func(): return [GS.home_team, GS.maclik_formalar()[0], _user_form(GS.home_team)],
+		func(d: int): GS.home_team = posmod(GS.home_team + d, Teams.count()); GS.formalar = [-1, -1]; _refresh_card(away_card), 540,
 		func(d: int): _cycle_user_form(d))
-	away_card = _team_card(holder, "DEPLASMAN (CPU)", func(): return [GS.away_team, Teams.match_kit(GS.home_team, GS.away_team)],
-		func(d: int): GS.away_team = posmod(GS.away_team + d, Teams.count()), 540)
+	away_card = _team_card(holder, "DEPLASMAN (CPU)", func(): return [GS.away_team, GS.maclik_formalar()[1]],
+		func(d: int): GS.away_team = posmod(GS.away_team + d, Teams.count()); GS.formalar = [-1, -1], 540)
 	home_card.box.size = Vector2(540, 600)
 	home_card.box.position = Vector2(330, 100)
 	away_card.box.position = Vector2(1050, 100)
@@ -704,11 +789,8 @@ func _build_teams() -> void:
 		b.set_meta("icon", ic)
 		opt_btns[key] = b
 		i += 1
-	var start := _action_button(pg, "MAÇA BAŞLA", func():
-		if GS.match_kind == "penalties":
-			_start_quick()
-		else:
-			show_page("plan"), Vector2(560, 850), Vector2(520, 100), "green", "pad_a")
+	var start := _action_button(pg, "DEVAM", func():
+		show_page("forma"), Vector2(560, 850), Vector2(520, 100), "green", "pad_a")
 	var back := _action_button(pg, "GERİ", func(): show_page("main"), Vector2(1110, 850), Vector2(250, 100), "dark", "pad_b")
 	pg.set_meta("first", start)
 	start.focus_neighbor_right = start.get_path_to(back)
@@ -848,15 +930,12 @@ func _build_plan() -> void:
 	var as_ := Teams.squad(GS.away_team)
 	var ht := Teams.get_team(GS.home_team)
 	var at := Teams.get_team(GS.away_team)
-	var hk := Teams.kit_for(GS.home_team, false)
-	var ak := Teams.match_kit(GS.home_team, GS.away_team)
-	var title := _label(pg, "MAÇ ÖNCESİ", 42)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.position = Vector2(0, 26)
-	title.size = Vector2(1920, 56)
+	var hk: Dictionary = GS.maclik_formalar()[0]
+	var ak: Dictionary = GS.maclik_formalar()[1]
+	_ust_yazi(pg, "SANTRA", {"mac": "Maç önizleme", "kadro": "Kadrolar", "taktik": "Taktik", "istatistik": "İstatistik", "form": "Form"}[plan_tab])
 	# Sekmeler
-	var tabs := {"kadro": "KADROLAR", "taktik": "TAKTİK", "istatistik": "İSTATİSTİK", "form": "FORM"}
-	var tx := (1920.0 - 4 * 260.0 - 3 * 14.0) * 0.5
+	var tabs := {"mac": "MAÇ", "kadro": "KADROLAR", "taktik": "TAKTİK", "istatistik": "İSTATİSTİK", "form": "FORM"}
+	var tx := (1920.0 - 5 * 260.0 - 4 * 14.0) * 0.5
 	var tab_btns := []
 	var ti := 0
 	for k in tabs:
@@ -881,6 +960,37 @@ func _build_plan() -> void:
 	hb.add_theme_constant_override("separation", 24)
 	pg.add_child(hb)
 	match plan_tab:
+		"mac":
+			var oz := Control.new()
+			oz.custom_minimum_size = Vector2(1800, 700)
+			oz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			hb.add_child(oz)
+			oz.draw.connect(func():
+				var f := ThemeDB.fallback_font
+				for i in 2:
+					var cx := 520.0 if i == 0 else 1280.0
+					var tix: int = GS.home_team if i == 0 else GS.away_team
+					oz.draw_string(f, Vector2(cx - 220, 40), "SEN" if i == 0 else "BİLGİSAYAR", HORIZONTAL_ALIGNMENT_CENTER, 440, 26, Color(0.35, 0.92, 0.85))
+					UiArt.crest(oz, Vector2(cx, 180), 220, tix)
+					oz.draw_string(f, Vector2(cx - 240, 350), hn if i == 0 else an, HORIZONTAL_ALIGNMENT_CENTER, 480, 38, Color.WHITE)
+					UiArt.stars(oz, Vector2(cx, 386), 14, Teams.team_overall(tix))
+					var lr := line_ratings(hs if i == 0 else as_)
+					for j in 3:
+						var x := cx + (j - 1) * 110.0
+						oz.draw_string(f, Vector2(x - 55, 440), ["HÜC", "ORT", "DEF"][j], HORIZONTAL_ALIGNMENT_CENTER, 110, 20, Color(0.75, 0.85, 0.95))
+						oz.draw_string(f, Vector2(x - 55, 480), str(lr[j]), HORIZONTAL_ALIGNMENT_CENTER, 110, 36, Color.WHITE)
+					oz.draw_string(f, Vector2(cx - 220, 540), hf if i == 0 else str(at.formation), HORIZONTAL_ALIGNMENT_CENTER, 440, 30, Color(1, 1, 1, 0.85))
+				oz.draw_string(f, Vector2(700, 640), "%s   |   %s   |   %d dakika" % [["Gündüz", "Akşam", "Gece"][GS.time_of_day], ["Hava açık", "Yağmurlu"][GS.weather], GS.DURATIONS[GS.duration_idx]], HORIZONTAL_ALIGNMENT_CENTER, 400, 24, Color(1, 1, 1, 0.75)))
+			var y := 0
+			for e in [["TAKIMLAR", "teams"], ["FORMALAR", "forma"], ["TAKTİK", "tactics"]]:
+				var hedef: String = e[1]
+				var mb := _button(oz, e[0], func():
+					taktik_don = "plan"
+					show_page(hedef), 280, 66, 26)
+				mb.position = Vector2(760, 150 + y * 82)
+				mb.size = Vector2(280, 66)
+				pg.set_meta("m%d" % y, mb)
+				y += 1
 		"kadro":
 			_lineup_list(hb, hs, "%s  •  %s" % [hn, hf], hk, false, GS.home_team)
 			var mid := _mid_panel(hb)
@@ -948,13 +1058,16 @@ func _build_plan() -> void:
 					var pp := pos
 					fr.draw.connect(func(): _draw_form_row(fr, tix, rr, pp))
 	var go := _action_button(pg, "BAŞLAT", func(): _start_quick(), Vector2(640, 940), Vector2(360, 92), "green", "pad_a")
-	var back := _action_button(pg, "GERİ", func(): show_page("teams"), Vector2(1030, 940), Vector2(250, 92), "dark", "pad_b")
+	var back := _action_button(pg, "GERİ", func(): show_page("forma"), Vector2(1030, 940), Vector2(250, 92), "dark", "pad_b")
 	go.focus_neighbor_right = go.get_path_to(back)
 	back.focus_neighbor_left = back.get_path_to(go)
 	for b: Button in tab_btns:
 		b.focus_neighbor_bottom = b.get_path_to(go)
 	go.focus_neighbor_top = go.get_path_to(pg.get_meta("tab_" + plan_tab))
 	back.focus_neighbor_top = back.get_path_to(pg.get_meta("tab_" + plan_tab))
+	if plan_tab == "mac":
+		go.focus_neighbor_top = go.get_path_to(pg.get_meta("m2"))
+		(pg.get_meta("m2") as Button).focus_neighbor_bottom = (pg.get_meta("m2") as Button).get_path_to(go)
 	pg.set_meta("first", go)
 
 func _mid_panel(parent: Control, w := 560) -> VBoxContainer:
@@ -1476,8 +1589,8 @@ func _build_tactics() -> void:
 		sv.add_child(gap)
 	var help := _label(sv, "Plan yalnız senin takımına uygulanır;\nmaçta DURAKLAT menüsünden\ndiziliş de değişir.", 19, Color(1, 1, 1, 0.6))
 	help.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_action_button(pg, "KAYDET", func(): GS.save(); show_page("main"), Vector2(640, 950), Vector2(360, 88), "green", "pad_a")
-	_action_button(pg, "GERİ", func(): GS.save(); show_page("main"), Vector2(1030, 950), Vector2(250, 88), "dark", "pad_b")
+	_action_button(pg, "KAYDET", func(): GS.save(); show_page(taktik_don), Vector2(640, 950), Vector2(360, 88), "green", "pad_a")
+	_action_button(pg, "GERİ", func(): GS.save(); show_page(taktik_don), Vector2(1030, 950), Vector2(250, 88), "dark", "pad_b")
 
 func _tactic_text(k: String) -> String:
 	var tm := Teams.get_team(_tactic_team())
@@ -1688,31 +1801,55 @@ func _start(demo: bool, save_picks := true) -> void:
 	await get_tree().process_frame
 	get_tree().change_scene_to_file("res://scenes/Match.tscn")
 
+# 3.36: takım, forma ve maç sayfalarında iki takımın yıldızı kendi formasıyla sahada durur (3B, maçtaki modelin aynısı);
+# arkada karartılmış stadyum, ışık yayı ve çimde turkuaz sis. Maçta hiçbiri yok, hıza etkisi olmaz.
+const SAHNE := ["teams", "forma", "plan"]
+var kahraman: Array = [null, null]
+var kahraman_id := [-1, -1]
+var yan_yazi: Array = []
+var sahne_perde: MeshInstance3D
 func _build_heroes() -> void:
-	# Ana sayfa ve takım seçiminde iki takımın yıldızı: kollarını bağlamış gerçekçi figür (2B, forma maskesi takım rengine boyanır).
 	hero_root = Node3D.new()
 	add_child(hero_root)
-	var sh: Shader = load("res://shaders/hero_tint.gdshader")
+	sahne_perde = MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(16.0, 7.4)
+	sahne_perde.mesh = qm
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://shaders/menu_sahne.gdshader")
+	sahne_perde.material_override = sm
+	sahne_perde.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	hero_root.add_child(sahne_perde)
+	var yer := MeshInstance3D.new()          # çimin üstünde aynı sis
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(16.0, 13.0)
+	yer.mesh = pm
+	var ym := ShaderMaterial.new()
+	ym.shader = load("res://shaders/menu_zemin.gdshader")
+	yer.material_override = ym
+	yer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	yer.position = Vector3(0, 0.02, Stadium.HZ - 2.5)
+	hero_root.add_child(yer)
 	for i in 2:
-		var tr := TextureRect.new()
-		tr.texture = load("res://assets/hero_home.png" if i == 0 else "res://assets/hero_away.png")
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var mt := ShaderMaterial.new()
-		mt.shader = sh
-		mt.set_shader_parameter("fade_left", 0.0 if i == 0 else 0.07)
-		mt.set_shader_parameter("mask_tex", load("res://assets/hero_home_mask.png" if i == 0 else "res://assets/hero_away_mask.png"))
-		tr.material = mt
-		ui.add_child(tr)
-		ui.move_child(tr, 1)
-		heroes.append(tr)
-	var attr := CameraAttributesPractical.new()
-	attr.dof_blur_far_enabled = true
-	attr.dof_blur_far_distance = 6.0
-	attr.dof_blur_far_transition = 10.0
-	attr.dof_blur_amount = 0.14
-	cam.attributes = attr
+		var l := Label.new()
+		l.text = "İÇ SAHA" if i == 0 else "DEPLASMAN"
+		l.add_theme_font_size_override("font_size", 96)
+		l.add_theme_color_override("font_color", Color(1, 1, 1, 0.92))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.rotation = -PI * 0.5
+		ui.get_parent().add_child(l)
+		ui.get_parent().move_child(l, ui.get_index())
+		yan_yazi.append(l)
+	get_viewport().size_changed.connect(_yan_yerlestir)
+	_yan_yerlestir()
+
+func _yan_yerlestir() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	for i in yan_yazi.size():
+		var l: Label = yan_yazi[i]
+		var s2 := l.get_minimum_size()
+		l.size = s2
+		l.position = Vector2(26.0 if i == 0 else vs.x - 26.0 - s2.y, vs.y * 0.5 + s2.x * 0.5)
 
 func _star_player(ti: int) -> Dictionary:
 	var sq := Teams.squad(ti)
@@ -1723,37 +1860,50 @@ func _star_player(ti: int) -> Dictionary:
 	return best
 
 func _update_heroes() -> void:
-	if heroes.is_empty():
+	if hero_root == null:
 		return
-	var show := cur_page == "teams"
+	var show := cur_page in SAHNE and (cur_page != "plan" or plan_tab == "mac")
 	hero_root.visible = show
-	if cam.attributes:
-		(cam.attributes as CameraAttributesPractical).dof_blur_far_enabled = show and GS.quality >= 1
-	var kits := [Teams.kit_for(GS.home_team, false), Teams.match_kit(GS.home_team, GS.away_team)]
+	if shade_rect:
+		shade_rect.color = Color(0.0, 0.02, 0.06, 0.0 if show else 0.5)
+	for l: Label in yan_yazi:
+		l.visible = show and get_viewport().get_visible_rect().size.x > 2050.0
+	if not show:
+		return
+	var kits: Array = GS.maclik_formalar()
 	for i in 2:
-		var tr: TextureRect = heroes[i]
-		tr.visible = show
-		if not show:
-			continue
-		var ts: Vector2 = tr.texture.get_size()
-		var h := 1000.0 if cur_page == "main" else 1020.0
-		var sz := Vector2(ts.x * h / ts.y, h)
-		tr.size = sz
-		var cx := (520.0 if cur_page == "main" else 175.0)
-		if i == 0:
-			tr.position = Vector2(cx - sz.x * 0.52, 1080.0 - h + (40.0 if cur_page == "main" else 70.0))
+		var ti: int = GS.home_team if i == 0 else GS.away_team
+		if kahraman[i] == null or kahraman_id[i] != ti:
+			if kahraman[i]:
+				kahraman[i].queue_free()
+			var d := _star_player(ti)
+			var fb := Footballer.new()
+			hero_root.add_child(fb)
+			fb.setup(i, 9, d, kits[i], kits[i])
+			fb.set_process(false)
+			fb.position = Vector3(-1.62 if i == 0 else 1.62, 0.0, Stadium.HZ - 1.2)
+			fb.rotation.y = 0.3 if i == 0 else -0.3
+			fb.model.yakin(true)
+			kahraman[i] = fb
+			kahraman_id[i] = ti
+			PlayerModel.plate_flush()
 		else:
-			tr.position = Vector2(1920.0 - cx - sz.x * 0.45, 1080.0 - h + (40.0 if cur_page == "main" else 70.0))
-		(tr.material as ShaderMaterial).set_shader_parameter("target", kits[i].get("shirt", Color(0.1, 0.3, 0.9)))
+			kahraman[i].set_kit(kits[i])
 
 func _process(delta: float) -> void:
 	t += delta
 	if hero_root and hero_root.visible:
-		# Kenar çizgisinden, iki yıldız oyuncunun arasından karşı tribüne bakan yavaş kayan kamera
-		var z0 := Stadium.HZ + 3.4
-		cam.fov = 42
-		cam.position = Vector3(sin(t * 0.13) * 0.2, 0.92 + sin(t * 0.21) * 0.03, z0)
-		cam.look_at(Vector3(sin(t * 0.07) * 1.5, 5.2, Stadium.HZ - 30.0), Vector3.UP)
+		# Kenar çizgisinden, iki yıldız oyuncunun arasından karşı tribüne bakan neredeyse sabit kamera
+		cam.fov = 33
+		cam.position = Vector3(sin(t * 0.13) * 0.03, 1.16, Stadium.HZ + 2.7)
+		cam.look_at(Vector3(0.0, 0.99, Stadium.HZ - 1.2), Vector3.UP)
+		sahne_perde.global_transform = Transform3D(cam.global_transform.basis, cam.global_position - cam.global_transform.basis.z * 8.9)
+		for i in 2:
+			var fb: Footballer = kahraman[i]
+			if fb:
+				var u := t * 0.55 + i * 2.1
+				fb.model.pose("run", t + i * 1.7, 0.0, 0.0, 1.0, Vector2(sin(u) * 0.012, 0.0), Vector2.ZERO, Vector2(sin(u * 0.6) * 0.25, 0.0), 0)
+				fb.model.life(delta, "run", 0.0)
 	else:
 		cam.fov = 50
 		var a := t * 0.06
@@ -1763,5 +1913,5 @@ func _process(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("ui_cancel") and not pages["main"].visible:
 		GS.save()
-		show_page("teams" if pages["plan"].visible else "main")
+		show_page("forma" if pages["plan"].visible else ("teams" if pages["forma"].visible else (taktik_don if pages["tactics"].visible else "main")))
 

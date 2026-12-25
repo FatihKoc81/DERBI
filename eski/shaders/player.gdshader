@@ -147,5 +147,5 @@ void fragment() {
 	SPECULAR = spec;
 	RIM = rim + glow * 0.5;
 	RIM_TINT = 0.6;
-	EMISSION = col * glow * 0.18;
+	EMISSION = col * (glow * 0.18 + 0.2 * (1.0 - near_k));      // 3.36: yayın uzaklığında forma ve ten çimden ayrılsın
 }

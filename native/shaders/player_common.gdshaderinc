@@ -132,6 +132,9 @@ vec3 chest_marks(vec2 uv, vec3 col) {
 	return col;
 }
 
+// Desenin açısı pikselde hesaplanır: köşede hesaplanınca yan dikişte (1 -> 0 dönüşü) üçgenler ters renkle noktalanırdı.
+vec2 kit_uv(vec3 p, float v) { return vec2(fract(atan(p.z - 0.025, p.x) / 6.2831853 + 1.0), v); }
+
 vec3 shirt_col(vec2 uv) {
 	float ang = uv.x * 6.2831853;
 	float sx = cos(ang);
@@ -155,6 +158,17 @@ vec3 shirt_col(vec2 uv) {
 		k = (1.0 - smoothstep(0.62, 0.66, v)) * step(0.0, fz) * step(0.55, uv.y);
 	}
 	return mix(shirt_a, shirt_b, k);
+}
+
+// 3.37: krampon ve kol dikişi ağın üçgenlerine göre değil, dinlenme konumuna göre ayrılır. Krampon ağı bileğin üstüne uzanır, tozluk
+// yer yer içinden çıkardı (renkli lekeler); omuzda gövde/kol sınırı testere gibi görünürdü (çapraz kuşağın ucu).
+float shoe_top(vec3 p) { return 0.098 + 0.022 * smoothstep(0.015, 0.07, p.z) + 0.01 * smoothstep(-0.03, -0.06, p.z); }
+
+// 0 gövde deseni, 1 düz kol
+float sleeve_k(vec3 p, bool kol, float px) {
+	float x = 0.156 + 0.03 * smoothstep(1.38, 1.47, p.y);
+	float k = smoothstep(x - 0.0008 - px, x + 0.0008 + px, abs(p.x));
+	return kol ? max(k, smoothstep(1.35, 1.33, p.y)) : k * smoothstep(1.355, 1.365, p.y);
 }
 
 float vnoise(vec2 p) {

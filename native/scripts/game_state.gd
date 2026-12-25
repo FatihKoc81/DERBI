@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 72
-const VERSION_NAME := "3.36.0"
+const VERSION_CODE := 73
+const VERSION_NAME := "3.37.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -63,6 +63,8 @@ var last_result: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	home_team = Ligler.varsayilan()[0]
+	away_team = Ligler.varsayilan()[1]
 	_load()
 	_load_career()
 	_setup_input()
@@ -156,6 +158,8 @@ func save_career() -> void:
 	cfg.set_value("kariyer", "lig", league)
 	cfg.set_value("kariyer", "kupa", cup)
 	cfg.set_value("kariyer", "kupalar", trophies)
+	cfg.set_value("kariyer", "lig_ad", Competition.anahtarlar(league))
+	cfg.set_value("kariyer", "kupa_ad", Competition.anahtarlar(cup))
 	cfg.save(CAREER_PATH)
 
 func _load_career() -> void:
@@ -166,9 +170,9 @@ func _load_career() -> void:
 	var c = cfg.get_value("kariyer", "kupa", {})
 	var t = cfg.get_value("kariyer", "kupalar", {})
 	if l is Dictionary and (l.is_empty() or l.has("fixtures")):
-		league = l
+		league = Competition.esle(l, cfg.get_value("kariyer", "lig_ad", {}))
 	if c is Dictionary and (c.is_empty() or c.has("rounds")):
-		cup = c
+		cup = Competition.esle(c, cfg.get_value("kariyer", "kupa_ad", {}))
 	if t is Dictionary:
 		trophies = {"lig": int(t.get("lig", 0)), "kupa": int(t.get("kupa", 0))}
 
@@ -202,8 +206,14 @@ func _load() -> void:
 	yorum_yazi = bool(cfg.get_value("ayar", "yorum_yazi", yorum_yazi))
 	if int(cfg.get_value("ayar", "hiz_surum", 0)) == VERSION_CODE:
 		_hiz0 = [int(cfg.get_value("ayar", "hiz_adim", 0)), int(cfg.get_value("ayar", "hiz_ozellik", 0))]
-	home_team = int(cfg.get_value("ayar", "ev", home_team))
-	away_team = int(cfg.get_value("ayar", "dep", away_team))
+	# 3.37: takım, kulübün anahtarıyla saklanır (sıra değişse de aynı kulüp gelir); eski kayıtta gerçek takımlarla başlar
+	for i in 2:
+		var ti := Ligler.bul(str(cfg.get_value("ayar", ["ev_ad", "dep_ad"][i], "")))
+		if ti >= 0:
+			if i == 0:
+				home_team = ti
+			else:
+				away_team = ti
 	wins = int(cfg.get_value("rekor", "g", 0))
 	draws = int(cfg.get_value("rekor", "b", 0))
 	losses = int(cfg.get_value("rekor", "m", 0))
@@ -250,8 +260,8 @@ func save() -> void:
 	cfg.set_value("ayar", "hiz_ozellik", hiz.ozellik if hiz else 0)
 	# Lig/kupa maçı sırasında hızlı maç seçimleri bozulmasın (menü "pick" ile geri yükler)
 	var pk: Array = get_meta("pick") if has_meta("pick") else [home_team, away_team]
-	cfg.set_value("ayar", "ev", pk[0])
-	cfg.set_value("ayar", "dep", pk[1])
+	cfg.set_value("ayar", "ev_ad", Ligler.anahtar(int(pk[0])))
+	cfg.set_value("ayar", "dep_ad", Ligler.anahtar(int(pk[1])))
 	cfg.set_value("rekor", "g", wins)
 	cfg.set_value("rekor", "b", draws)
 	cfg.set_value("rekor", "m", losses)

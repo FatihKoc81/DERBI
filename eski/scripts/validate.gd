@@ -128,7 +128,7 @@ func _run() -> void:
 			gs.league = Competition.league_new(3)
 			Competition.league_play_week(gs.league)
 			gs.cup = Competition.cup_new(3)
-		for pg in ["teams", "plan", "league", "cup", "tactics", "settings", "squad", "main"]:
+		for pg in ["teams", "forma", "plan", "league", "cup", "tactics", "settings", "squad", "main"]:
 			menu.show_page(pg)
 			await process_frame
 			var fo := root.gui_get_focus_owner()
@@ -141,7 +141,7 @@ func _run() -> void:
 	menu.show_page("main")
 	for i in 3:
 		await process_frame
-	for step in [[JOY_BUTTON_DPAD_RIGHT, "league_tile"], [JOY_BUTTON_DPAD_LEFT, "quick_tile"], [JOY_BUTTON_A, "teams"], [JOY_BUTTON_A, "plan"], [JOY_BUTTON_B, "teams"]]:
+	for step in [[JOY_BUTTON_DPAD_RIGHT, "league_tile"], [JOY_BUTTON_DPAD_LEFT, "quick_tile"], [JOY_BUTTON_A, "teams"], [JOY_BUTTON_A, "forma"], [JOY_BUTTON_A, "plan"], [JOY_BUTTON_B, "forma"], [JOY_BUTTON_B, "teams"]]:
 		_pad_button(step[0], true)
 		for i in 3:
 			await process_frame
@@ -159,7 +159,7 @@ func _run() -> void:
 			return
 	print("MENU PAD OK")
 	# 2.3.0: maç öncesi sekmeleri, kadro sayfası, KLASİK kol düzeni
-	for tb in ["taktik", "istatistik", "form", "kadro"]:
+	for tb in ["mac", "taktik", "istatistik", "form", "kadro"]:
 		menu.plan_tab = tb
 		menu.show_page("plan")
 		await process_frame
@@ -177,6 +177,19 @@ func _run() -> void:
 	if shoot_b != JOY_BUTTON_B:
 		_fail(["KLASİK kol düzeninde şut B olmalı (%d)" % shoot_b])
 		return
+	# 3.36: forma seçimi her takım için üç ayrı forma verir ve maça seçilen forma gider
+	for ti in Teams.count():
+		for a in 3:
+			for b in a:
+				if Teams.kit_distance(Teams.forma(ti, a), Teams.forma(ti, b)) < 0.3:
+					_fail(["Formalar birbirinden ayrılmıyor: takım %d (%d, %d)" % [ti, a, b]])
+					return
+	gs.formalar = [2, -1]
+	var mf: Array = gs.maclik_formalar()
+	if not mf[0].get("kit_third", false) or Teams.forma_karisir(mf[0], mf[1]):
+		_fail(["Seçilen forma maça gitmiyor ya da karışıyor"])
+		return
+	gs.formalar = [-1, -1]
 	print("MENU 2.3 OK: sekmeler, kadro, kol düzeni")
 	# Güncelleme: sürüm seçimi + AYARLAR'daki kart (B kartı kapatır, sayfa değişmez)
 	var rels := [
@@ -696,6 +709,38 @@ func _run() -> void:
 		_fail(["Kol girişi dokunmatik tuşları gizlemiyor / dokunuş geri getirmiyor"])
 		return
 	print("PAD HIDES TOUCH OK")
+	# 3.36 (sahip videosu: rakip topu sürenle iç içe girip öyle kalıyordu): rakibi topu sürenin tam içine koy; ayrılıp omuz omuza kalmalı
+	for i in 600:
+		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
+			break
+		await physics_frame
+	var ben = h.controlled
+	var icice := 0
+	var bak := 0
+	for tur in 3:
+		h.state = "play"
+		h.holder = ben
+		h.last_touch = ben
+		ben.position = Vector3(0, 0, -6.0 + tur * 6.0)
+		h.ball.position = ben.position + ben.forward() * 0.5 + Vector3(0, 0.11, 0)
+		h.ball.vel = Vector3.ZERO
+		var rk = h.teams[1 - h.human_team][6 + tur]
+		rk.position = ben.position + Vector3(0.12, 0, 0.08)
+		rk.vel = Vector3.ZERO
+		h.hud.touch_stick = Vector2(0.9, 0.2 - tur * 0.2)
+		for i in 90:
+			await physics_frame
+			if h.state != "play":
+				break
+			if i > 15 and rk.anim not in ["slide", "fall"] and ben.anim not in ["slide", "fall"]:      # yerde kayan/düşen oyuncu ayrı
+				bak += 1
+				if h.dist2d(rk.position, ben.position) < 0.7:
+					icice += 1
+	h.hud.touch_stick = Vector2.ZERO
+	if bak < 40 or icice > 0:
+		_fail(["Rakip, oyuncunun içinde kalıyor: %d/%d kare" % [icice, bak]])
+		return
+	print("OMUZ OMUZA OK: %d karede iç içe girme yok" % bak)
 	# A + X: tam güç baskı — rakip top sahibine koşar
 	var opp = null
 	for q in h.teams[1 - h.human_team]:
@@ -928,6 +973,19 @@ func _run() -> void:
 		_fail(["Kontrol edilen top yere inmedi (%.2f)" % hb.hop])
 		return
 	hb.queue_free()
+	# 3.36: dışarı çıkan yer topu panodan döner, stadın dışına gitmez
+	var kb := Ball.new()
+	root.add_child(kb)
+	kb.position = Vector3(50, Ball.R, 5)
+	kb.vel = Vector3(22, 0, 6)
+	var kx := 0.0
+	for i in 400:
+		kb.step(1.0 / 60.0)
+		kx = maxf(kx, kb.position.x)
+	if kx > 57.3 or kb.position.x > 57.0:
+		_fail(["Top panodan dönmüyor: en uzak %.1f, son %.1f" % [kx, kb.position.x]])
+		return
+	kb.queue_free()
 	print("TOP YERDE OK: ikinci sekme kuru %.2f m, ıslak %.2f m" % [son_tepe[0], son_tepe[1]])
 	# 3.33 ıslak zemin damlaları
 	var su := Islak.new()

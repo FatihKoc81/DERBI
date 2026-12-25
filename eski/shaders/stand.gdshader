@@ -50,7 +50,7 @@ void fragment() {
 					bool away = wp.x < away_x && abs(wp.z) < 26.0;
 					vec3 ta = away ? away_a : fan_a;
 					vec3 tb = away ? away_b : fan_b;
-					vec3 casual = h3 < 0.35 ? vec3(0.08, 0.08, 0.09) : (h3 < 0.6 ? vec3(0.25, 0.26, 0.3) : (h3 < 0.75 ? vec3(0.6, 0.6, 0.58) : vec3(0.16, 0.22, 0.36)));
+					vec3 casual = h3 < 0.5 ? vec3(0.8, 0.81, 0.84) : (h3 < 0.72 ? vec3(0.42, 0.46, 0.55) : (h3 < 0.86 ? vec3(0.06, 0.065, 0.09) : vec3(0.1, 0.16, 0.34)));
 					vec3 shirt = (h2 < (away ? 0.55 : 0.42) ? ta : (h2 < (away ? 0.68 : 0.52) ? tb : casual)) * (0.7 + 0.3 * fract(h * 17.0));
 					vec3 skin = mix(vec3(0.9, 0.74, 0.6), vec3(0.42, 0.29, 0.2), fract(h * 29.0) * fract(h * 7.0));
 					col = (shirt * t.g + skin * t.b + vec3(0.07, 0.055, 0.045) * clamp(1.0 - t.g - t.b, 0.0, 1.0)) * t.r * light_k;

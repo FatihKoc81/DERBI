@@ -218,6 +218,7 @@ func _ready() -> void:
 	_page("league")
 	_page("cup")
 	_page("plan")
+	_page("sec")
 	_build_tactics()
 	_build_settings()
 	_page("squad")
@@ -254,6 +255,10 @@ func show_page(name: String) -> void:
 		"tactics": _refresh_tactics()
 		"teams": _refresh_teams()
 		"squad": _build_squad()
+		"forma":
+			for c: Control in forma_ctl:
+				c.queue_redraw()
+		"sec": _build_sec()
 	for k in pages:
 		pages[k].visible = k == name
 	if home_bg:
@@ -262,7 +267,7 @@ func show_page(name: String) -> void:
 	if logo_big:
 		logo_big.visible = false
 		profile.visible = false
-		logo_small.visible = name not in ["main", "teams", "forma", "plan", "squad"]
+		logo_small.visible = name not in ["main", "teams", "forma", "plan", "squad", "sec"]
 		chips.visible = name in ["league", "cup"]
 	if name == "main":
 		_layout_home()
@@ -459,7 +464,7 @@ func _draw_home_info() -> void:
 	var lg: Dictionary = GS.league
 	var ti: int = int(lg.team) if not lg.is_empty() else GS.home_team
 	UiArt.crest(c, o + Vector2(190, 56) * sc, 60.0 * sc, ti, false)
-	c.draw_string(f, o + Vector2(235, 51) * sc, str(Teams.get_team(ti).name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 260.0 * sc, int(24 * sc), Color.WHITE)
+	c.draw_string(f, o + Vector2(235, 51) * sc, Teams.ad_buyuk(ti), HORIZONTAL_ALIGNMENT_LEFT, 260.0 * sc, int(24 * sc), Color.WHITE)
 	var sub := "ÇEVRİMDIŞI  •  KARİYER"
 	if not lg.is_empty():
 		sub = "SEZON %d  •  %d. SIRA" % [int(lg.season), Competition.position_of(lg, ti)]
@@ -478,7 +483,7 @@ func _draw_profile() -> void:
 	UiArt.glass(c, Rect2(Vector2.ZERO, c.size), 48, Color(0.05, 0.09, 0.2, 0.85), Color(0.02, 0.04, 0.1, 0.9), Color(0.5, 0.7, 1.0, 0.35))
 	UiArt.crest(c, Vector2(48, 48), 70, ti, false)
 	var f := ThemeDB.fallback_font
-	c.draw_string(f, Vector2(96, 42), str(Teams.get_team(ti).name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 330, 26, Color.WHITE)
+	c.draw_string(f, Vector2(96, 42), Teams.ad_buyuk(ti), HORIZONTAL_ALIGNMENT_LEFT, 330, 26, Color.WHITE)
 	var sub := "ÇEVRİMDIŞI  •  KARİYER"
 	if not lg.is_empty():
 		sub = "SEZON %d  •  %d. SIRA" % [int(lg.season), Competition.position_of(lg, ti)]
@@ -513,7 +518,7 @@ func _refresh_info() -> void:
 	if home_info:
 		home_info.queue_redraw()
 	var lg: Dictionary = GS.league
-	var ls := "16 Kulüp - Sezon Modu"
+	var ls := "Kendi liginde sezon"
 	if not lg.is_empty():
 		var tm: String = Teams.get_team(int(lg.team)).short
 		ls = ("%s sezonu %d. bitirdi" % [tm, Competition.position_of(lg, int(lg.team))]) if lg.done else ("%s - %d. Hafta - %d. Sıra" % [tm, int(lg.week) + 1, Competition.position_of(lg, int(lg.team))])
@@ -582,7 +587,7 @@ func _forma_ciz(c: Control, yan: int) -> void:
 	var n := _forma_no(yan)
 	var f := ThemeDB.fallback_font
 	var w := c.size.x
-	c.draw_string(f, Vector2(0, 30), str(Teams.get_team(ti).name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w, 34, Color.WHITE)
+	c.draw_string(f, Vector2(0, 30), Teams.ad_buyuk(ti), HORIZONTAL_ALIGNMENT_CENTER, w, 34, Color.WHITE)
 	c.draw_string(f, Vector2(0, 66), str(Teams.FORMA_ADI[n]) + " forması" if n != 2 else "Üçüncü forma", HORIZONTAL_ALIGNMENT_CENTER, w, 24, Color(0.35, 0.92, 0.85))
 	for d in [-1, 1, 0]:
 		var k := Teams.forma(ti, posmod(n + d, 3))
@@ -662,7 +667,7 @@ func _stars(r: int) -> String:
 	return s
 
 # ---------------------------------------------------------------- takım kartı
-func _team_card(parent: Control, head_text: String, getter: Callable, cycler: Callable, w := 620, form_cycler := Callable()) -> Dictionary:
+func _team_card(parent: Control, head_text: String, getter: Callable, cycler: Callable, w := 620, form_cycler := Callable(), yan := -1, tus := "") -> Dictionary:
 	# Cam kulüp kartı: arma, ad, yıldızlar, GÜÇ, HÜC/ORT/DEF, diziliş (◀ ▶ yalnız kullanıcı takımı), kenarlarda kulüp değiştirme okları.
 	var h := 600.0
 	var box := Control.new()
@@ -680,6 +685,19 @@ func _team_card(parent: Control, head_text: String, getter: Callable, cycler: Ca
 		return b
 	card["prev"] = arrow.call("◀", -30, -1)
 	card["next"] = arrow.call("▶", w - 30, 1)
+	if yan >= 0:
+		# Ülke, lig ve takım seçme ekranını açar (kolda X / Y; bkz. _sec_ac)
+		var sb := _button(box, ("      " if tus != "" else "") + "TAKIM DEĞİŞTİR", func(): _sec_ac(yan), 330, 62, 26)
+		sb.position = Vector2((w - 330) * 0.5, 52)
+		sb.size = Vector2(330, 62)
+		card["sec"] = sb
+		if tus != "":
+			var ic := Control.new()
+			ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ic.position = Vector2(14, 11)
+			ic.size = Vector2(40, 40)
+			sb.add_child(ic)
+			ic.draw.connect(func(): UiArt.icon(ic, tus, Vector2(20, 20), 38))
 	if form_cycler.is_valid():
 		var fp := _button(box, "◀", func():
 			form_cycler.call(-1)
@@ -707,14 +725,16 @@ func _draw_team_card(card: Dictionary) -> void:
 	c.draw_colored_polygon(UiArt.rrect(r.grow(10), 34), Color(acc, 0.16))
 	UiArt.glass(c, r, 26, Color(acc.darkened(0.45), 0.86), Color(0.02, 0.04, 0.1, 0.92), acc.lightened(0.35), 3.0)
 	var f := ThemeDB.fallback_font
-	c.draw_string(f, Vector2(0, 46), card.head, HORIZONTAL_ALIGNMENT_CENTER, w, 24, Color(0.75, 0.85, 1.0))
-	UiArt.crest(c, Vector2(w * 0.5, 150), 170, ti)
-	var nm := str(tm.name).replace("i", "İ").to_upper()
-	c.draw_string_outline(f, Vector2(0, 288), nm, HORIZONTAL_ALIGNMENT_CENTER, w, 40, 8, Color(0, 0, 0, 0.7))
-	c.draw_string(f, Vector2(0, 288), nm, HORIZONTAL_ALIGNMENT_CENTER, w, 40, Color.WHITE)
+	c.draw_string(f, Vector2(0, 38), card.head, HORIZONTAL_ALIGNMENT_CENTER, w, 24, Color(0.75, 0.85, 1.0))
+	UiArt.crest(c, Vector2(w * 0.5, 192 if card.has("sec") else 150), 138 if card.has("sec") else 170, ti)
+	var nm := Teams.ad_buyuk(ti)
+	var ns := _sigan(f, nm, w - 60.0, 40)
+	c.draw_string_outline(f, Vector2(0, 302), nm, HORIZONTAL_ALIGNMENT_CENTER, w, ns, 8, Color(0, 0, 0, 0.7))
+	c.draw_string(f, Vector2(0, 302), nm, HORIZONTAL_ALIGNMENT_CENTER, w, ns, Color.WHITE)
+	_lig_satiri(c, ti, Vector2(w * 0.5, 328), 21)
 	var ovr := Teams.team_overall(ti)
-	UiArt.stars(c, Vector2(w * 0.5, 324), 15, ovr)
-	c.draw_string(f, Vector2(0, 378), "GÜÇ  %d" % ovr, HORIZONTAL_ALIGNMENT_CENTER, w, 32, Color(1, 0.9, 0.55))
+	UiArt.stars(c, Vector2(w * 0.5 - 72, 363), 14, ovr)
+	c.draw_string(f, Vector2(w * 0.5 + 44, 374), "GÜÇ  %d" % ovr, HORIZONTAL_ALIGNMENT_LEFT, 200, 30, Color(1, 0.9, 0.55))
 	var lr := line_ratings(Teams.squad(ti, form))
 	var labels := ["HÜC", "ORT", "DEF"]
 	for i in 3:
@@ -727,6 +747,19 @@ func _draw_team_card(card: Dictionary) -> void:
 	UiArt.glass(c, fr, 14, Color(0, 0, 0, 0.35), Color(0, 0, 0, 0.5), Color(1, 1, 1, 0.12))
 	c.draw_string(f, Vector2(fr.position.x, fr.position.y + 34), form, HORIZONTAL_ALIGNMENT_CENTER, fr.size.x, 32, Color.WHITE)
 	c.draw_string(f, Vector2(fr.position.x, fr.position.y + 62), str(Teams.STYLES.get(tm.style, "Dengeli")) if not card.has("fprev") else _style_name(ti), HORIZONTAL_ALIGNMENT_CENTER, fr.size.x, 18, Color(0.7, 0.8, 0.95))
+
+## Yazının sığdığı en büyük punto
+func _sigan(f: Font, yazi: String, w: float, punto: int) -> int:
+	return clampi(int(punto * w / maxf(1.0, f.get_string_size(yazi, HORIZONTAL_ALIGNMENT_LEFT, -1, punto).x)), 14, punto)
+
+## Bayrak + "Türkiye  •  Süper Lig" (ortalanmış)
+func _lig_satiri(c: Control, ti: int, orta: Vector2, punto: int) -> void:
+	var f := ThemeDB.fallback_font
+	var yazi := Ligler.lig_adi(ti)
+	var yw := f.get_string_size(yazi, HORIZONTAL_ALIGNMENT_LEFT, -1, punto).x
+	var x := orta.x - (yw + punto * 1.9) * 0.5
+	UiArt.bayrak(c, Rect2(x, orta.y - punto * 0.5, punto * 1.5, punto), Ligler.ulkeler[int(Ligler.lig_of(ti).ulke)].bayrak)
+	c.draw_string(f, Vector2(x + punto * 1.9, orta.y + punto * 0.36), yazi, HORIZONTAL_ALIGNMENT_LEFT, -1, punto, Color(0.75, 0.87, 1.0))
 
 func _style_name(ti: int) -> String:
 	if GS.user_style != "" and GS.user_style != "club":
@@ -755,10 +788,10 @@ func _build_teams() -> void:
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pg.add_child(holder)
 	home_card = _team_card(holder, "EV SAHİBİ (SEN)", func(): return [GS.home_team, GS.maclik_formalar()[0], _user_form(GS.home_team)],
-		func(d: int): GS.home_team = posmod(GS.home_team + d, Teams.count()); GS.formalar = [-1, -1]; _refresh_card(away_card), 540,
-		func(d: int): _cycle_user_form(d))
+		func(d: int): _takim_ver(0, Ligler.kaydir(GS.home_team, d)); _refresh_card(away_card), 540,
+		func(d: int): _cycle_user_form(d), 0, "pad_x")
 	away_card = _team_card(holder, "DEPLASMAN (CPU)", func(): return [GS.away_team, GS.maclik_formalar()[1]],
-		func(d: int): GS.away_team = posmod(GS.away_team + d, Teams.count()); GS.formalar = [-1, -1], 540)
+		func(d: int): _takim_ver(1, Ligler.kaydir(GS.away_team, d)), 540, Callable(), 1, "pad_y")
 	home_card.box.size = Vector2(540, 600)
 	home_card.box.position = Vector2(330, 100)
 	away_card.box.position = Vector2(1050, 100)
@@ -796,6 +829,204 @@ func _build_teams() -> void:
 	start.focus_neighbor_right = start.get_path_to(back)
 	back.focus_neighbor_left = back.get_path_to(start)
 	start.focus_neighbor_top = start.get_path_to(opt_btns["saat"])
+	# Kolla her düğmeye ulaşılsın: ayarlar -> diziliş okları -> takım okları -> TAKIM DEĞİŞTİR (iki kart yan yana)
+	var h := home_card
+	var a := away_card
+	_komsu(opt_btns["tur"], h.fprev, null, null, opt_btns["saat"])
+	_komsu(opt_btns["saat"], h.next, start, opt_btns["tur"], opt_btns["hava"])
+	_komsu(opt_btns["hava"], a.next, back, opt_btns["saat"], null)
+	_komsu(h.fprev, h.prev, opt_btns["tur"], null, h.fnext)
+	_komsu(h.fnext, h.next, opt_btns["saat"], h.fprev, a.prev)
+	_komsu(h.prev, h.sec, h.fprev, null, h.next)
+	_komsu(h.next, h.sec, h.fnext, h.prev, a.prev)
+	_komsu(a.prev, a.sec, opt_btns["hava"], h.next, a.next)
+	_komsu(a.next, a.sec, opt_btns["hava"], a.prev, null)
+	_komsu(h.sec, null, h.next, h.prev, a.sec)
+	_komsu(a.sec, null, a.prev, h.sec, a.next)
+
+## Kol gezinmesi: üst, alt, sol, sağ komşu (null: olduğu yerde kalır)
+func _komsu(b: Control, ust: Control, alt: Control, sol: Control, sag: Control) -> void:
+	b.focus_neighbor_top = b.get_path_to(ust if ust else b)
+	b.focus_neighbor_bottom = b.get_path_to(alt if alt else b)
+	b.focus_neighbor_left = b.get_path_to(sol if sol else b)
+	b.focus_neighbor_right = b.get_path_to(sag if sag else b)
+
+# ---------------------------------------------------------------- takım seçimi (3.37): ülke -> lig -> takım
+## Seçimin gideceği yer: 0 ev sahibi, 1 deplasman, 2 lig/kupa kulübü, 3 kadro sayfası
+var sec_yan := 0
+var sec_don := "teams"
+var sec_ulke := 0
+var sec_lig := 0
+var sec_kolla := false
+func _takim_al(yan: int) -> int:
+	return [GS.home_team, GS.away_team, pick_team, squad_team][yan]
+
+func _takim_ver(yan: int, ti: int) -> void:
+	match yan:
+		0: GS.home_team = ti
+		1: GS.away_team = ti
+		2: pick_team = ti
+		3: squad_team = ti
+	if yan < 2:
+		GS.formalar = [-1, -1]
+		GS.save()
+
+func _sec_ac(yan: int) -> void:
+	sec_yan = yan
+	sec_don = cur_page
+	if yan == 3 and squad_team < 0:
+		squad_team = _tactic_team()
+	var t2: Dictionary = Teams.list()[_takim_al(yan)]
+	sec_ulke = int(t2.ulke)
+	sec_lig = int(t2.lig)
+	show_page("sec")
+
+func _sec_bitir(ti: int) -> void:
+	_takim_ver(sec_yan, ti)
+	show_page(sec_don)
+
+func _kaydirma(pos: Vector2, size: Vector2) -> ScrollContainer:
+	var sc := ScrollContainer.new()
+	sc.position = pos
+	sc.size = size
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	sc.follow_focus = true
+	sc.scroll_deadzone = 14
+	return sc
+
+func _build_sec() -> void:
+	var pg: Control = pages["sec"]
+	_clear(pg)
+	_ust_yazi(pg, "TAKIM SEÇ", ["Ev sahibi (sen)", "Deplasman (bilgisayar)", "Kulübün", "Kadro"][sec_yan])
+	var sol := _kaydirma(Vector2(-40, 120), Vector2(430, 830))
+	pg.add_child(sol)
+	var uv := VBoxContainer.new()
+	uv.add_theme_constant_override("separation", 8)
+	uv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sol.add_child(uv)
+	var ub := []
+	for i in Ligler.ulkeler.size():
+		var ui2: int = i
+		var u: Dictionary = Ligler.ulkeler[i]
+		var b := _button(uv, "               " + str(u.ad), func(): _sec_ulke(ui2), 410, 66, 27)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		var by := Control.new()
+		by.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		by.position = Vector2(18, 15)
+		by.size = Vector2(54, 36)
+		b.add_child(by)
+		by.draw.connect(func(): UiArt.bayrak(by, Rect2(Vector2.ZERO, by.size), str(u.bayrak)))
+		b.focus_entered.connect(func():
+			if sec_kolla and sec_ulke != ui2:
+				_sec_ulke(ui2))
+		ub.append(b)
+	pg.set_meta("ulkeler", ub)
+	pg.set_meta("sol", sol)
+	var sag := Control.new()
+	sag.position = Vector2(420, 120)
+	sag.size = Vector2(1540, 830)
+	sag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pg.add_child(sag)
+	pg.set_meta("sag", sag)
+	var back := _action_button(pg, "GERİ", func(): show_page(sec_don), Vector2(835, 966), Vector2(250, 86), "dark", "pad_b")
+	pg.set_meta("geri", back)
+	_sec_liste()
+	var hb: Array = pg.get_meta("hucre")
+	var tl: Array = Ligler.ligler[sec_lig].takimlar
+	pg.set_meta("first", hb[maxi(0, tl.find(_takim_al(sec_yan)))])
+	sol.ensure_control_visible.call_deferred(ub[sec_ulke])
+
+func _sec_ulke(i: int) -> void:
+	sec_ulke = posmod(i, Ligler.ulkeler.size())
+	sec_lig = int(Ligler.ulkeler[sec_ulke].ligler[0])
+	_sec_liste()
+
+## Sağ taraf: ülkenin ligleri (sekme) ve seçili ligin takımları
+func _sec_liste() -> void:
+	var pg: Control = pages["sec"]
+	var sag: Control = pg.get_meta("sag")
+	for ch in sag.get_children():
+		sag.remove_child(ch)
+		ch.queue_free()
+	var ub: Array = pg.get_meta("ulkeler")
+	var ulke: Dictionary = Ligler.ulkeler[sec_ulke]
+	for i in ub.size():
+		(ub[i] as Button).add_theme_stylebox_override("normal", _sb(Color(0.06, 0.32, 0.78, 0.92) if i == sec_ulke else Color(0.04, 0.08, 0.17, 0.86), 14, Color(0.5, 0.7, 1.0, 0.7 if i == sec_ulke else 0.28), 2))
+	var lb := []
+	var x := 0.0
+	for l: int in ulke.ligler:
+		var li: int = l
+		var secili := l == sec_lig
+		var b := _button(sag, "%s  (%d)" % [Ligler.ligler[l].ad, (Ligler.ligler[l].takimlar as Array).size()], func():
+			sec_lig = li
+			_sec_liste()
+			((pages["sec"].get_meta("ligler") as Array)[(ulke.ligler as Array).find(li)] as Button).grab_focus(), 340, 64, 27)
+		b.position = Vector2(x, 0)
+		b.size = Vector2(maxf(340.0, b.get_minimum_size().x + 40.0), 64)
+		x += b.size.x + 14.0
+		if secili:
+			b.add_theme_stylebox_override("normal", _sb(Color(0.06, 0.32, 0.78, 0.92), 14, Color(0.7, 0.9, 1.0, 0.8), 2))
+		lb.append(b)
+	pg.set_meta("ligler", lb)
+	var sc := _kaydirma(Vector2(0, 80), Vector2(1540, 750))
+	sag.add_child(sc)
+	const SUTUN := 5
+	var g := GridContainer.new()
+	g.columns = SUTUN
+	g.add_theme_constant_override("h_separation", 12)
+	g.add_theme_constant_override("v_separation", 12)
+	sc.add_child(g)
+	var hb := []
+	var simdi := _takim_al(sec_yan)
+	for ti0: int in Ligler.ligler[sec_lig].takimlar:
+		var ti: int = ti0
+		var b := _button(g, "", func(): _sec_bitir(ti), 296, 178, 24)
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		if ti == simdi:
+			b.add_theme_stylebox_override("normal", _sb(Color(0.05, 0.2, 0.5, 0.92), 14, Color(0.35, 0.92, 0.85), 4))
+		var c := Control.new()
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.size = Vector2(296, 178)
+		b.add_child(c)
+		c.draw.connect(func():
+			var f := ThemeDB.fallback_font
+			var nm := str(Teams.list()[ti].name)
+			UiArt.crest(c, Vector2(148, 62), 100, ti, false)
+			c.draw_string(f, Vector2(10, 141), nm, HORIZONTAL_ALIGNMENT_CENTER, 276, _sigan(f, nm, 272.0, 25), Color.WHITE)
+			UiArt.stars(c, Vector2(148, 160), 9, int(Teams.list()[ti].rating)))
+		hb.append(b)
+	pg.set_meta("hucre", hb)
+	var geri: Button = pg.get_meta("geri")
+	for i in hb.size():
+		var sut := i % SUTUN
+		var alt: int = i + SUTUN
+		_komsu(hb[i], hb[i - SUTUN] if i >= SUTUN else lb[mini(sut, lb.size() - 1)], hb[alt] if alt < hb.size() else geri,
+			hb[i - 1] if sut > 0 else ub[sec_ulke], hb[i + 1] if sut < SUTUN - 1 and i + 1 < hb.size() else null)
+	for i in lb.size():
+		_komsu(lb[i], null, hb[mini(i, hb.size() - 1)], lb[i - 1] if i > 0 else ub[sec_ulke], lb[i + 1] if i + 1 < lb.size() else null)
+	for i in ub.size():
+		_komsu(ub[i], ub[i - 1] if i > 0 else null, ub[i + 1] if i + 1 < ub.size() else geri, null, hb[0])
+	_komsu(geri, hb[hb.size() - 1], null, ub[sec_ulke], null)
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch or e is InputEventMouseButton:
+		sec_kolla = false
+	elif e is InputEventJoypadButton or e is InputEventJoypadMotion or e is InputEventKey:
+		sec_kolla = true
+	if not (e is InputEventJoypadButton and e.pressed) or (updater and updater.is_open()):
+		return
+	var b: int = e.button_index
+	if (cur_page == "teams" or (cur_page == "plan" and plan_tab == "mac")) and b in [JOY_BUTTON_X, JOY_BUTTON_Y]:
+		get_viewport().set_input_as_handled()
+		_sec_ac(0 if b == JOY_BUTTON_X else 1)
+	elif cur_page == "sec" and b in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]:
+		get_viewport().set_input_as_handled()
+		_sec_ulke(sec_ulke + (1 if b == JOY_BUTTON_RIGHT_SHOULDER else -1))
+		var pg: Control = pages["sec"]
+		(pg.get_meta("sol") as ScrollContainer).ensure_control_visible((pg.get_meta("ulkeler") as Array)[sec_ulke])
+		((pg.get_meta("hucre") as Array)[0] as Button).grab_focus()
 
 func _opt_icon(k: String) -> String:
 	match k:
@@ -952,8 +1183,8 @@ func _build_plan() -> void:
 		pg.set_meta("tab_" + key, b)
 		tab_btns.append(b)
 		ti += 1
-	var hn := str(ht.name).replace("i", "İ").to_upper()
-	var an := str(at.name).replace("i", "İ").to_upper()
+	var hn := Teams.ad_buyuk(GS.home_team)
+	var an := Teams.ad_buyuk(GS.away_team)
 	var hf := _user_form(GS.home_team)
 	var hb := HBoxContainer.new()
 	hb.position = Vector2(60, 184)
@@ -972,8 +1203,10 @@ func _build_plan() -> void:
 					var tix: int = GS.home_team if i == 0 else GS.away_team
 					oz.draw_string(f, Vector2(cx - 220, 40), "SEN" if i == 0 else "BİLGİSAYAR", HORIZONTAL_ALIGNMENT_CENTER, 440, 26, Color(0.35, 0.92, 0.85))
 					UiArt.crest(oz, Vector2(cx, 180), 220, tix)
-					oz.draw_string(f, Vector2(cx - 240, 350), hn if i == 0 else an, HORIZONTAL_ALIGNMENT_CENTER, 480, 38, Color.WHITE)
-					UiArt.stars(oz, Vector2(cx, 386), 14, Teams.team_overall(tix))
+					var ad: String = hn if i == 0 else an
+					oz.draw_string(f, Vector2(cx - 240, 342), ad, HORIZONTAL_ALIGNMENT_CENTER, 480, _sigan(f, ad, 470.0, 38), Color.WHITE)
+					_lig_satiri(oz, tix, Vector2(cx, 366), 20)
+					UiArt.stars(oz, Vector2(cx, 397), 13, Teams.team_overall(tix))
 					var lr := line_ratings(hs if i == 0 else as_)
 					for j in 3:
 						var x := cx + (j - 1) * 110.0
@@ -1121,7 +1354,7 @@ func _draw_form_row(c: Control, ti: int, row: Dictionary, pos: int) -> void:
 	var f := ThemeDB.fallback_font
 	UiArt.glass(c, Rect2(Vector2(0, 8), c.size - Vector2(0, 16)), 16, Color(1, 1, 1, 0.05), Color(0, 0, 0, 0.2), Color(1, 1, 1, 0.1))
 	UiArt.crest(c, Vector2(90, c.size.y * 0.5), 150, ti)
-	c.draw_string(f, Vector2(190, 70), str(Teams.get_team(ti).name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 600, 36, Color.WHITE)
+	c.draw_string(f, Vector2(190, 70), Teams.ad_buyuk(ti), HORIZONTAL_ALIGNMENT_LEFT, 600, 36, Color.WHITE)
 	if row.is_empty():
 		return
 	c.draw_string(f, Vector2(190, 120), "%d. SIRA   •   %d PUAN   •   %dG %dB %dM   •   GOL %d-%d" % [pos, int(row.p), int(row.g), int(row.b), int(row.m), int(row.ag), int(row.yg)], HORIZONTAL_ALIGNMENT_LEFT, 1000, 26, Color(0.8, 0.88, 1.0))
@@ -1182,12 +1415,12 @@ func _build_squad() -> void:
 	title.position = Vector2(0, 22)
 	title.size = Vector2(1920, 56)
 	var prev := _button(pg, "◀", func():
-		squad_team = posmod(squad_team - 1, Teams.count())
+		squad_team = Ligler.kaydir(squad_team, -1)
 		show_page("squad")
 		(pages["squad"].get_meta("prev") as Button).grab_focus(), 90, 90, 40)
 	prev.position = Vector2(60, 96)
 	var next := _button(pg, "▶", func():
-		squad_team = posmod(squad_team + 1, Teams.count())
+		squad_team = Ligler.kaydir(squad_team, 1)
 		show_page("squad")
 		(pages["squad"].get_meta("next") as Button).grab_focus(), 90, 90, 40)
 	next.position = Vector2(1770, 96)
@@ -1201,8 +1434,8 @@ func _build_squad() -> void:
 	head.draw.connect(func():
 		var f := ThemeDB.fallback_font
 		UiArt.crest(head, Vector2(60, 50), 96, ti, false)
-		head.draw_string(f, Vector2(130, 46), str(tm.name).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_LEFT, 800, 38, Color.WHITE)
-		head.draw_string(f, Vector2(130, 84), "%s  •  %s  •  %s  •  GÜÇ %d" % [tm.city, form, Teams.STYLES.get(tm.style, "Dengeli"), Teams.team_overall(ti)], HORIZONTAL_ALIGNMENT_LEFT, 1000, 24, Color(0.75, 0.85, 1.0))
+		head.draw_string(f, Vector2(130, 46), Teams.ad_buyuk(ti), HORIZONTAL_ALIGNMENT_LEFT, 800, 38, Color.WHITE)
+		head.draw_string(f, Vector2(130, 84), "%s  •  %s  •  %s  •  %s  •  GÜÇ %d" % [Ligler.lig_adi(ti), tm.city, form, Teams.STYLES.get(tm.style, "Dengeli"), Teams.team_overall(ti)], HORIZONTAL_ALIGNMENT_LEFT, 1000, 24, Color(0.75, 0.85, 1.0))
 		UiArt.stars(head, Vector2(1400, 50), 16, Teams.team_overall(ti)))
 	var tbl := Control.new()
 	tbl.position = Vector2(60, 206)
@@ -1211,12 +1444,17 @@ func _build_squad() -> void:
 	pg.add_child(tbl)
 	squad_view = tbl
 	tbl.draw.connect(func(): _draw_squad_table(tbl, sq, Teams.kit_for(ti, false)))
-	var back := _action_button(pg, "GERİ", func(): show_page("main"), Vector2(835, 948), Vector2(250, 86), "dark", "pad_b")
+	var sec := _button(pg, "TAKIM DEĞİŞTİR", func(): _sec_ac(3), 380, 86, 30)
+	sec.position = Vector2(1000, 948)
+	sec.size = Vector2(380, 86)
+	var back := _action_button(pg, "GERİ", func(): show_page("main"), Vector2(720, 948), Vector2(250, 86), "dark", "pad_b")
 	prev.focus_neighbor_right = prev.get_path_to(back)
 	next.focus_neighbor_left = next.get_path_to(back)
 	back.focus_neighbor_left = back.get_path_to(prev)
-	back.focus_neighbor_right = back.get_path_to(next)
+	back.focus_neighbor_right = back.get_path_to(sec)
 	back.focus_neighbor_top = back.get_path_to(next)
+	_komsu(sec, next, null, back, next)
+	next.focus_neighbor_bottom = next.get_path_to(sec)
 	pg.set_meta("first", next)
 
 func _draw_squad_table(c: Control, sq: Array, kit: Dictionary) -> void:
@@ -1253,21 +1491,29 @@ func _draw_squad_table(c: Control, sq: Array, kit: Dictionary) -> void:
 		c.draw_string(f, Vector2(1620, ty), "Sol" if p.foot == "L" else "Sağ", HORIZONTAL_ALIGNMENT_LEFT, 120, 21, Color(1, 1, 1, 0.8 * dim))
 
 # ---------------------------------------------------------------- lig
-func _picker(pg: Control, head: String, start_text: String, on_start: Callable) -> void:
+func _picker(pg: Control, head: Callable, start_text: String, on_start: Callable) -> void:
 	var vb := VBoxContainer.new()
 	vb.position = Vector2(120, 270)
 	vb.add_theme_constant_override("separation", 18)
 	pg.add_child(vb)
-	_label(vb, head, 34, Color(1, 0.85, 0.3))
+	var hl := _label(vb, head.call(), 34, Color(1, 0.85, 0.3))
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 40)
 	vb.add_child(hb)
-	_team_card(hb, "KULÜBÜNÜ SEÇ", func(): return [pick_team, Teams.kit_for(pick_team, false)], func(d: int): pick_team = posmod(pick_team + d, Teams.count()), 700)
+	var kart := _team_card(hb, "KULÜBÜNÜ SEÇ", func(): return [pick_team, Teams.kit_for(pick_team, false)], func(d: int):
+		pick_team = Ligler.kaydir(pick_team, d)
+		hl.text = head.call(), 700, Callable(), 2)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
 	vb.add_child(row)
 	var b := _button(row, start_text, on_start, 520)
-	_button(row, "GERİ", func(): show_page("main"), 260)
+	var gb := _button(row, "GERİ", func(): show_page("main"), 260)
+	_komsu(b, kart.next, null, null, gb)
+	_komsu(gb, kart.next, null, b, null)
+	_komsu(kart.prev, kart.sec, b, null, kart.next)
+	_komsu(kart.next, kart.sec, b, kart.prev, null)
+	_komsu(kart.sec, null, kart.next, kart.prev, kart.next)
+	pg.set_meta("kart", kart)
 	pg.set_meta("first", b)
 
 func _build_league() -> void:
@@ -1275,7 +1521,9 @@ func _build_league() -> void:
 	_clear(pg)
 	var lg: Dictionary = GS.league
 	if lg.is_empty():
-		_picker(pg, "LİG: 16 kulüp, tek devre 15 hafta", "LİGE BAŞLA", func():
+		_picker(pg, func() -> String:
+			var li := Competition.league_info(pick_team)
+			return "%s: %d kulüp, %d hafta" % [Ligler.lig_adi(pick_team), li[0], li[1]], "LİGE BAŞLA", func():
 			GS.league = Competition.league_new(pick_team)
 			GS.save_career()
 			show_page("league"))
@@ -1287,29 +1535,47 @@ func _build_league() -> void:
 	grid.columns = 8
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 3)
-	tp.add_child(grid)
+	var tbl := Competition.table(lg)
+	var sik := tbl.size() > 16            # 18-20 kulüp daha sık satırla sığar, daha kalabalık lig kaydırılır
+	if sik:
+		grid.add_theme_constant_override("v_separation", {18: 4, 20: 1}.get(tbl.size(), 3))
+	var ks: ScrollContainer
+	if tbl.size() > 20:
+		ks = _kaydirma(Vector2.ZERO, Vector2(896, 716))
+		ks.custom_minimum_size = Vector2(896, 716)
+		tp.add_child(ks)
+		ks.add_child(grid)
+	else:
+		tp.add_child(grid)
+	var ben: Control
 	var heads := ["#", "KULÜP", "O", "G", "B", "M", "AV", "P"]
 	for h in heads:
 		_label(grid, h, 22, Color(0.6, 0.8, 1.0))
-	var tbl := Competition.table(lg)
 	for i in tbl.size():
 		var r: Dictionary = tbl[i]
 		var col := Color(1, 0.86, 0.3) if int(r.team) == me else (Color(0.6, 1.0, 0.7) if i == 0 else Color(0.92, 0.94, 1.0))
 		var cells := [str(i + 1), str(Teams.get_team(int(r.team)).name), str(r.o), str(r.g), str(r.b), str(r.m), "%+d" % (int(r.ag) - int(r.yg)), str(r.p)]
 		for k in cells.size():
-			var l := _label(grid, cells[k], 23, col)
+			var l := _label(grid, cells[k], 23 if not sik or ks else (23 if tbl.size() <= 18 else 21), col)
+			if int(r.team) == me:
+				ben = l
 			if k == 1:
 				l.custom_minimum_size = Vector2(300, 0)
 			elif k > 1:
 				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 				l.custom_minimum_size = Vector2(44, 0)
+	if ks and ben:
+		(func():
+			await get_tree().process_frame
+			if is_instance_valid(ks) and is_instance_valid(ben):
+				ks.scroll_vertical = int(ben.position.y - 340.0)).call()
 	# Sağ sütun
 	var vb := VBoxContainer.new()
 	vb.position = Vector2(1080, 262)
 	vb.add_theme_constant_override("separation", 12)
 	pg.add_child(vb)
 	var weeks := Competition.league_weeks(lg)
-	_label(vb, "SEZON %d  •  %s" % [int(lg.season), Teams.get_team(me).name.replace("i", "İ").to_upper()], 30, Color(1, 0.85, 0.3))
+	_label(vb, "SEZON %d  •  %s" % [int(lg.season), Teams.ad_buyuk(me)], 30, Color(1, 0.85, 0.3))
 	var first: Button
 	if lg.done:
 		var champ: int = int(tbl[0].team)
@@ -1384,7 +1650,8 @@ func _build_cup() -> void:
 	_clear(pg)
 	var cp: Dictionary = GS.cup
 	if cp.is_empty():
-		_picker(pg, "KUPA: 16 kulüp, tek maç eleme (beraberlikte uzatma ve penaltılar)", "KUPAYA BAŞLA", func():
+		_picker(pg, func() -> String:
+			return "KUPA: %s, %d kulüp, tek maç eleme (beraberlikte uzatma ve penaltılar)" % [Ligler.ulkeler[int(Ligler.lig_of(pick_team).ulke)].ad, Competition.cup_teams(pick_team).size()], "KUPAYA BAŞLA", func():
 			GS.cup = Competition.cup_new(pick_team)
 			GS.save_career()
 			show_page("cup"))
@@ -1399,7 +1666,7 @@ func _build_cup() -> void:
 	vb.position = Vector2(1280, 262)
 	vb.add_theme_constant_override("separation", 12)
 	pg.add_child(vb)
-	_label(vb, "KUPA  •  %s" % Teams.get_team(me).name.replace("i", "İ").to_upper(), 30, Color(1, 0.85, 0.3))
+	_label(vb, "KUPA  •  %s" % Teams.ad_buyuk(me), 30, Color(1, 0.85, 0.3))
 	var first: Button
 	if cp.done:
 		var champ := int(cp.champion)
@@ -1450,9 +1717,11 @@ func _draw_bracket(c: Control, cp: Dictionary) -> void:
 	var bw := 254.0
 	var bh := 62.0
 	var H := c.size.y
-	for r in 4:
-		var n := 8 >> r
-		var title: String = Competition.CUP_ROUNDS[r]
+	var tn: int = (cp.rounds[0] as Array).size()
+	var son := 3 - Competition.cup_first(cp)
+	for r in son + 1:
+		var n := tn >> r
+		var title: String = Competition.CUP_ROUNDS[r + Competition.cup_first(cp)]
 		c.draw_string(font, Vector2(r * colw, 22), title, HORIZONTAL_ALIGNMENT_LEFT, bw, 20, Color(0.6, 0.8, 1.0))
 		for i in n:
 			var cy := 34.0 + (i + 0.5) * (H - 34.0) / n
@@ -1462,7 +1731,7 @@ func _draw_bracket(c: Control, cp: Dictionary) -> void:
 			var mine := not tie.is_empty() and (int(tie[0]) == me or int(tie[1]) == me)
 			c.draw_rect(box, Color(0.08, 0.12, 0.22, 0.95) if not mine else Color(0.22, 0.18, 0.05, 0.95))
 			c.draw_rect(box, Color(1, 0.85, 0.3, 0.9) if mine else Color(1, 1, 1, 0.15), false, 2.0)
-			if r < 3:
+			if r < son:
 				var nx := (r + 1) * colw
 				var ny := 34.0 + (floori(i / 2.0) + 0.5) * (H - 34.0) / (n * 0.5)
 				c.draw_line(Vector2(r * colw + bw, cy), Vector2(nx - 8, cy), Color(1, 1, 1, 0.2), 2.0)
@@ -1623,7 +1892,7 @@ func _refresh_tactics() -> void:
 		if tactic_btns[k] is Button:
 			tactic_btns[k].text = _tactic_text(k)
 	if pitch_view:
-		(pitch_view.get_meta("title") as Label).text = "%s  •  %s" % [str(Teams.get_team(_tactic_team()).name).replace("i", "İ").to_upper(), _user_form(_tactic_team())]
+		(pitch_view.get_meta("title") as Label).text = "%s  •  %s" % [Teams.ad_buyuk(_tactic_team()), _user_form(_tactic_team())]
 		pitch_view.queue_redraw()
 		(pages["tactics"].get_meta("bars") as Control).queue_redraw()
 
@@ -1913,5 +2182,5 @@ func _process(delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("ui_cancel") and not pages["main"].visible:
 		GS.save()
-		show_page("forma" if pages["plan"].visible else ("teams" if pages["forma"].visible else (taktik_don if pages["tactics"].visible else "main")))
+		show_page("forma" if pages["plan"].visible else ("teams" if pages["forma"].visible else (taktik_don if pages["tactics"].visible else (sec_don if pages["sec"].visible else "main"))))
 
