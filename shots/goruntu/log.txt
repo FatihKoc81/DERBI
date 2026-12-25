@@ -1,12 +1,36 @@
-orta top (1.578937, 0.14, 5.044303) durum play kam (1.556275, 15.7, 45.59457) odak (1.578466, 0.0, 3.808835)
-sol top (-12.70245, 0.14, 7.0) durum play kam (-10.45831, 15.7, 47.21283) odak (-11.30783, 0.0, 6.96106)
-uzak top (11.29756, 0.14, -28.0) durum play kam (9.082602, 15.7, 33.93563) odak (10.165, 0.0, -25.6906)
-yakin top (-6.702443, 0.14, 30.0) durum play kam (-3.906403, 15.7, 57.4066) odak (-4.944329, 0.0, 25.66234)
-ceza top (39.29756, 0.14, 4.000001) durum play kam (33.60314, 15.7, 47.49237) odak (36.16143, 0.0, 5.909561)
-kosede top (47.29756, 0.14, 22.0) durum play kam (42.9724, 15.7, 55.33884) odak (46.99158, 0.0, 20.78771)
-orta top (1.39355, 0.14, 4.356268) durum play kam (1.543869, 15.7, 45.537) odak (1.5741, 0.0, 3.682744)
-ceza top (39.29756, 0.14, 4.000001) durum play kam (33.83527, 15.7, 45.83233) odak (36.28512, 0.0, 4.067805)
-orta top (1.425056, 0.14, 4.473198) durum play kam (1.546251, 15.7, 45.54654) odak (1.573663, 0.0, 3.699234)
-ceza top (39.29756, 0.14, 4.000001) durum play kam (34.80322, 15.7, 45.84552) odak (36.86753, 0.0, 4.087526)
-orta top (1.456785, 0.14, 4.590954) durum play kam (1.548439, 15.7, 45.556) odak (1.57361, 0.0, 3.717256)
-ceza top (39.29756, 0.14, 4.000001) durum play kam (35.31068, 15.7, 45.85763) odak (37.16757, 0.0, 4.106349)
+kam 0  172 ms  spec 13 draw 0 surf 33
+kam 5  17135 ms  spec 18 draw 0 surf 33
+kam 10  22239 ms  spec 33 draw 0 surf 58
+kam 15  25832 ms  spec 33 draw 0 surf 58
+kam 20  28655 ms  spec 33 draw 0 surf 58
+kam 25  29766 ms  spec 36 draw 0 surf 58
+kam 30  30335 ms  spec 36 draw 0 surf 58
+kam 35  30843 ms  spec 36 draw 0 surf 58
+kam 40  31295 ms  spec 36 draw 0 surf 58
+kam 45  31762 ms  spec 36 draw 0 surf 58
+kam 50  32224 ms  spec 36 draw 0 surf 58
+kam 55  32685 ms  spec 36 draw 0 surf 58
+kam 60  33905 ms  spec 36 draw 0 surf 58
+kam 65  36240 ms  spec 36 draw 0 surf 58
+kam 70  38596 ms  spec 36 draw 0 surf 58
+kam 75  40969 ms  spec 36 draw 0 surf 58
+kam 80  43363 ms  spec 36 draw 0 surf 58
+kam 85  52330 ms  spec 38 draw 0 surf 58
+kam 0  161 ms  spec 13 draw 0 surf 33
+kam 5  6735 ms  spec 18 draw 0 surf 33
+kam 10  9896 ms  spec 18 draw 0 surf 33
+kam 15  13057 ms  spec 18 draw 0 surf 33
+kam 20  16220 ms  spec 18 draw 0 surf 33
+kam 25  17454 ms  spec 18 draw 0 surf 33
+kam 30  18185 ms  spec 18 draw 0 surf 33
+kam 35  18909 ms  spec 18 draw 0 surf 33
+kam 40  19639 ms  spec 18 draw 0 surf 33
+kam 45  20365 ms  spec 18 draw 0 surf 33
+kam 50  21571 ms  spec 18 draw 0 surf 33
+kam 55  24652 ms  spec 18 draw 0 surf 33
+kam 60  27713 ms  spec 18 draw 0 surf 33
+kam 65  30809 ms  spec 18 draw 0 surf 33
+kam 70  33861 ms  spec 18 draw 0 surf 33
+kam 75  37297 ms  spec 20 draw 0 surf 33
+kam 80  38636 ms  spec 20 draw 0 surf 33
+kam 85  40332 ms  spec 36 draw 0 surf 58
