@@ -1,6 +1,6 @@
 extends SceneTree
 ## Geliştirici aracı (dışa aktarılmaz): maç görüntüsü, topun sahadaki yerine göre sabit anlar. SHOT_DIR, TOD, Q, HAVA, DOK=1 dokunmatik, ANLAR=orta,uzak,...
-const YER := {"orta": Vector3(0, 0, 4), "sol": Vector3(-14, 0, 7), "uzak": Vector3(10, 0, -28), "yakin": Vector3(-8, 0, 30), "ceza": Vector3(38, 0, 4), "kosede": Vector3(46, 0, 22)}
+const YER := {"orta": Vector3(0, 0, 4), "sol": Vector3(-14, 0, 7), "uzak": Vector3(10, 0, -28), "yakin": Vector3(-8, 0, 30), "ceza": Vector3(38, 0, 4), "kosede": Vector3(46, 0, 22), "tac": Vector3(-6, 0, 33.6), "yakinkose": Vector3(50, 0, 33.4), "ust": Vector3(4, 0, 33.6)}
 func _initialize() -> void:
 	call_deferred("_run")
 func _run() -> void:
