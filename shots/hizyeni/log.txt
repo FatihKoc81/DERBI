@@ -1,12 +1,12 @@
 eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi            208.5 ms  çizim 55+0 üçgen 89545
+eski hepsi             67.6 ms  çizim 44+0 üçgen 151320
 yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi            158.9 ms  çizim 44+0 üçgen 151320
+yeni hepsi             68.3 ms  çizim 44+0 üçgen 151320
 eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi            208.8 ms  çizim 55+0 üçgen 89545
+eski hepsi             67.8 ms  çizim 44+0 üçgen 151320
 yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi            159.6 ms  çizim 44+0 üçgen 151320
+yeni hepsi             70.1 ms  çizim 44+0 üçgen 151320
 eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi            209.5 ms  çizim 55+0 üçgen 89545
+eski hepsi             68.1 ms  çizim 44+0 üçgen 151320
 yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi            159.3 ms  çizim 44+0 üçgen 151320
+yeni hepsi             68.4 ms  çizim 44+0 üçgen 151320
