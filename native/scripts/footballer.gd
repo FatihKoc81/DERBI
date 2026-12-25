@@ -128,39 +128,9 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	add_child(model)
 	model.build(look, k, 0, q >= 1)
 	model.set_number(number if role != "REF" else -1, PlayerModel.shirt_name(pname))
-	blob = MeshInstance3D.new()
-	var bp := PlaneMesh.new()
-	bp.size = Vector2(1.0, 1.0)
-	blob.mesh = bp
-	blob.position.y = 0.012
-	blob.material_override = _blob_mat(0.42 if q == 0 else 0.26)
-	blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(blob)
-	# 3.4: gündüz/akşam gölge haritası kapalıyken (telefonda düşük/orta) güneşin düşürdüğü uzun oyuncu gölgesi
-	if Stadium.tod() != 2 and role != "_":
-		var ss := MeshInstance3D.new()
-		var sp := PlaneMesh.new()
-		sp.size = Vector2(7.5, 7.5)
-		ss.mesh = sp
-		ss.position.y = 0.013
-		ss.material_override = _sun_mat()
-		ss.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		ss.visible = not Stadium.real_sun_shadow(q)
-		sun_plane = ss
-		add_child(ss)
-	# Gece projektörleri: dört köşe direğinden düşen soluk, uzamış gölgeler (gerçek maç yayını görünümü).
-	if q >= 1 and Stadium.tod() == 2 and role != "_":
-		var fs := MeshInstance3D.new()
-		var fp := PlaneMesh.new()
-		fp.size = Vector2(7.0, 7.0)
-		fs.mesh = fp
-		fs.position.y = 0.011
-		fs.material_override = _flood_mat()
-		fs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(fs)
 	ring = MeshInstance3D.new()
 	var rp := PlaneMesh.new()
-	rp.size = Vector2(1.6, 1.6)
+	rp.size = Vector2(3.4, 3.4)
 	ring.mesh = rp
 	ring.position.y = 0.025
 	ring.material_override = _ring()
@@ -238,110 +208,6 @@ func set_kit(kit: Dictionary) -> void:
 func set_wet(w: float) -> void:
 	model.set_wet(w)
 
-static var _flood: ShaderMaterial
-
-static func _flood_mat() -> ShaderMaterial:
-	if _flood == null:
-		var sh := Shader.new()
-		sh.code = """
-shader_type spatial;
-render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
-varying vec2 o;
-void vertex() { o = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - MODEL_MATRIX[3].xz; }
-void fragment() {
-	float a = 0.0;
-	for (int i = 0; i < 4; i++) {
-		vec2 d = normalize(vec2(i < 2 ? 1.0 : -1.0, (i % 2) == 0 ? 1.0 : -1.0) * vec2(1.0, 0.62));
-		float al = dot(o, d);
-		float pe = o.x * d.y - o.y * d.x;
-		float w = 0.13 + max(al, 0.0) * 0.06;
-		a += exp(-pe * pe / (w * w)) * smoothstep(-0.1, 0.25, al) * (1.0 - smoothstep(0.6, 2.7, al)) * 0.2;
-	}
-	ALBEDO = vec3(0.0);
-	ALPHA = clamp(a, 0.0, 0.42);
-}
-"""
-		_flood = ShaderMaterial.new()
-		_flood.shader = sh
-	return _flood
-
-static var _sun: ShaderMaterial
-
-## Analitik güneş gölgesi: oyuncu silüeti (bacak, gövde, omuz, baş) güneşin tersine yere izdüşürülür. Uzunluk güneş
-## yüksekliğinden, genişlik oyuncunun güneşe göre duruşundan (omuz/yan) gelir; çatı gölgesinde duran oyuncunun gölgesi yok.
-static func _sun_mat() -> ShaderMaterial:
-	if _sun == null:
-		var sh := Shader.new()
-		sh.code = """
-shader_type spatial;
-render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
-#include "res://shaders/roof_shadow.gdshaderinc"
-varying vec2 o;
-varying vec2 fw;
-varying vec3 root;
-void vertex() {
-	o = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz - MODEL_MATRIX[3].xz;
-	fw = normalize(MODEL_MATRIX[2].xz);
-	root = MODEL_MATRIX[3].xyz;
-}
-void fragment() {
-	if (sun_g.w <= 0.0 || sun_g.y <= 0.08) discard;
-	vec2 s = -sun_g.xz / sun_g.y;          // yerdeki gölge: boyun her metresi için
-	float sl = length(s);
-	vec2 sd = s / max(sl, 1e-4);
-	vec2 sp = vec2(-sd.y, sd.x);
-	float u = dot(o, sd);
-	float v = dot(o, sp);
-	float h = u / max(sl, 0.05);           // gölgedeki noktanın vücuttaki yüksekliği
-	// güneşe göre duruş: güneş yandan geliyorsa gölge omuz genişliğinde, önden/arkadan dar
-	float side = abs(dot(fw, sp));
-	float wide = mix(1.0, 0.62, side);
-	float w;
-	if (h < 0.85) w = mix(0.17, 0.22, h / 0.85);               // bacaklar
-	else if (h < 1.42) w = mix(0.2, 0.25, (h - 0.85) / 0.57) * wide + 0.02; // gövde
-	else if (h < 1.52) w = 0.11;                               // boyun
-	else w = 0.12 * sqrt(max(0.0, 1.0 - pow((h - 1.66) / 0.15, 2.0))); // baş
-	float edge = 0.05 + max(u, 0.0) * 0.035;                    // uzaklaştıkça yumuşar
-	float a = 1.0 - smoothstep(w - edge, w + edge, abs(v));
-	a *= smoothstep(-0.12, 0.05, u) * (1.0 - smoothstep(1.8, 1.86, h));
-	// ayak dibinde biraz daha koyu
-	a *= mix(1.0, 0.8, smoothstep(0.0, 0.6, h));
-	a *= sun_g.w * (1.0 - roof_shadow(root + vec3(0.0, 1.0, 0.0)));
-	if (a < 0.005) discard;
-	ALBEDO = vec3(0.02, 0.03, 0.05);
-	ALPHA = a * 0.62;
-}
-"""
-		_sun = ShaderMaterial.new()
-		_sun.shader = sh
-	return _sun
-
-## 3.33: gerçek gölge maç içinde kapatılırsa (akıcılık) ayak dibi gölgesi koyulaşır, güneş gölgesi düz çizime geçer
-var sun_plane: MeshInstance3D
-static func golge_koyu(k: float) -> void:
-	if _blobs.has(0.26):
-		(_blobs[0.26] as ShaderMaterial).set_shader_parameter("strength", k)
-
-static func _blob_mat(strength: float) -> ShaderMaterial:
-	if not _blobs.has(strength):
-		if _blob_shader == null:
-			_blob_shader = Shader.new()
-			_blob_shader.code = """
-shader_type spatial;
-render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
-uniform float strength = 0.3;
-void fragment(){
-	float d = length(UV - 0.5) * 2.0;
-	ALBEDO = vec3(0.0);
-	ALPHA = (1.0 - smoothstep(0.15, 1.0, d)) * strength;
-}
-"""
-		var m := ShaderMaterial.new()
-		m.shader = _blob_shader
-		m.set_shader_parameter("strength", strength)
-		_blobs[strength] = m
-	return _blobs[strength]
-
 ## Seçili oyuncu halkası: parlak halka + bakış yönünü gösteren ok (FIFA/PES tarzı gösterge).
 static func _ring() -> ShaderMaterial:
 	if _ring_mat == null:
@@ -349,17 +215,18 @@ static func _ring() -> ShaderMaterial:
 		sh.code = """
 shader_type spatial;
 render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
-uniform vec3 tint : source_color = vec3(0.2, 1.0, 0.85);
+uniform vec3 tint : source_color = vec3(0.12, 0.93, 0.76);
 void fragment(){
-	vec2 p = (UV - 0.5) * 2.0;
+	// 3.34: ince, geniş turkuaz halka; dışında koşu yönünü gösteren küçük üçgen
+	vec2 p = (UV - 0.5) * 3.4;                                  // m
 	float r = length(p);
-	float ring = smoothstep(0.5, 0.54, r) * (1.0 - smoothstep(0.6, 0.64, r));
-	// ok: model önü +Z -> düzlemde UV.y artışı
-	vec2 q = vec2(p.x, p.y - 0.78);
-	float tri = step(abs(q.x) * 1.6 + abs(q.y + 0.04) * 0.0, 0.2 - q.y * 0.0) * step(-0.12, q.y) * step(q.y, 0.18) * step(abs(q.x), 0.2 - (q.y + 0.12) * 0.62);
-	float a = max(ring * 0.9, tri);
-	ALBEDO = tint * 1.4;
-	ALPHA = a * 0.85;
+	float w = fwidth(r) + 0.004;
+	float ring = smoothstep(1.09 - w, 1.09, r) * (1.0 - smoothstep(1.155, 1.155 + w, r));
+	float y = p.y - 1.27;                                       // model önü +Z -> UV.y artışı
+	float tri = step(0.0, y) * step(abs(p.x), 0.2 - y * 0.62);
+	float a = max(ring, tri);
+	ALBEDO = tint;
+	ALPHA = a * 0.95;
 }
 """
 		_ring_mat = ShaderMaterial.new()
@@ -377,8 +244,7 @@ static func _marker() -> Mesh:
 	return _marker_mesh
 
 func set_controlled(on: bool) -> void:
-	ring.visible = on
-	marker.visible = on
+	ring.visible = on      # 3.34: baş üstü işaret arayüzde (MatchHud._update_tag)
 
 func set_call(on: bool) -> void:
 	if on and call_lbl == null:
@@ -387,8 +253,8 @@ func set_call(on: bool) -> void:
 		call_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		call_lbl.fixed_size = true
 		call_lbl.pixel_size = 0.0003
-		call_lbl.font_size = 34
-		call_lbl.modulate = Color(1.0, 0.86, 0.2)
+		call_lbl.font_size = 24
+		call_lbl.modulate = Color(1.0, 0.92, 0.45, 0.85)
 		call_lbl.outline_size = 8
 		call_lbl.outline_modulate = Color(0, 0, 0, 0.7)
 		call_lbl.no_depth_test = true

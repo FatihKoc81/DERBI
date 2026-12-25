@@ -1,5 +1,5 @@
 extends SceneTree
-## Geliştirici aracı (dışa aktarılmaz): kısa tanıtım/denetim filmi (--write-movie ile). BOLUM=toren|gol|yagmur, TOD, Q
+## Geliştirici aracı (dışa aktarılmaz): kısa tanıtım/denetim filmi (--write-movie ile). BOLUM=mac|toren|gol|yagmur, TOD, Q, SURE (kare), DOK=1 (dokunmatik tuşlar), YER=ceza
 func _initialize() -> void:
 	call_deferred("_run")
 func _run() -> void:
@@ -14,7 +14,31 @@ func _run() -> void:
 	root.add_child(m)
 	m.rng.seed = 5
 	seed(5)
-	if b == "toren":
+	if b == "mac":
+		# bilgisayar oynar; ekranda insan oynuyormuş gibi işaretler (yalnız görüntü: fizik adımından önce geri alınır)
+		m.skip_intro()
+		m.hud.touch_root.visible = OS.get_environment("DOK") == "1"
+		var sec: Footballer = null
+		var n := int(OS.get_environment("SURE")) if OS.get_environment("SURE") != "" else 480
+		for i in n:
+			await physics_frame
+			m.controlled = null
+			await process_frame
+			if m.holder != null and m.holder.team == 0 and m.holder.role != "GK":
+				sec = m.holder
+			elif sec == null or (m.holder != null and m.holder.team == 1 and i % 40 == 0):
+				var bd := INF
+				for p in m.teams[0]:
+					if p.role != "GK" and p.position.distance_to(m.ball.position) < bd:
+						bd = p.position.distance_to(m.ball.position)
+						sec = p
+			for p in m.teams[0]:
+				p.ring.visible = p == sec and m.state in ["play", "restart"]
+			m.controlled = sec
+			m.hud._update_tag(m, sec)
+			m.hud.touch_root.visible = OS.get_environment("DOK") == "1"
+			m.hud.touch_root.modulate.a = 0.75
+	elif b == "toren":
 		while m.state == "intro":
 			await physics_frame
 	else:

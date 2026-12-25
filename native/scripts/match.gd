@@ -137,7 +137,9 @@ func _ready() -> void:
 	Stadium.time_of_day = GS.time_of_day
 	Stadium.night = GS.time_of_day == 2
 	Stadium.rain = GS.weather == 1
+	PlayerModel.golge_ac = true
 	stadium_st = Stadium.build(self, GS.quality)
+	Stadium.saha_renk(PlayerModel.golge_mat())
 	var gy: Vector3 = stadium_st.sun.global_basis.z
 	Ball.gunes = -Vector2(gy.x, gy.z) / maxf(gy.y, 0.2)
 	Stadium.fan_colors = []
@@ -195,7 +197,8 @@ func _ready() -> void:
 	state_t = 0.0
 	if match_kind != "penalties":
 		_lineup_place()
-	hud.intro_banner(team_data[0], team_data[1])
+	if match_kind == "penalties":
+		hud.intro_banner(team_data[0], team_data[1])
 	sfx.set_excitement(0.7)
 	hiz_ozellik(GS.hiz.ozellik if Stadium.phone() and GS.auto_quality else 0)
 
@@ -207,17 +210,19 @@ func _keeper_kit(team: int) -> Dictionary:
 	return _keeper_kits[team]
 
 func _ref_kit() -> Dictionary:
-	var opts := [Color(0.78, 0.98, 0.12), Color(0.06, 0.06, 0.07), Color(0.95, 0.15, 0.2), Color(0.2, 0.85, 0.95)]
+	var opts := [Color(0.95, 0.85, 0.06), Color(0.06, 0.06, 0.07), Color(0.95, 0.15, 0.2), Color(0.2, 0.85, 0.95)]
 	var best: Color = opts[0]
 	var bs := -1.0
 	for c: Color in opts:
 		var sc := minf(minf(Teams.color_dist(c, team_data[0].shirt), Teams.color_dist(c, team_data[1].shirt)),
 			minf(Teams.color_dist(c, _keeper_kit(0).shirt), Teams.color_dist(c, _keeper_kit(1).shirt)) + 0.15)
+		if c == opts[0] and sc > 0.42:      # 3.34: sarı yeterince ayrışıyorsa hep sarı
+			sc += 9.0
 		if sc > bs:
 			bs = sc
 			best = c
 	var dark := Color(0.05, 0.05, 0.06)
-	return {"shirt": best, "trim": dark if best.v > 0.4 else Color(0.85, 0.85, 0.85), "shorts": dark, "socks": dark}
+	return {"shirt": best, "trim": dark if best.v > 0.4 else Color(0.85, 0.85, 0.85), "shorts": dark, "socks": best if best.v > 0.4 else dark}
 
 func _spawn_teams() -> void:
 	PlayerModel.plate_reset()
@@ -360,7 +365,7 @@ func _second_last_x(def_team: int) -> float:
 const INTRO_SHORT := 4.4
 # 3.33 (sahip: "Kamera önlerinden hızlı geçiyor, insanın başı döner, açısını değiştir"): sabit ya da çok yavaş kayan çekimler,
 # aralarında kesme. [süre, tür, takım]
-const TOREN := [[3.4, "genel", 0], [3.4, "takim", 0], [2.6, "kaptan", 0], [3.4, "takim", 1], [2.6, "kaptan", 1]]
+const TOREN := [[3.8, "stat", 0], [3.2, "takim", 0], [3.8, "stat", 1], [3.2, "takim", 1]]      # 3.34: tribün + kadro kartı, sonra sıradaki takım
 var _toren_i := -1
 var dokunuldu := false          # tören/tekrar sırasında ekrana dokunuş: geç
 var _lineup_x: Array = []
@@ -452,31 +457,28 @@ func _intro_step(delta: float) -> void:
 		var oran := bo.x / maxf(bo.y, 1.0)
 		var yon := -1.0 if c[2] == 0 else 1.0
 		match c[1]:
-			"genel":
-				# yüksekten sabit yön, yavaşça alçalan vinç
-				camera.position = Vector3(0, lerpf(25.0, 19.0, e), lerpf(58.0, 50.0, e))
-				cam_look = Vector3(0, lerpf(1.5, 1.0, e), lerpf(-4.0, 1.0, e))
-				camera.fov = 38.0
+			"stat":
+				# saha kenarından tribüne bakış: bayraklar, meşaleler, kalabalık; önde ilk 11 kartı
+				camera.position = Vector3(yon * lerpf(27.0, 25.5, e), 3.4, 16.0)
+				cam_look = camera.position + Vector3(yon * 4.0, 1.5, -40.0)
+				camera.fov = 40.0
+				hud.lineup_caption("", "", Color.WHITE)
+				hud.kadro_karti(c[2], e)
 			"takim":
-				# bütün takım kadrajda; 3,4 saniyede yalnız 60 cm kayar
+				# bütün takım kadrajda; 3,2 saniyede yalnız 60 cm kayar
+				hud.kadro_karti(-1, 0.0)
 				var ox := yon * 5.8
 				camera.position = Vector3(ox + lerpf(-0.3, 0.3, e), 1.55, 4.0 + 9.4)
 				cam_look = Vector3(ox + lerpf(-0.12, 0.12, e), 1.02, 4.0)
 				camera.fov = clampf(rad_to_deg(2.0 * atan(5.35 / 9.4 / oran)), 24.0, 42.0)
 				var td: Dictionary = team_data[c[2]]
 				hud.lineup_caption(str(td.name).replace("i", "İ").to_upper(), "İLK 11", td.shirt)
-			_:
-				# kaptan: göğüs çekimi, çok hafif yaklaşma
-				var p := _kaptan(c[2])
-				camera.position = Vector3(p.position.x + 0.55, 1.6 * p.model.scale.y, 4.0 + lerpf(3.2, 2.95, e))
-				cam_look = Vector3(p.position.x + 0.06, 1.5 * p.model.scale.y, 4.0)
-				camera.fov = 23.0
-				var td: Dictionary = team_data[c[2]]
-				hud.lineup_caption("%d  %s" % [p.number, p.pname.replace("i", "İ").to_upper()], "%s  •  KAPTAN" % td.name, td.shirt)
 		camera.look_at(cam_look, Vector3.UP)
 	if state_t > _intro_total() or skip:
 		hud.intro_banner({}, {})
 		hud.lineup_caption("", "", Color.WHITE)
+		hud.kadro_karti(-1, 0.0)
+		hud.perde()
 		cam_focus = Vector3.ZERO
 		cam_cut = true
 		if match_kind == "penalties":
@@ -3542,6 +3544,7 @@ func _process(delta: float) -> void:
 		_interp_apply()
 		_cull_poses()
 		hud.cine(state == "intro" or state == "replay" or state == "goal")
+		_yakin_tribun()
 
 # ---------------------------------------------------------------- görsel ara değerleme
 ## Oyun mantığı 60 Hz fizik adımında; telefon 60 FPS tutturamayınca bir karede 0, 1 ya da 2 adım işlenir ve görüntü
@@ -3627,6 +3630,14 @@ func _cull_poses() -> void:
 
 ## 3.33: akıcılık yöneticisi (perf.gd) çözünürlüğü sonuna kadar indirdiği halde yavaşsa buradan özellik kapatır; sahne
 ## yeniden kurulmaz. Değişiklik oyun durduğunda (taç, korner, gol) yapılır ki göze çarpmasın.
+## 3.34: yayın kamerasında yakın kenarın panoları, kulübesi ve seyircisi görüntüyü kapatmasın (ve işlenmesin)
+var _yakin_gor := true
+func _yakin_tribun() -> void:
+	var on := not (cam_mode == 0 and state in ["play", "restart"] and camera.position.z > HZ - 10.0 and absf(camera.rotation.y) < 0.01)
+	if on != _yakin_gor:
+		_yakin_gor = on
+		Stadium.yakin_goster(stadium_st, on)
+
 var _hiz_oz := 0
 var _hiz_ist := 0
 func hiz_ozellik(k: int) -> void:
@@ -3637,13 +3648,9 @@ func _hiz_uygula() -> void:
 		return
 	_hiz_oz = _hiz_ist
 	stadium_st.sun.shadow_enabled = Stadium.real_sun_shadow(GS.quality) and _hiz_oz < 1
-	Footballer.golge_koyu(0.42 if _hiz_oz >= 1 else 0.26)
-	for p in _ip_bodies():
-		if p.sun_plane:
-			p.sun_plane.visible = not stadium_st.sun.shadow_enabled
 	if stadium_st.has("fans_mm"):
-		var mm: MultiMesh = stadium_st.fans_mm
-		mm.visible_instance_count = int(mm.instance_count * 0.55) if _hiz_oz >= 2 else -1
+		for mm in stadium_st.fans_mm:
+			mm.visible_instance_count = int(mm.instance_count * 0.55) if _hiz_oz >= 2 else -1
 
 func _leaving_update(delta: float) -> void:
 	for p in leaving.duplicate():
@@ -3671,7 +3678,7 @@ func _physics_step(delta: float) -> void:
 	if state != "replay" and state != "intro":
 		_referee_update(delta)
 	for p in players:
-		p.name_lbl.visible = p != controlled and p == holder and state == "play"
+		p.name_lbl.visible = false
 	match state:
 		"intro":
 			_intro_step(delta)
@@ -4212,9 +4219,10 @@ func _start_replay() -> void:
 		return
 	state = "replay"
 	state_t = 0.0
-	replay_i = maxf(0.0, replay_buf.size() - 170.0)
+	replay_i = maxf(0.0, replay_buf.size() - 125.0)
 	set_meta("rep0", replay_i)
 	hud.replay(true)
+	hud.perde()
 	for p in players:
 		p.set_controlled(false)
 
@@ -4229,9 +4237,12 @@ func _replay_step(delta: float) -> void:
 		# son karede kısa bekleme: top ağda görülsün
 		replay_i = replay_buf.size() - 2.01
 		_rep_son += delta
+	if _rep_son > 0.68:
+		hud.perde_kapat()
 	if _rep_son > 0.9 or skip:
 		_rep_son = 0.0
 		hud.replay(false)
+		hud.perde()
 		_after_goal()
 		return
 	var i := int(replay_i)
@@ -4280,9 +4291,10 @@ func _replay_step(delta: float) -> void:
 			0:
 				# golün atılacağı uca bakan sabit yan kamera: oyuncular ~6-9 m'lik kadrajda
 				var orta: Vector3 = replay_buf[mini(i + int((replay_buf.size() - i) * 0.3), replay_buf.size() - 1)].ball
-				camera.position = Vector3(clampf(orta.x - gx * 3.0, -HX, HX), 6.2, HZ + 5.5)
+				# 3.34: taç çizgisinden, yere yakın (tribün, bayrak ve panolar arkada görünür)
+				camera.position = Vector3(clampf(orta.x - gx * 4.0, -HX, HX), 1.9, minf(HZ + 1.5, bp.z + 17.0))
 			1:
-				camera.position = Vector3(gx * (HX + 8.5), 5.4, 6.5 if bp.z < 0.0 else -6.5)
+				camera.position = Vector3(gx * (HX + 7.0), 3.6, 6.5 if bp.z < 0.0 else -6.5)
 			_:
 				_yakin_a = INF
 		cam_look = tgt
@@ -4291,7 +4303,7 @@ func _replay_step(delta: float) -> void:
 	if shot < 2 or hero == null:
 		cam_look = cam_look.lerp(tgt, 1.0 - exp(-5.5 * delta))
 		var uz := camera.position.distance_to(cam_look)
-		fov = clampf(rad_to_deg(2.0 * atan((4.6 if shot == 0 else 4.0) / maxf(uz, 4.0))), 13.0, 40.0)
+		fov = clampf(rad_to_deg(2.0 * atan((3.5 if shot == 0 else 4.0) / maxf(uz, 4.0))), 13.0, 40.0)
 	else:
 		replay_i -= delta * 30.0 * 0.6 * 0.45   # ağır çekim
 		tgt = hero.position + Vector3(0, 1.15, 0)
@@ -4457,29 +4469,21 @@ func _camera(delta: float) -> void:
 	cam_focus += cam_vel * delta
 	var near_goal := clampf((absf(cam_focus.x) - 30.0) / 20.0, 0.0, 1.0)
 	if cam_mode == 0:
-		# TV YAYINI (3.0): konsol futbol oyunlarının varsayılan yayın açısı. Ana tribünün önünden, oyuncular
-		# eski DİNAMİK GENİŞ'e göre ~1.5 kat büyük. Görüntü yüksekliği (bakış noktasında metre) topun hızına,
-		# kaleye yakınlığa ve duran topa göre açılır; kamera kale tarafına dönerek (yayın kamerası gibi) izler.
-		var spd := flat(ball.vel).length()
-		var ext := 17.5 + near_goal * 5.0 + clampf((spd - 12.0) / 16.0, 0.0, 1.0) * 5.0
-		if state == "restart" and restart_kind in ["corner", "goal_kick", "free_kick"]:
-			ext += 4.0
-		elif state == "goal":
-			ext = 15.0
-		cam_ext = lerpf(cam_ext, ext, 1.0 - exp(-1.2 * delta)) if not snap else ext
-		var lz := clampf(cam_focus.z - 1.5, -HZ + 3.0, HZ - 1.0)
-		var look := Vector3(cam_focus.x, 0.0, lz)
-		var zoom := cam_ext / 17.5
-		var wantt := Vector3(cam_focus.x * 0.8, 12.0 + zoom * 3.0, minf(lz + 25.0 + zoom * 6.0, HZ + 16.0))
-		if snap:
-			camera.position = wantt
-			cam_look = look
-		camera.position = camera.position.lerp(wantt, 1.0 - exp(-2.6 * delta))
-		cam_look = cam_look.lerp(look, 1.0 - exp(-5.0 * delta))
-		camera.look_at(cam_look, Vector3.UP)
-		var dist := camera.position.distance_to(cam_look)
-		var fovt := clampf(rad_to_deg(2.0 * atan(cam_ext * 0.5 / maxf(dist, 1.0))), 16.0, 42.0)
-		camera.fov = fovt if snap else lerpf(camera.fov, fovt, 1.0 - exp(-3.0 * delta))
+		# TV YAYINI (3.34): ana tribünden, taç çizgisine hep dik bakan sabit eğimli yayın kamerası. Dönmez; topu yana ve
+		# ileri geri kayarak izler (referans: konsol yayın görünümü, bakış ~20 derece, dar mercek).
+		var hz := clampf(cam_focus.z, -HZ, HZ)
+		var geri := 44.0 + 0.42 * hz + 0.0075 * maxf(hz, 0.0) * maxf(hz, 0.0)
+		var egim := deg_to_rad(19.7)
+		var fovt := 22.4
+		var wantt := Vector3(clampf(cam_focus.x, -(HX - 11.0), HX - 11.0), 15.7, geri)
+		if state == "goal":
+			wantt += Vector3(0, -2.2, -9.0)
+		elif state == "restart" and restart_kind == "corner":
+			wantt += Vector3(0, 0.6, 3.0)
+		camera.position = wantt if snap else camera.position.lerp(wantt, 1.0 - exp(-5.0 * delta))
+		camera.rotation = Vector3(-egim, 0, 0)
+		cam_look = camera.position + Vector3(0, -sin(egim), -cos(egim)) * (camera.position.y / sin(egim))
+		camera.fov = fovt if snap else lerpf(camera.fov, fovt, 1.0 - exp(-4.0 * delta))
 		return
 	if cam_mode == 1 and state != "goal":
 		# DİNAMİK GENİŞ: ana tribünden, top boyunca dönerek izler (konsol futbol oyunlarının yayın açısı).

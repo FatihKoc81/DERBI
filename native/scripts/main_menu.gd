@@ -1233,12 +1233,22 @@ func _build_league() -> void:
 	var last: Dictionary = lg.get("last", {})
 	if not last.is_empty():
 		_label(vb, "Son maç: %s %d - %d %s" % [Teams.get_team(last.home).short, last.score[0], last.score[1], Teams.get_team(last.away).short], 24, Color(0.85, 0.9, 1.0))
-	var ts := Competition.top_scorers(lg, 5)
+	# 3.34 lig haberleri (Antigravity eklemesi): sütun taşmasın diye gol krallığı ilk üçe indi
+	var ts := Competition.top_scorers(lg, 3)
 	if not ts.is_empty():
 		var s := "GOL KRALLIĞI\n"
 		for e: Array in ts:
 			s += "%d  %s (%s)\n" % [e[2], e[0], Teams.get_team(e[1]).short]
 		_label(vb, s.strip_edges(), 22, Color(0.85, 0.9, 1.0))
+	var news := Competition.league_news(lg)
+	if not news.is_empty():
+		var ns := "LİG HABERLERİ\n"
+		for item: String in news:
+			ns += "• %s\n" % item
+		var nl := _label(vb, ns.strip_edges(), 21, Color(0.95, 0.9, 0.7))
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.custom_minimum_size = Vector2(740, 0)
+		nl.add_theme_constant_override("line_spacing", 0)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	vb.add_child(row)
@@ -1570,6 +1580,8 @@ func _setting_text(k: String) -> String:
 		"fps": return "KARE HIZI: " + GS.FPS_NAMES[GS.fps_mode]
 		"titresim": return "TİTREŞİM: " + ("AÇIK" if GS.vibration else "KAPALI")
 		"oto": return "AKICILIK AYARI: " + ("OTOMATİK" if GS.auto_quality else "KAPALI")
+		"radar": return "MİNİ HARİTA: " + ("AÇIK" if GS.radar else "KAPALI")
+		"yazi": return "YORUM YAZISI: " + ("AÇIK" if GS.yorum_yazi else "KAPALI")
 		"hiz": return "HIZ GÖSTERGESİ: " + ("AÇIK" if GS.hiz_goster else "KAPALI")
 	return k
 
@@ -1643,6 +1655,8 @@ func _cycle_setting(k: String) -> void:
 		"oto":
 			GS.auto_quality = not GS.auto_quality
 			GS.hiz.sifirla()
+		"radar": GS.radar = not GS.radar
+		"yazi": GS.yorum_yazi = not GS.yorum_yazi
 		"hiz": GS.hiz_goster = not GS.hiz_goster
 		"titresim":
 			GS.vibration = not GS.vibration

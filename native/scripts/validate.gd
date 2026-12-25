@@ -475,7 +475,7 @@ func _run() -> void:
 	var t_kes := 0
 	for i in 40:
 		await physics_frame
-	for sn in [1.0, 4.0, 7.6, 10.6, 14.0]:
+	for sn in [1.0, 4.6, 8.0, 11.6]:
 		h.state_t = sn
 		for i in 2:
 			await physics_frame

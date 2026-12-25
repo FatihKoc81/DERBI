@@ -468,12 +468,31 @@ func _run() -> void:
 	if h.state != "intro":
 		_fail(["Maç tanıtımla başlamadı (durum %s)" % h.state])
 		return
+	# 3.33 tören kamerası: çekim içinde en çok 6 derece/sn döner ve 3 m/sn'den hızlı gitmez; çekimler arası kesmedir
+	var t_ob: Transform3D = h.camera.transform
+	var t_hiz := 0.0
+	var t_don := 0.0
+	var t_kes := 0
 	for i in 40:
 		await physics_frame
-	_pad_button(JOY_BUTTON_A, true)
-	await physics_frame
-	await physics_frame
-	_pad_button(JOY_BUTTON_A, false)
+	for sn in [1.0, 4.0, 7.6, 10.6, 14.0]:
+		h.state_t = sn
+		for i in 2:
+			await physics_frame
+		t_ob = h._ip_cam_cur
+		t_kes += 1
+		for i in 40:
+			await physics_frame
+			var tc: Transform3D = h._ip_cam_cur
+			t_hiz = maxf(t_hiz, tc.origin.distance_to(t_ob.origin) * 60.0)
+			t_don = maxf(t_don, rad_to_deg(tc.basis.get_rotation_quaternion().angle_to(t_ob.basis.get_rotation_quaternion())) * 60.0)
+			t_ob = tc
+	if t_hiz > 6.0 or t_don > 6.0 or h.state != "intro":
+		_fail(["Tören kamerası hızlı: %.1f m/sn, %.1f derece/sn (%s)" % [t_hiz, t_don, h.state]])
+		return
+	print("TOREN KAMERA OK: en hızlı %.1f m/sn, %.1f derece/sn, toplam %.1f sn" % [t_hiz, t_don, h._toren_sure()])
+	# tek dokunuşla geçilir
+	h.dokun()
 	for i in 400:
 		await physics_frame
 		if h.state == "restart" and h.state_t > 1.0:
@@ -843,6 +862,90 @@ func _run() -> void:
 		_fail(["forma adı: %s" % PlayerModel.shirt_name("Ali Çiçek")])
 		return
 	print("SHIRT NAME OK")
+	# 3.33 top: her sekme bir öncekinden alçak, sonunda yere oturur ve öyle kalır; ıslakta daha az seker; tahmin gerçek yolla aynı
+	var son_tepe := []
+	for islak in 2:
+		var wet0: bool = Ball.wet
+		Ball.wet = islak == 1
+		var tb := Ball.new()
+		root.add_child(tb)
+		tb.position = Vector3(0, Ball.R, 0)
+		tb.vel = Vector3(10, 8, 0)
+		tb.spin = Vector3(0, 9, 0)
+		var tah := tb.predict_path(3.0, 1.0 / 60.0)
+		var tepeler := []
+		var ust := 0.0
+		var alt := 9.0
+		var sap := 0.0
+		for i in 600:
+			tb.step(1.0 / 60.0)
+			if i < 178:
+				sap = maxf(sap, tb.position.distance_to(tah[i + 1]))
+			var a: float = tb.position.y + tb.mesh.position.y - Ball.R * tb.mesh.scale.x
+			alt = minf(alt, a)
+			if tb.bounced > 0.0:
+				tepeler.append(ust)
+				ust = 0.0
+				tb.bounced = 0.0
+			ust = maxf(ust, a)
+			if i > 420 and absf(a) > 0.012:
+				_fail(["Duran top yerde değil: %.3f m" % a])
+				return
+		for i in range(1, tepeler.size()):
+			if tepeler[i] >= tepeler[i - 1]:
+				_fail(["Sekme alçalmıyor: %s" % [tepeler]])
+				return
+		if tepeler.size() < 3 or alt < -0.012 or sap > 0.4 or absf(tb.position.z) < 0.5:
+			_fail(["Top fiziği: sekme %s, en alt %.3f, tahmin farkı %.2f, falso %.2f m" % [tepeler, alt, sap, tb.position.z]])
+			return
+		son_tepe.append(tepeler[1])
+		Ball.wet = wet0
+		tb.queue_free()
+	if son_tepe[1] >= son_tepe[0]:
+		_fail(["Islak zeminde top daha çok sekiyor: %s" % [son_tepe]])
+		return
+	# havadan alınan top: görüntü ayağa düşer, yerde söner
+	var hb := Ball.new()
+	root.add_child(hb)
+	hb.position = Vector3(0, Ball.R, 0)
+	hb.indir(1.2, 0.0)
+	for i in 120:
+		hb.roll_visual(1.0 / 60.0)
+	if hb.hop > 0.001:
+		_fail(["Kontrol edilen top yere inmedi (%.2f)" % hb.hop])
+		return
+	hb.queue_free()
+	print("TOP YERDE OK: ikinci sekme kuru %.2f m, ıslak %.2f m" % [son_tepe[0], son_tepe[1]])
+	# 3.33 ıslak zemin damlaları
+	var su := Islak.new()
+	root.add_child(su)
+	su.kur(1)
+	su.sic(Vector3.ZERO, Vector3(5, 0, 0), 10, 2.0)
+	su.halka(Vector3.ZERO, 0.4)
+	su.ilerle(0.1)
+	if su.toplam < 12:
+		_fail(["Su sıçraması çıkmadı (%d)" % su.toplam])
+		return
+	su.queue_free()
+	print("SU OK")
+	# 3.33 akıcılık yöneticisi: yavaş karede çözünürlük iner, en sonda özellik kapanır; bol pay varken geri çıkar; kalite adı değişmez
+	var hz := Hiz.new()
+	gsv.add_child(hz)
+	hz.vp = root
+	hz._bekle = 0.0
+	var q0: int = gsv.quality
+	var kare := 0
+	while hz.ozellik < 2 and kare < 3000:
+		hz.ayarla(0.034, 30.0)
+		kare += 1
+	var inen: int = hz.adim
+	for i in 2400:
+		hz.ayarla(0.0166, 5.0)
+	if inen < 3 or hz.adim != 0 or gsv.quality != q0 or kare > 400:
+		_fail(["Akıcılık ayarı: %d basamak indi, sonra %d, %d karede" % [inen, hz.adim, kare]])
+		return
+	hz.queue_free()
+	print("HIZ AYARI OK: %.1f sn'de %d basamak indi, rahatlayınca geri çıktı" % [kare * 0.034, inen])
 	me4.evade_t = 0.0
 	me4.skill_dur = 0.0
 	me4.anim = "run"

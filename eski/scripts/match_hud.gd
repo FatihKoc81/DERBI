@@ -430,7 +430,9 @@ func lineup_caption(main: String, sub: String, col: Color) -> void:
 		return
 	if lineup_panel == null:
 		lineup_panel = PanelContainer.new()
-		lineup_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.1, 0.86), 6, Color(1, 1, 1, 0.22), 2))
+		var lsb2 := _sb(Color(0.03, 0.05, 0.1, 0.86), 6, Color(1, 1, 1, 0.22), 2)
+		lsb2.content_margin_right = 24
+		lineup_panel.add_theme_stylebox_override("panel", lsb2)
 		lineup_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(lineup_panel)
 		var row := HBoxContainer.new()
@@ -449,6 +451,7 @@ func lineup_caption(main: String, sub: String, col: Color) -> void:
 		_lineup_sub.text = sub
 		_lineup_strip.color = col
 		lineup_panel.reset_size()
+		lineup_panel.reset_size.call_deferred()
 		lineup_panel.position = Vector2(110, root.size.y - 250)
 		lineup_panel.modulate.a = 0.0
 		var tw := create_tween()
@@ -508,7 +511,7 @@ func halftime_show(title: String, names: Array, score: Array, rows: Array) -> vo
 		for i in rows.size():
 			var r: Array = rows[i]
 			var y := 250.0 + i * 62.0
-			hp.draw_string(f, Vector2(0, y + 20), str(r[0]).to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.75, 0.82, 0.95))
+			hp.draw_string(f, Vector2(0, y + 20), str(r[0]).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.75, 0.82, 0.95))
 			hp.draw_string(f, Vector2(40, y + 22), str(r[3]), HORIZONTAL_ALIGNMENT_LEFT, 120, 26, Color.WHITE)
 			hp.draw_string(f, Vector2(w - 160, y + 22), str(r[4]), HORIZONTAL_ALIGNMENT_RIGHT, 120, 26, Color.WHITE)
 			var tot := maxf(float(r[1]) + float(r[2]), 0.001)
@@ -619,7 +622,7 @@ func refresh(delta: float) -> void:
 	added_lbl.visible = m.added[m.half - 1] > 0 and m.game_time > base - 60.0 and m.state != "fulltime"
 	var c: Footballer = m.controlled
 	if c:
-		player_lbl.text = "%d  %s" % [c.number, c.pname.to_upper()]
+		player_lbl.text = "%d  %s" % [c.number, c.pname.replace("i", "İ").to_upper()]
 		stamina_bar.value = c.stamina * 100.0
 		_stamina_col(stamina_bar, c.stamina)
 	else:
@@ -639,7 +642,7 @@ func refresh(delta: float) -> void:
 					op = p
 	opp_box.visible = op != null and not _cine and not (touch_root != null and touch_root.visible)   # dokunmatik tuşların altında kalmasın
 	if op:
-		opp_lbl.text = "%d  %s" % [op.number, op.pname.to_upper()]
+		opp_lbl.text = "%d  %s" % [op.number, op.pname.replace("i", "İ").to_upper()]
 		opp_bar.value = op.stamina * 100.0
 		_stamina_col(opp_bar, op.stamina)
 	power_bar.visible = m.charging != "" and not tag.visible
@@ -756,14 +759,14 @@ func card_event(team: int, pname: String, color: String, minute: int) -> void:
 			c.rotation = 0.12 * i
 			cards.add_child(c)
 		var title := "SARI KART" if color == "yellow" else ("İKİNCİ SARI • KIRMIZI" if color == "second" else "KIRMIZI KART")
-		_label(hb, "%s\n%s  %d'" % [title, pname.to_upper(), minute], 26))
+		_label(hb, "%s\n%s  %d'" % [title, pname.replace("i", "İ").to_upper(), minute], 26))
 
 func sub_event(team: int, in_name: String, out_name: String) -> void:
 	_event_panel(team, func(hb: HBoxContainer) -> void:
 		var vb := VBoxContainer.new()
 		hb.add_child(vb)
-		_label(vb, "▲ " + in_name.to_upper(), 26, Color(0.35, 1.0, 0.5))
-		_label(vb, "▼ " + out_name.to_upper(), 26, Color(1.0, 0.4, 0.4)))
+		_label(vb, "▲ " + in_name.replace("i", "İ").to_upper(), 26, Color(0.35, 1.0, 0.5))
+		_label(vb, "▼ " + out_name.replace("i", "İ").to_upper(), 26, Color(1.0, 0.4, 0.4)))
 
 func shootout_show(on: bool) -> void:
 	# Seri tablosu alt ortada (yorum ve afiş üstte kalır); seri boyunca mini harita gizli
@@ -1086,6 +1089,8 @@ func _place_stick(c: Vector2) -> void:
 	_knob.position = c - _knob.size * 0.5
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and event.pressed and match_node:
+		match_node.dokun()       # tören ve tekrar tek dokunuşla geçilir
 	# Kol girişi tuşları gizler; ekrana dokunmak geri getirir.
 	if (event is InputEventJoypadButton and event.pressed) or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5):
 		if not pad_mode:
@@ -1216,7 +1221,7 @@ func _build_pause() -> void:
 	_menu_button(vb, "ANA MENÜ", func(): match_node.quit_to_menu())
 
 func _style_text() -> String:
-	return "OYUN ANLAYIŞI: " + str(Teams.STYLES.get(match_node.styles[match_node.human_team], "Dengeli")).to_upper()
+	return "OYUN ANLAYIŞI: " + str(Teams.STYLES.get(match_node.styles[match_node.human_team], "Dengeli")).replace("i", "İ").to_upper()
 
 func _open_subs() -> void:
 	if subs_panel:

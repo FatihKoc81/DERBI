@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, depth_draw_never, unshaded;
 // Kale ağı: ince ipli kare ilmek (12 cm), delikler tam saydam; gol olunca topun çarptığı yerde esneyip titreyen şişkinlik.
 // İp kalınlığı pikselden inceyse en az bir piksel çizilip aynı oranda soluklaşır: uzakta kaybolmaz, titremez, levha gibi dolmaz.
-uniform float cell = 0.122;          // 2.44 m / 20, 7.32 m / 60: ilmek direklere tam oturur
-uniform float rope = 0.075;          // ip kalınlığı / ilmek (~9 mm)
+uniform float cell = 0.2033;         // 3.34: 2.44 m / 12, 7.32 m / 36: yayın uzaklığında da seçilen iri ilmek
+uniform float rope = 0.16;           // ip kalınlığı / ilmek (~3 cm: uzaktan beyaz ağ görünür)
 uniform float goal_x = 0.0;          // kale çizgisi (ilmek buradan sayılır)
 uniform vec4 tint : source_color = vec4(0.92, 0.94, 0.97, 0.9);
 uniform float light_k = 1.0;             // akşam/gece direklerden parlak durmasın
@@ -28,6 +28,6 @@ void fragment() {
 	vec2 l = 1.0 - smoothstep(max(w - px, vec2(0.0)) * 0.5, (w + px) * 0.5, f);
 	l *= rope / w;
 	l = mix(l, vec2(rope), clamp(px * 2.0 - 1.0, 0.0, 1.0));   // ilmek pikselden küçükse ortalama örtü
-	ALBEDO = tint.rgb * 0.82 * light_k;
+	ALBEDO = tint.rgb * 0.95 * light_k;
 	ALPHA = (l.x + l.y - l.x * l.y) * tint.a;
 }

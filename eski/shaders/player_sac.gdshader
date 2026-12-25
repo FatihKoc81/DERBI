@@ -74,5 +74,5 @@ void light() {
 	float p1 = pow(sqrt(max(1.0 - d1 * d1, 0.0)), mix(70.0, 120.0, wet));
 	float p2 = pow(sqrt(max(1.0 - d2 * d2, 0.0)), 26.0);
 	float g = smoothstep(-0.1, 0.35, ndl) * ATTENUATION;
-	SPECULAR_LIGHT += (vec3(0.020) * p1 * mix(1.0, 1.8, wet) + hair_c * 0.30 * p2) * g * LIGHT_COLOR;
+	SPECULAR_LIGHT += (vec3(0.006) * p1 * mix(1.0, 1.8, wet) + hair_c * 0.24 * p2) * g * LIGHT_COLOR;
 }
