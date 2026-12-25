@@ -1,10 +1,8 @@
-P() { n=$1; d=$2; shift 2; timeout 240 env DERBI_MOBILE=1 YALNIZ=1 N=15 "$@" xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 2400x1080 --path $d --script res://scripts/_perf_ab.gd 2>&1 | grep -E "hepsi|SCRIPT" | sed "s/^/$n /" >> shots/$IS/log.txt; }
 S() { n=$1; s=$2; shift 2; mkdir -p shots/$IS/$n; timeout 300 env DERBI_MOBILE=1 SHOT_DIR=$PWD/shots/$IS/$n "$@" xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 1600x720 --path native --script res://scripts/$s.gd 2>&1 | grep -E "SCRIPT|kam" >> shots/$IS/log.txt; }
-F() { n=$1; shift; mkdir -p shots/$IS; timeout 640 env DERBI_MOBILE=1 "$@" xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 1600x720 --fixed-fps 30 --write-movie /tmp/$n.avi --path native --script res://scripts/_film.gd 2>&1 | grep -E "SCRIPT|Invalid" -A3 >> shots/$IS/log.txt; sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1; ffmpeg -y -loglevel error -i /tmp/$n.avi -an -c:v libx264 -crf 20 -preset slow -pix_fmt yuv420p shots/$IS/$n.mp4; rm -f /tmp/$n.avi; }
-D() { timeout 300 env DERBI_MOBILE=1 xvfb-run -a -s "-screen 0 800x720x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 800x720 --fixed-fps 30 --write-movie /tmp/$1.avi --path $2 --script res://scripts/_donus_film.gd 2>&1 | grep -E "SCRIPT|Invalid" -A3 >> shots/$IS/log.txt; }
-sed -i 's/compress\/mode=2/compress\/mode=0/' {native,eski}/assets/saha/*.import {native,eski}/assets/players/tex/*.import; timeout 200 godot --headless --path native --import >/dev/null 2>&1; mkdir -p shots/$IS
+sed -i 's/compress\/mode=2/compress\/mode=0/' native/assets/saha/*.import native/assets/players/tex/*.import; timeout 200 godot --headless --path native --import >/dev/null 2>&1; mkdir -p shots/$IS
 case $IS in
-goruntu) S sec _menu_shot SEC=1 & S mac _mac_shot DOK=0 Q=1 TOD=2 ANLAR=orta,yakin,ceza,yakinkose & wait; S forma _menu_shot SEC=forma;;
+goruntu) S gsfb _beden_shot & S arin _beden_shot EV=EN/Arsenal DEP=IT/Inter & wait; S riv _beden_shot EV=AR/"River Plate" DEP=ES/"Real Madrid";;
 calim) S an _an_shot TOD=0 YAG=0;;
-hizeski|hizyeni) timeout 200 godot --headless --path eski --import >/dev/null 2>&1; for r in 1 2; do P eski eski SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=260; P yeni native SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=260; done;;
+hizeski) S portre _portre UZAK=2.6 FOV=9 BAS=0;;
+hizyeni) S mac _mac_shot DOK=0 Q=1 TOD=2 ANLAR=orta,yakin,ceza,yakinkose;;
 esac
