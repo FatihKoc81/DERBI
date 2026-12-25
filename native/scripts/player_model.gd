@@ -100,7 +100,13 @@ const Mocap := preload("res://scripts/mocap.gd")
 var yakin_mi := false
 var yakin_sac: Array[MeshInstance3D] = []
 var uzak_sac: Array[MeshInstance3D] = []
-func yakin(on: bool) -> void:
+var _isin := false
+func yakin(on: bool, isin := false) -> void:
+	if near_inst != null and isin != _isin:
+		# açılışta kamera oyunculara bakmasa da ayrıntılı takım çizim sırasına girsin (gölgelendirici önceden derlenir)
+		_isin = isin
+		for m in [near_inst, face_inst] + yakin_sac:
+			m.extra_cull_margin = 400.0 if isin else 0.0
 	if on == yakin_mi or near_inst == null:
 		return
 	yakin_mi = on

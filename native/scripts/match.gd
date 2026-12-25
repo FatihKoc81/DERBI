@@ -3623,7 +3623,8 @@ func _cull_poses() -> void:
 		# 3.33: ayrıntılı gövde ve kafa uzaklığa değil ekrandaki boya göre seçilir: kafa en az ~35 piksel olunca (yakın çekim, tören)
 		var boy := camera.global_position.distance_to(c) * tk
 		# havadan çekimde birkaç oyuncunun ayrıntılı takımı önceden çizilir: gölgelendiriciler yakın çekime hazır olsun (ilk karelerde kararma)
-		p.model.yakin(vis and boy < (3.7 if p.model.yakin_mi else 3.3) or (state == "intro" and p.index < 2 and state_t < 3.2))
+		var isin: bool = state == "intro" and p.index < 4 and state_t < 3.2
+		p.model.yakin(vis and boy < (3.7 if p.model.yakin_mi else 3.3) or isin, isin)
 		# 3.31: yüz ifadesi ve kumaş dalgası yalnız yüzü seçilecek kadar yakın çekimde
 		p.model.near_cam = p.model.yakin_mi
 
