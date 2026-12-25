@@ -72,6 +72,9 @@ var mats: Array[ShaderMaterial] = [] # uzak, yakın, saç (ortak parametreler he
 var near_inst: MeshInstance3D
 ## 3.34: yere yatırılmış net gölge (yalnız maçta; menüdeki vitrin oyuncularında kapalı)
 var golge_inst: MeshInstance3D
+## 3.36: yayın kamerası bütün takımı gösterir; o uzaklıkta üçte bir üçgenli gövde çizilir (tools: _lod_uret.gd)
+var uzak_inst: MeshInstance3D
+var uzak_mi := false
 static var golge_ac := false
 static var _golge_m: ShaderMaterial
 static func golge_mat() -> ShaderMaterial:
@@ -101,7 +104,11 @@ var yakin_mi := false
 var yakin_sac: Array[MeshInstance3D] = []
 var uzak_sac: Array[MeshInstance3D] = []
 var _isin := false
-func yakin(on: bool, isin := false) -> void:
+func yakin(on: bool, isin := false, uzak := false) -> void:
+	if uzak_inst != null and uzak != uzak_mi:
+		uzak_mi = uzak
+		uzak_inst.visible = uzak and not yakin_mi
+		mesh_inst.visible = not uzak and not yakin_mi
 	if near_inst != null and isin != _isin:
 		# açılışta kamera oyunculara bakmasa da ayrıntılı takım çizim sırasına girsin (gölgelendirici önceden derlenir)
 		_isin = isin
@@ -112,7 +119,8 @@ func yakin(on: bool, isin := false) -> void:
 	yakin_mi = on
 	near_inst.visible = on
 	face_inst.visible = on
-	mesh_inst.visible = not on
+	mesh_inst.visible = not on and not uzak_mi
+	uzak_inst.visible = not on and uzak_mi
 	for m in yakin_sac:
 		m.visible = on
 	for m in uzak_sac:
@@ -158,8 +166,11 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 	mats.clear()
 	mat = _mat("res://shaders/player.gdshader")
 	mesh_inst = _part(_res("res://assets/players/body_%d_1.res" % variant), shadows, mat)
+	uzak_inst = _part(_res("res://assets/players/body_%d_2.res" % variant), shadows, mat)
+	uzak_inst.visible = false
+	uzak_mi = false
 	if shadows or lod == 0:
-		golge_inst = _part(_res("res://assets/players/body_%d_1.res" % variant), false, golge_mat())
+		golge_inst = _part(_res("res://assets/players/body_%d_2.res" % variant), false, golge_mat())
 		golge_inst.extra_cull_margin = 2.5
 		golge_inst.visible = golge_ac
 	if lod == 0:

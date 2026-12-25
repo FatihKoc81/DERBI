@@ -749,6 +749,38 @@ func _run() -> void:
 		_fail(["A+X tam güç baskı çalışmadı (baskı %s, yaklaşma %.1f m, anim %s)" % [fp_seen, closed, me2.anim]])
 		return
 	print("FULL PRESS OK: %.1f m" % closed)
+	# 3.36 (sahip videosu: rakip topu sürenle iç içe girip öyle kalıyordu): rakibi topu sürenin tam içine koy; ayrılıp omuz omuza kalmalı
+	for i in 600:
+		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
+			break
+		await physics_frame
+	var ben = h.controlled
+	var icice := 0
+	var bak := 0
+	for tur in 3:
+		h.state = "play"
+		h.holder = ben
+		h.last_touch = ben
+		ben.position = Vector3(0, 0, -6.0 + tur * 6.0)
+		h.ball.position = ben.position + ben.forward() * 0.5 + Vector3(0, 0.11, 0)
+		h.ball.vel = Vector3.ZERO
+		var rk = h.teams[1 - h.human_team][6 + tur]
+		rk.position = ben.position + Vector3(0.12, 0, 0.08)
+		rk.vel = Vector3.ZERO
+		h.hud.touch_stick = Vector2(0.9, 0.2 - tur * 0.2)
+		for i in 90:
+			await physics_frame
+			if h.state != "play":
+				break
+			if i > 15:
+				bak += 1
+				if h.dist2d(rk.position, ben.position) < 0.7:
+					icice += 1
+	h.hud.touch_stick = Vector2.ZERO
+	if bak < 60 or icice > 0:
+		_fail(["Rakip, oyuncunun içinde kalıyor: %d/%d kare" % [icice, bak]])
+		return
+	print("OMUZ OMUZA OK: %d karede iç içe girme yok" % bak)
 	# X tek başına: kayarak müdahale
 	for i in 80:
 		await physics_frame
