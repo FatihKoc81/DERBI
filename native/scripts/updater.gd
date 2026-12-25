@@ -1,12 +1,12 @@
 class_name Updater
 extends CanvasLayer
 ## Tek dokunuşla güvenli güncelleme denetimi, indirme ve Android kurulum onayı.
-const RELEASE_TAG := "derbi-android-latest"
-const ASSET_NAME := "DERBI-Android.apk"
+const RELEASE_TAG := "derbi-test-latest"
+const ASSET_NAME := "DERBI-Test.apk"
 const EXPECT_PACKAGE := "com.derbi.mobile.test"
 const PLAY_PACKAGE := "com.derbi.mobile"
 const EXPECT_CERT := "c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0"
-const GAME_LABEL := "DERBİ"
+const GAME_LABEL := "DERBİ Test"
 const USER_AGENT := "DERBI-Android-Updater"
 const RELEASES_URL := "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/" + RELEASE_TAG
 const DOWNLOAD_URL := "https://github.com/FatihKoc81/DERBI/releases/download/" + RELEASE_TAG + "/" + ASSET_NAME
