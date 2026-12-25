@@ -4,8 +4,8 @@ F() { n=$1; shift; mkdir -p shots/$IS; timeout 640 env DERBI_MOBILE=1 "$@" xvfb-
 D() { timeout 300 env DERBI_MOBILE=1 xvfb-run -a -s "-screen 0 800x720x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 800x720 --fixed-fps 30 --write-movie /tmp/$1.avi --path $2 --script res://scripts/_donus_film.gd 2>&1 | grep -E "SCRIPT|Invalid" -A3 >> shots/$IS/log.txt; }
 sed -i 's/compress\/mode=2/compress\/mode=0/' {native,eski}/assets/saha/*.import {native,eski}/assets/players/tex/*.import; timeout 200 godot --headless --path native --import >/dev/null 2>&1; mkdir -p shots/$IS
 case $IS in
-goruntu) S mac _mac_shot DOK=0 Q=1 TOD=2 ANLAR=orta,yakin,ceza,uzak,sol,yakinkose & S menu _menu_shot KISA=1 & wait; S an _an_shot TOD=0 YAG=0 & S kose _kose_shot & wait; S ikili _ikili_shot & S yagmur _an_shot TOD=2 YAG=1 & wait;;
-calim) F mac BOLUM=mac TOD=2 Q=1 SURE=660;;
-hizeski) F korner BOLUM=korner TOD=2 Q=1 & (timeout 640 env DERBI_MOBILE=1 xvfb-run -a -s "-screen 0 1600x720x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 1600x720 --fixed-fps 30 --write-movie /tmp/menu.avi --path native --script res://scripts/_menu_film.gd 2>&1 | grep SCRIPT -A3 >> shots/$IS/log.txt) & wait; ffmpeg -y -loglevel error -i /tmp/menu.avi -an -c:v libx264 -crf 20 -preset slow -pix_fmt yuv420p shots/$IS/menu.mp4;;
-hizyeni) timeout 200 godot --headless --path eski --import >/dev/null 2>&1; for r in 1 2 3; do P eski native/../eski SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=70; P yeni native SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=70; done;;
+goruntu) S mac _mac_shot DOK=0 Q=1 TOD=2 ANLAR=orta;;
+calim) true;;
+hizeski) true;;
+hizyeni) timeout 200 godot --headless --path eski --import >/dev/null 2>&1; for e in eski native; do echo "== $e" >> shots/$IS/log.txt; timeout 280 env DERBI_MOBILE=1 N=15 SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=70 xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 2400x1080 --path $e --script res://scripts/_perf_ab.gd 2>&1 | grep -E " ms|SCRIPT" >> shots/$IS/log.txt; done;;
 esac

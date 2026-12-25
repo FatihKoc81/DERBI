@@ -32,7 +32,6 @@ const HOME_RECTS := {"quick": [115, 433, 475, 645], "league": [475, 433, 780, 64
 	"pens": [1105, 433, 1425, 645], "demo": [1420, 433, 1765, 645], "tactics": [318, 673, 615, 757], "squad": [627, 673, 925, 757],
 	"settings": [945, 673, 1245, 757], "exit": [1262, 673, 1548, 757]}
 var shade_rect: ColorRect
-var heroes: Array = []         # ana sayfa / takım seçimi: iki takımın formasıyla 3B futbolcu
 var hero_root: Node3D
 var plan_tab := "mac"
 var taktik_don := "main"      # TAKTİK sayfasından dönülecek yer
