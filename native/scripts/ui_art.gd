@@ -32,6 +32,19 @@ static func star_poly(c: Vector2, r: float) -> PackedVector2Array:
 		out.append(c + Vector2.from_angle(a) * (r if i % 2 == 0 else r * 0.45))
 	return out
 
+static func _arma_bicim(c: Vector2, s: float, bicim: int) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	if bicim == 1:                 # yuvarlak
+		for i in 36:
+			pts.append(c + Vector2.from_angle(i * TAU / 36.0) * s * 0.44)
+	else:                          # düz üstlü, altı yuvarlak geniş kalkan
+		pts.append(c + Vector2(-s * 0.39, -s * 0.46))
+		pts.append(c + Vector2(s * 0.39, -s * 0.46))
+		for i in 13:
+			var a := i * PI / 12.0
+			pts.append(c + Vector2(cos(a) * s * 0.39, s * 0.02 + sin(a) * s * 0.45))
+	return pts
+
 ## Kulüp arması: dış metal çerçeve, forma rengi zemin + desen (çizgi/şerit/kuşak), üst bant, yıldız, kısa ad.
 static func crest(ci: CanvasItem, c: Vector2, s: float, team_idx: int, label := true) -> void:
 	var t: Dictionary = Teams.get_team(team_idx)
@@ -40,14 +53,16 @@ static func crest(ci: CanvasItem, c: Vector2, s: float, team_idx: int, label := 
 	var b: Color = k.get("shirt2", k.trim)
 	if Teams.color_dist(a, b) < 0.15:
 		b = k.trim
-	var outer := shield(c, s)
+	# Gerçek kulüplerde armanın kendisi değil, oyunun çizdiği üç yalın biçimden biri (kulüp adından seçilir)
+	var bicim := absi(hash(str(t.get("anahtar", "")))) % 3 if t.has("havuz") else 0
+	var outer := shield(c, s) if bicim == 0 else _arma_bicim(c, s, bicim)
 	ci.draw_colored_polygon(_scaled(outer, c + Vector2(0, s * 0.03), 1.04), Color(0, 0, 0, 0.45))
 	ci.draw_colored_polygon(outer, Color(0.86, 0.88, 0.92))
 	var inner := _scaled(outer, c + Vector2(0, s * 0.01), 0.86)
 	ci.draw_colored_polygon(inner, a)
 	var pat := int(k.pattern)
 	var parts: Array = []
-	var w := s * 0.4
+	var w := s * 0.46 if bicim == 1 else s * 0.4
 	match pat:
 		1, 6:
 			var n := 7 if pat == 1 else 5
@@ -86,6 +101,119 @@ static func crest(ci: CanvasItem, c: Vector2, s: float, team_idx: int, label := 
 		var pos := c + Vector2(-w, s * 0.12)
 		ci.draw_string_outline(f, pos, str(t.short), HORIZONTAL_ALIGNMENT_CENTER, w * 2.0, fs, maxi(2, fs / 5), Color(0, 0, 0, 0.75))
 		ci.draw_string(f, pos, str(t.short), HORIZONTAL_ALIGNMENT_CENTER, w * 2.0, fs, Color.WHITE)
+
+## Küçük ülke bayrağı (sade çizim). spec: Ligler.ULKELER'deki bayrak kodu.
+const _BR := {"B": Color(0.96, 0.96, 0.96), "K": Color(0.82, 0.07, 0.12), "M": Color(0.05, 0.25, 0.62), "L": Color(0.03, 0.1, 0.32), "Y": Color(0.0, 0.48, 0.24),
+	"A": Color(1.0, 0.82, 0.1), "S": Color(0.06, 0.06, 0.07), "C": Color(0.45, 0.72, 0.92), "O": Color(0.98, 0.5, 0.1)}
+static func bayrak(ci: CanvasItem, r: Rect2, spec: String) -> void:
+	var tur := spec.get_slice(":", 0)
+	var k := spec.get_slice(":", 1)
+	var p := r.position
+	var s := r.size
+	var c := r.get_center()
+	var serit := func(renk: String, yatay: bool) -> void:
+		var n := renk.length()
+		for i in n:
+			ci.draw_rect(Rect2(p + (Vector2(0, s.y * i / n) if yatay else Vector2(s.x * i / n, 0)), Vector2(s.x, s.y / n) if yatay else Vector2(s.x / n, s.y)), _BR[renk[i]])
+	var hac := func(x: float, w: float, renk: Color) -> void:
+		ci.draw_rect(Rect2(p + Vector2(x - w * 0.5, 0), Vector2(w, s.y)), renk)
+		ci.draw_rect(Rect2(p + Vector2(0, (s.y - w) * 0.5), Vector2(s.x, w)), renk)
+	var hilal := func(o: Vector2, b: float, on: Color, zemin: Color) -> void:
+		ci.draw_circle(o, b, on)
+		ci.draw_circle(o + Vector2(b * 0.28, 0), b * 0.8, zemin)
+	match tur:
+		"y": serit.call(k, true)
+		"d": serit.call(k, false)
+		"h":
+			ci.draw_rect(r, _BR[k[0]])
+			var x := s.x * (0.5 if k == "BK" else 0.38)
+			hac.call(x, s.y * 0.24, _BR[k[1]] if k.length() < 3 else _BR.B)
+			if k.length() > 2:
+				hac.call(x, s.y * 0.12, _BR[k[2]])
+		_:
+			match k:
+				"TR":
+					ci.draw_rect(r, _BR.K)
+					hilal.call(p + s * Vector2(0.38, 0.5), s.y * 0.29, _BR.B, _BR.K)
+					ci.draw_colored_polygon(star_poly(p + s * Vector2(0.63, 0.5), s.y * 0.15), _BR.B)
+				"PT":
+					ci.draw_rect(r, _BR.K)
+					ci.draw_rect(Rect2(p, Vector2(s.x * 0.4, s.y)), _BR.Y)
+					ci.draw_circle(p + s * Vector2(0.4, 0.5), s.y * 0.22, _BR.A)
+					ci.draw_circle(p + s * Vector2(0.4, 0.5), s.y * 0.13, _BR.K)
+				"SC":
+					ci.draw_rect(r, Color(0.0, 0.37, 0.72))
+					ci.draw_line(p, r.end, _BR.B, s.y * 0.16)
+					ci.draw_line(p + Vector2(s.x, 0), p + Vector2(0, s.y), _BR.B, s.y * 0.16)
+				"CH":
+					ci.draw_rect(r, _BR.K)
+					ci.draw_rect(Rect2(c - Vector2(s.y * 0.32, s.y * 0.1), Vector2(s.y * 0.64, s.y * 0.2)), _BR.B)
+					ci.draw_rect(Rect2(c - Vector2(s.y * 0.1, s.y * 0.32), Vector2(s.y * 0.2, s.y * 0.64)), _BR.B)
+				"GR", "UY":
+					serit.call("MBMBMBMBM" if k == "GR" else "BMBMBMBMB", true)
+					var a := s.y * 5.0 / 9.0
+					ci.draw_rect(Rect2(p, Vector2(a, a)), _BR.M if k == "GR" else _BR.B)
+					if k == "GR":
+						ci.draw_rect(Rect2(p + Vector2(a * 0.4, 0), Vector2(a * 0.2, a)), _BR.B)
+						ci.draw_rect(Rect2(p + Vector2(0, a * 0.4), Vector2(a, a * 0.2)), _BR.B)
+					else:
+						ci.draw_colored_polygon(star_poly(p + Vector2(a, a) * 0.5, a * 0.42), _BR.A)
+				"CZ":
+					serit.call("BK", true)
+					ci.draw_colored_polygon(PackedVector2Array([p, p + s * Vector2(0.5, 0.5), p + Vector2(0, s.y)]), _BR.M)
+				"HR", "RS", "SK", "SI":
+					serit.call({"HR": "KBM", "RS": "KMB", "SK": "BMK", "SI": "BMK"}[k], true)
+					var o: Vector2 = p + s * (Vector2(0.5, 0.5) if k == "HR" else (Vector2(0.27, 0.32) if k == "SI" else Vector2(0.34, 0.5)))
+					var b := s.y * (0.2 if k == "SI" else 0.3)
+					ci.draw_colored_polygon(shield(o, b * 2.0), _BR.B if k != "RS" else _BR.K)
+					if k == "HR":
+						for i in 2:
+							ci.draw_rect(Rect2(o + Vector2(-b * 0.6 + i * b * 0.6, -b * 0.6 + i * b * 0.6), Vector2(b * 0.6, b * 0.6)), _BR.K)
+					else:
+						ci.draw_colored_polygon(shield(o, b * 1.6), {"RS": _BR.B, "SK": _BR.K, "SI": _BR.M}[k])
+				"BA":
+					ci.draw_rect(r, _BR.M)
+					ci.draw_colored_polygon(PackedVector2Array([p + Vector2(s.x * 0.26, 0), p + Vector2(s.x * 0.78, 0), p + Vector2(s.x * 0.78, s.y)]), _BR.A)
+				"AL":
+					ci.draw_rect(r, _BR.K)
+					for i in [-1, 1]:
+						ci.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s.y * 0.3), c + Vector2(i * s.y * 0.36, -s.y * 0.14), c + Vector2(i * s.y * 0.22, s.y * 0.12), c + Vector2(0, s.y * 0.34)]), _BR.S)
+				"AZ":
+					serit.call("CKY", true)
+					hilal.call(c - Vector2(s.y * 0.05, 0), s.y * 0.14, _BR.B, _BR.K)
+					ci.draw_colored_polygon(star_poly(c + Vector2(s.y * 0.13, 0), s.y * 0.07), _BR.B)
+				"CY":
+					ci.draw_rect(r, _BR.B)
+					ci.draw_colored_polygon(PackedVector2Array([c + s * Vector2(-0.24, 0.02), c + s * Vector2(-0.05, -0.12), c + s * Vector2(0.26, -0.28), c + s * Vector2(0.08, 0.04), c + s * Vector2(-0.12, 0.14)]), Color(0.85, 0.52, 0.05))
+				"IL":
+					ci.draw_rect(r, _BR.B)
+					for y in [0.12, 0.76]:
+						ci.draw_rect(Rect2(p + Vector2(0, s.y * y), Vector2(s.x, s.y * 0.12)), _BR.M)
+					for a in [-PI * 0.5, PI * 0.5]:
+						var t := PackedVector2Array()
+						for i in 4:
+							t.append(c + Vector2.from_angle(a + i * TAU / 3.0) * s.y * 0.18)
+						ci.draw_polyline(t, _BR.M, maxf(1.0, s.y * 0.04), true)
+				"BR":
+					ci.draw_rect(r, _BR.Y)
+					ci.draw_colored_polygon(PackedVector2Array([c + s * Vector2(-0.42, 0), c + s * Vector2(0, -0.38), c + s * Vector2(0.42, 0), c + s * Vector2(0, 0.38)]), _BR.A)
+					ci.draw_circle(c, s.y * 0.2, _BR.M)
+				"US":
+					serit.call("KBKBKBK", true)
+					ci.draw_rect(Rect2(p, s * Vector2(0.44, 0.57)), _BR.L)
+					for i in 6:
+						ci.draw_circle(p + s * Vector2(0.08 + (i % 3) * 0.14, 0.17 + (i / 3) * 0.23), maxf(1.0, s.y * 0.045), _BR.B)
+				"SA":
+					ci.draw_rect(r, Color(0.0, 0.42, 0.2))
+					ci.draw_rect(Rect2(p + s * Vector2(0.24, 0.3), s * Vector2(0.52, 0.16)), _BR.B)
+					ci.draw_rect(Rect2(p + s * Vector2(0.26, 0.64), s * Vector2(0.48, 0.05)), _BR.B)
+				"JP":
+					ci.draw_rect(r, _BR.B)
+					ci.draw_circle(c, s.y * 0.3, Color(0.74, 0.0, 0.18))
+				_:
+					vgrad(ci, r, Color(0.1, 0.45, 1.0), Color(0.03, 0.12, 0.4))
+					ci.draw_colored_polygon(star_poly(c, s.y * 0.32), _BR.A)
+	ci.draw_rect(r, Color(0, 0, 0, 0.45), false, 1.5)
 
 ## Dikey degrade dikdörtgen
 static func vgrad(ci: CanvasItem, r: Rect2, top: Color, bot: Color) -> void:
@@ -215,7 +343,7 @@ static func glass(ci: CanvasItem, r: Rect2, rad: float, top: Color, bot: Color, 
 
 static func stars(ci: CanvasItem, c: Vector2, r: float, rating: int) -> void:
 	for i in 5:
-		var full := rating >= 72 + i * 3.5
-		var half := not full and rating >= 70.5 + i * 3.5
+		var full := rating >= 64 + i * 5            # 3.37: 60'lık kulüpten 90'lık kulübe beş yıldız
+		var half := not full and rating >= 61.5 + i * 5
 		var p := c + Vector2((i - 2) * r * 2.3, 0)
 		ci.draw_colored_polygon(star_poly(p, r), Color(1, 0.8, 0.2) if full else (Color(1, 0.8, 0.2, 0.6) if half else Color(1, 1, 1, 0.18)))

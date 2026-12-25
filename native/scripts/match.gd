@@ -486,7 +486,7 @@ func _intro_step(delta: float) -> void:
 				cam_look = Vector3(ox + lerpf(-0.12, 0.12, e), 1.02, 4.0)
 				camera.fov = clampf(rad_to_deg(2.0 * atan(5.35 / 9.4 / oran)), 24.0, 42.0)
 				var td: Dictionary = team_data[c[2]]
-				hud.lineup_caption(str(td.name).replace("i", "İ").to_upper(), "İLK 11", td.shirt)
+				hud.lineup_caption(Teams.ad_buyuk(int(td.index)), "İLK 11", td.shirt)
 		camera.look_at(cam_look, Vector3.UP)
 	if state_t > _intro_total() or skip:
 		hud.intro_banner({}, {})

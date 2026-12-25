@@ -22,6 +22,51 @@ func _run() -> void:
 	var menu: Node = (load("res://scenes/MainMenu.tscn") as PackedScene).instantiate()
 	root.add_child(menu)
 	await _snap("m_main")
+	if OS.get_environment("SEC") != "":        # 3.37 takım seçimi
+		menu.show_page("teams")
+		await _snap("s_teams")
+		if OS.get_environment("SEC") == "forma":       # desen denetimi: çapraz kuşak, iki yarım, çubuklu
+			for ik in [["AR/River Plate", "TR/Galatasaray"], ["FR/Monaco", "BR/Vasco da Gama"], ["TR/Fenerbahçe", "SC/Celtic"]]:
+				gs.home_team = Ligler.bul(ik[0])
+				gs.away_team = Ligler.bul(ik[1])
+				menu.show_page("forma")
+				await _snap("f_" + str(ik[0]).get_slice("/", 0))
+			quit(0)
+			return
+		menu._sec_ac(0)
+		await _snap("s_tr")
+		menu._sec_ulke(1)
+		await _snap("s_en")
+		menu._sec_ulke(38)
+		(menu.pages["sec"].get_meta("sol") as ScrollContainer).scroll_vertical = 9999
+		await _snap("s_son")
+		gs.league = Competition.league_new(Ligler.bul("TR/Trabzonspor"))
+		for w in 8:
+			Competition.league_play_week(gs.league)
+		menu.show_page("league")
+		await _snap("s_lig18")
+		gs.league = Competition.league_new(Ligler.bul("AR/Boca Juniors"))
+		for w in 8:
+			Competition.league_play_week(gs.league)
+		menu.show_page("league")
+		await _snap("s_lig30")
+		gs.cup = Competition.cup_new(Ligler.bul("HR/Hajduk Split"))
+		Competition.cup_play_round(gs.cup, {"score": [2, 1], "pens": []})
+		menu.show_page("cup")
+		await _snap("s_kupa8")
+		gs.league = {}
+		menu.pick_team = Ligler.bul("ES/Real Madrid")
+		menu.show_page("league")
+		await _snap("s_ligsec")
+		menu.squad_team = Ligler.bul("DE/Bayern Münih")
+		menu.show_page("squad")
+		await _snap("s_kadro")
+		gs.home_team = Ligler.bul("EN/Arsenal")
+		gs.away_team = Ligler.bul("IT/Inter")
+		menu.show_page("plan")
+		await _snap("s_plan")
+		quit(0)
+		return
 	if OS.get_environment("KISA") != "":
 		for pg in ["teams", "forma", "plan"]:
 			menu.show_page(pg)

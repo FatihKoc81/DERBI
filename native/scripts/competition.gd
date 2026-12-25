@@ -1,5 +1,5 @@
 class_name Competition
-## Lig (16 kulüp, tek devre 15 hafta) ve kupa (16 kulüp, tek maç eleme) durumu.
+## Lig (seçilen kulübün kendi ligi; 12 ve daha az kulüpte çift devre) ve kupa (aynı ülkeden 16 ya da 8 kulüp, tek maç eleme) durumu.
 ## Diğer maçlar güç farkına göre Poisson dağılımıyla simüle edilir; puan tablosu ve gol krallığı tutulur.
 
 const CUP_ROUNDS := ["SON 16", "ÇEYREK FİNAL", "YARI FİNAL", "FİNAL"]
@@ -74,10 +74,8 @@ static func sim_pens(rng: RandomNumberGenerator) -> Array:
 
 # ---------------------------------------------------------------- lig
 static func league_new(team: int, season := 1) -> Dictionary:
-	var n := Teams.count()
-	var arr := []
-	for i in n:
-		arr.append(i)
+	var arr: Array = (Ligler.lig_of(team).takimlar as Array).duplicate()
+	var n := arr.size()
 	arr.shuffle()
 	var rounds := []
 	for r in n - 1:
@@ -89,10 +87,26 @@ static func league_new(team: int, season := 1) -> Dictionary:
 			games.append([y, x] if flip else [x, y])
 		rounds.append(games)
 		arr.insert(1, arr.pop_back())
+	if n <= 12:                         # küçük liglerde rövanş
+		for r in n - 1:
+			rounds.append((rounds[r] as Array).map(func(g: Array) -> Array: return [g[1], g[0]]))
 	var results := []
 	for r in rounds.size():
 		results.append([])
 	return {"team": team, "season": season, "week": 0, "fixtures": rounds, "results": results, "scorers": {}, "done": false, "last": {}}
+
+## Lig bilgisi: [kulüp sayısı, hafta sayısı]
+static func league_info(team: int) -> Array:
+	var n: int = (Ligler.lig_of(team).takimlar as Array).size()
+	return [n, (n - 1) * (2 if n <= 12 else 1)]
+
+## Ligdeki / kupadaki kulüpler (eski kayıtlarda da fikstürden okunur)
+static func takimlar(ilk_tur: Array) -> Array:
+	var out := []
+	for g: Array in ilk_tur:
+		out.append(int(g[0]))
+		out.append(int(g[1]))
+	return out
 
 static func league_weeks(st: Dictionary) -> int:
 	return (st.fixtures as Array).size()
@@ -146,7 +160,7 @@ static func _add_scorers(st: Dictionary, g: Array, list: Array) -> void:
 ## Puan tablosu: [{team, o, g, b, m, ag, yg, p, form}] sıralı (puan, averaj, atılan gol, ad).
 static func table(st: Dictionary) -> Array:
 	var rows := {}
-	for i in Teams.count():
+	for i: int in ([] if st.is_empty() else takimlar(st.fixtures[0])):
 		rows[i] = {"team": i, "o": 0, "g": 0, "b": 0, "m": 0, "ag": 0, "yg": 0, "p": 0, "form": []}
 	if st.is_empty():
 		return rows.values()
@@ -290,10 +304,27 @@ static func league_news(st: Dictionary) -> Array:
 	return news.slice(0, 4)
 
 # ---------------------------------------------------------------- kupa
+## Kupaya katılanlar: kulübün ülkesinin en güçlü 16 kulübü (ülkede 16 kulüp yoksa 8), kullanıcının kulübü hep içinde.
+static func cup_teams(team: int) -> Array:
+	var havuz := []
+	for l: int in Ligler.ulkeler[int(Ligler.lig_of(team).ulke)].ligler:
+		havuz.append_array(Ligler.ligler[l].takimlar)
+	var n := 16 if havuz.size() >= 16 else 8
+	havuz.erase(team)
+	havuz.sort_custom(func(a: int, b: int) -> bool:
+		var ra := int(Teams.list()[a].rating)
+		var rb := int(Teams.list()[b].rating)
+		return ra > rb if ra != rb else a < b)
+	var out := [team]
+	out.append_array(havuz.slice(0, n - 1))
+	return out
+
+## Turun adı eşleşme sayısından bulunur (8 kulüplük kupa çeyrek finalle başlar).
+static func cup_first(st: Dictionary) -> int:
+	return clampi(4 - int(round(log(float((st.rounds[0] as Array).size() * 2)) / log(2.0))), 0, CUP_ROUNDS.size() - 1)
+
 static func cup_new(team: int) -> Dictionary:
-	var arr := []
-	for i in Teams.count():
-		arr.append(i)
+	var arr := cup_teams(team)
 	arr.shuffle()
 	var ties := []
 	for i in arr.size() / 2:
@@ -301,7 +332,7 @@ static func cup_new(team: int) -> Dictionary:
 	return {"team": team, "round": 0, "rounds": [ties], "results": [], "alive": true, "champion": -1, "done": false, "last": {}}
 
 static func cup_round_name(st: Dictionary) -> String:
-	return CUP_ROUNDS[clampi(int(st.round), 0, CUP_ROUNDS.size() - 1)]
+	return CUP_ROUNDS[clampi(int(st.round) + cup_first(st), 0, CUP_ROUNDS.size() - 1)]
 
 static func cup_user_tie(st: Dictionary) -> Dictionary:
 	if st.is_empty() or st.done or not st.alive:
@@ -366,3 +397,50 @@ static func cup_finish(st: Dictionary) -> void:
 	while not st.done and guard < 8:
 		cup_play_round(st)
 		guard += 1
+
+# ---------------------------------------------------------------- kayıt
+## Kayıtta takımlar sırayla durur; sıra liste değişince kayabileceği için yanına kulüp anahtarları yazılır.
+static func anahtarlar(st: Dictionary) -> Dictionary:
+	var out := {}
+	if st.is_empty():
+		return out
+	for i: int in takimlar((st.fixtures if st.has("fixtures") else st.rounds)[0]):
+		out[i] = Ligler.anahtar(i)
+	return out
+
+## Kayıtlı lig ya da kupayı bugünkü takım sırasına çevirir. Anahtarı olmayan eski kayıt aynen kalır (yalnız 16 uydurma kulüp vardı).
+## Kulüplerden biri artık yoksa boş döner.
+static func esle(st: Dictionary, anahtar: Dictionary) -> Dictionary:
+	if st.is_empty():
+		return st
+	var m := {}
+	var ayni := true
+	for i: int in takimlar((st.fixtures if st.has("fixtures") else st.rounds)[0]):
+		var y := Ligler.bul(str(anahtar[i])) if anahtar.has(i) else (i if i < 16 else -1)
+		if y < 0:
+			return {}
+		m[i] = y
+		ayni = ayni and y == i
+	if ayni:
+		return st
+	st.team = m[int(st.team)]
+	for tur: Array in (st.fixtures if st.has("fixtures") else st.rounds):
+		for g: Array in tur:
+			g[0] = m[int(g[0])]
+			g[1] = m[int(g[1])]
+	if not (st.last as Dictionary).is_empty():
+		st.last.home = m[int(st.last.home)]
+		st.last.away = m[int(st.last.away)]
+	if st.has("scorers"):
+		var sc := {}
+		for key: String in st.scorers:
+			var pr := key.split("|", true, 1)
+			sc["%d|%s" % [m[int(pr[0])], pr[1]]] = st.scorers[key]
+		st.scorers = sc
+	if st.has("champion"):
+		if int(st.champion) >= 0:
+			st.champion = m[int(st.champion)]
+		for tur: Array in st.results:
+			for r: Dictionary in tur:
+				r.winner = m[int(r.winner)]
+	return st

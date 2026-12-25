@@ -24,6 +24,12 @@ void fragment() {
 		col *= mix(0.45, 0.92, smoothstep(1.6935, 1.681, rp.y));
 		rough = 0.12;
 		spec = 0.55;
+	} else if (pt == 6 && rp.y > shoe_top(rp)) {
+		// bileğin üstünde krampon değil tozluk
+		float rib = 0.5 + 0.5 * sin(atan(rp.z, abs(rp.x) - 0.15) * 46.0);
+		col = socks_c * (1.0 - 0.2 * rib * near_k) * (0.93 + 0.07 * sin(rp.y * 150.0));
+		col *= mix(0.55, 1.0, smoothstep(0.0, 0.012, rp.y - shoe_top(rp)));      // kramponun ağzındaki gölge
+		rough = 0.85;
 	} else if (pt == 6) {
 		float d = texture(boot_tex, UV).r;
 		col = boots_c * (0.55 + 0.9 * d);
@@ -33,7 +39,7 @@ void fragment() {
 	} else if (pt == 1 || pt == 2) {
 		vec2 cuv;
 		if (pt == 1) {
-			col = shirt_col(kuv);
+			col = mix(shirt_col(kit_uv(rp, kuv.y)), shirt_a, sleeve_k(rp, false, px));
 			vec3 nm = number_mask(kuv);
 			col = mix(col, num_o, nm.y);
 			col = mix(col, num_c, max(nm.x, nm.z));
@@ -45,7 +51,7 @@ void fragment() {
 			if (rp.y < WAIST + 0.016) { aok *= mix(0.82, 1.0, step(0.002, abs(rp.y - WAIST - 0.0145))); }
 			cuv = vec2(kuv.x * 2.0, rp.y * 1.7);
 		} else {
-			col = shirt_a;
+			col = mix(shirt_col(kit_uv(rp, kuv.y)), shirt_a, sleeve_k(rp, true, px));
 			if (rp.y < SLEEVE + 0.02) { col = trim; }
 			cuv = vec2(atan(rp.z, abs(rp.x) - 0.19) * 0.32, rp.y * 2.3 + 0.37);
 		}
@@ -123,6 +129,8 @@ void fragment() {
 		} else if (rp.y > HEM - 0.2 && rp.y > BAND) {
 		} else if (rp.y > SOCK) {
 			col = band_c; rough = 0.8; skin = false;
+		} else if (rp.y < shoe_top(rp) - 0.002) {
+			col = boots_c * 0.9; rough = 0.34; skin = false;                      // kramponun içinde kalan ayak: dışarı taşarsa krampon renginde
 		} else if (rp.y < 0.5) {
 			// tozluk: boyuna fitil örgü, önde tekmelik kabarıklığı
 			float rib = 0.5 + 0.5 * sin(atan(rp.z - 0.0, abs(rp.x) - 0.15) * 46.0);

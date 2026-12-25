@@ -1,5 +1,5 @@
 class_name Teams
-## Kurgusal kulüpler (gerçek kulüp/oyuncu/marka adı yok). Her kulübün iç saha ve deplasman forması,
+## Kulüpler: ilk 16'sı oyunun uydurma kulüpleri, ardından Ligler.gd'deki gerçek ligler (oyuncular uydurma, arma ve kadro oyunun kendi üretimi). Her kulübün iç saha ve deplasman forması,
 ## dizilişi, oyun anlayışı ve 18 kişilik kadrosu (11 + 7 yedek) vardır.
 ## Desen: 0 düz, 1 ince çizgi, 2 yatay şerit, 3 iki yarım, 4 çapraz kuşak, 5 göğüs bandı, 6 kalın çizgi, 7 V göğüs.
 
@@ -115,12 +115,20 @@ static func count() -> int:
 
 static func list() -> Array:
 	if _list.is_empty():
-		_list = _build_list()
+		_list = Ligler.kur(_build_list())
 	return _list
 
 ## Takım sözlüğü; iç saha forması üst düzeyde (shirt, shirt2, pattern, trim, shorts, socks).
 static func get_team(i: int) -> Dictionary:
 	return kit_for(i, false)
+
+## Kulüp adı büyük harfle: Türkçe i -> İ yalnız Türkiye ve Azerbaycan kulüplerinde (REAL MADRID, SİVASSPOR).
+static func ad_buyuk(i: int) -> String:
+	var t: Dictionary = list()[clampi(i, 0, count() - 1)]
+	return buyuk(str(t.name), str(t.anahtar).get_slice("/", 0))
+
+static func buyuk(ad: String, ulke: String) -> String:
+	return (ad.replace("i", "İ") if ulke in ["TR", "AZ", "DRB", ""] else ad).to_upper()
 
 static func kit_for(i: int, away: bool) -> Dictionary:
 	var src: Dictionary = list()[clampi(i, 0, count() - 1)]
@@ -236,7 +244,16 @@ static func overall(role: String, st: Dictionary) -> int:
 
 static func _player(rng: RandomNumberGenerator, team: Dictionary, role: String, pos: String, number: int, used: Dictionary, bench: bool) -> Dictionary:
 	var nm := ""
+	var havuz := str(team.get("havuz", ""))
+	var yabanci := ""
+	if havuz != "" and rng.randf() < 0.3:
+		var hepsi := Ligler.ADLAR.keys()
+		yabanci = hepsi[rng.randi() % hepsi.size()]
 	while nm == "" or used.has(nm):
+		if havuz != "":
+			var hv := Ligler.ad_havuzu(havuz if yabanci == "" else yabanci)
+			nm = "%s %s" % [hv[0][rng.randi() % hv[0].size()], hv[1][rng.randi() % hv[1].size()]]
+			continue
 		nm = "%s %s" % [FIRST[rng.randi() % FIRST.size()], LAST[rng.randi() % LAST.size()]]
 	used[nm] = true
 	var base: float = float(team.rating) + rng.randf_range(-6.0, 5.0) - (4.0 if bench else 0.0)
@@ -271,7 +288,7 @@ static func squad(i: int, formation := "") -> Array:
 	var t := get_team(i)
 	var f: String = formation if FORMATIONS.has(formation) else t.formation
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 7919 * (i + 3)
+	rng.seed = 7919 * (i + 3) if not t.has("havuz") else hash(str(t.anahtar))
 	var used := {}
 	var out := []
 	# Oyuncu kimlikleri kulübe bağlı kalır: önce kulübün asıl dizilişine göre üretilir, sonra istenen dizilişe yerleşir.
@@ -333,9 +350,13 @@ static func _rearrange(pool: Array, bench: Array, f: String) -> Array:
 	res.append_array(bench_left.slice(0, 7))
 	return res
 
+static var _guc := {}
 static func team_overall(i: int) -> int:
+	if _guc.has(i):
+		return _guc[i]
 	var sq := squad(i)
 	var s := 0
 	for k in 11:
 		s += int(sq[k].overall)
-	return roundi(s / 11.0)
+	_guc[i] = roundi(s / 11.0)
+	return _guc[i]

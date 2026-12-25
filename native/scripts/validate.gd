@@ -107,6 +107,179 @@ func _pass_watch(m: Node, q: Footballer, frames: int) -> Array:
 			return [false, f / 60.0, q.position, "durum " + m.state]
 	return [false, frames / 60.0, q.position, "kimse"]
 
+func _dokun(b: Control) -> void:
+	var p := root.get_screen_transform() * (b.get_global_transform_with_canvas() * (b.size * 0.5))
+	for bas in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.position = p
+		e.pressed = bas
+		Input.parse_input_event(e)
+		for i in 3:
+			await process_frame
+
+func _bas(tus: int) -> void:
+	for bas in [true, false]:
+		_pad_button(tus, bas)
+		for i in 3:
+			await process_frame
+
+## 3.37: takım değişikliği iki taraf için de dokunarak ve kolla çalışır; seçilen takım önizlemeye gider (maça gittiği aşağıda denenir).
+func _takim_testi(gs: Node, menu: Node) -> bool:
+	var once := [gs.home_team, gs.away_team]
+	for yan in 2:
+		var kart: Dictionary = menu.home_card if yan == 0 else menu.away_card
+		var al := func() -> int: return gs.home_team if yan == 0 else gs.away_team
+		gs.home_team = Ligler.varsayilan()[0]
+		gs.away_team = Ligler.varsayilan()[1]
+		# SANTRA ekranı -> TAKIMLAR -> ok (dokunarak)
+		menu.plan_tab = "mac"
+		menu.show_page("plan")
+		await process_frame
+		await process_frame
+		await _dokun(menu.pages["plan"].get_meta("m0"))
+		var t0: int = al.call()
+		await _dokun(kart.next)
+		if menu.cur_page != "teams" or al.call() == t0 or al.call() != Ligler.kaydir(t0, 1):
+			_fail(["Dokununca takım değişmedi: yan %d, %d -> %d, sayfa %s" % [yan, t0, al.call(), menu.cur_page]])
+			return false
+		# TAKIM DEĞİŞTİR -> ülke -> lig -> takım (dokunarak)
+		await _dokun(kart.sec)
+		var pg: Control = menu.pages["sec"]
+		await _dokun((pg.get_meta("ulkeler") as Array)[1])
+		await _dokun((pg.get_meta("ligler") as Array)[mini(1, (pg.get_meta("ligler") as Array).size() - 1)])
+		await process_frame
+		var hedef: int = Ligler.ligler[menu.sec_lig].takimlar[2]
+		await _dokun((pg.get_meta("hucre") as Array)[2])
+		if al.call() != hedef or menu.cur_page != "teams":
+			_fail(["Ülke/lig/takım seçimi dokunarak olmadı: yan %d, %d yerine %d" % [yan, hedef, al.call()]])
+			return false
+		# Kol: X / Y ile seçim açılır, sağ omuz ülke değiştirir, A seçer
+		menu.show_page("teams")
+		await _bas(JOY_BUTTON_X if yan == 0 else JOY_BUTTON_Y)
+		await _bas(JOY_BUTTON_RIGHT_SHOULDER)
+		await _bas(JOY_BUTTON_DPAD_RIGHT)
+		hedef = Ligler.ligler[menu.sec_lig].takimlar[1]
+		await _bas(JOY_BUTTON_A)
+		if al.call() != hedef or menu.cur_page != "teams":
+			_fail(["Takım kolla seçilemedi: yan %d, %d yerine %d (sayfa %s)" % [yan, hedef, al.call(), menu.cur_page]])
+			return false
+		# Kol: DEVAM'dan yön tuşlarıyla karttaki her düğmeye ulaşılır ve ok takımı değiştirir
+		var gorulen := {}
+		var kuyruk: Array = [menu.pages["teams"].get_meta("first")]
+		while not kuyruk.is_empty():
+			var c: Control = kuyruk.pop_back()
+			if gorulen.has(c):
+				continue
+			gorulen[c] = true
+			for sd in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+				var np: NodePath = c.get_focus_neighbor(sd)
+				if not np.is_empty():
+					kuyruk.append(c.get_node(np))
+		for ad in ["prev", "next", "sec"]:
+			if not gorulen.has(kart[ad]):
+				_fail(["Kolla takım düğmesine ulaşılamıyor: yan %d %s" % [yan, ad]])
+				return false
+		(kart.prev as Button).grab_focus()
+		t0 = al.call()
+		await _bas(JOY_BUTTON_A)
+		if al.call() != Ligler.kaydir(t0, -1):
+			_fail(["Kolla ok takımı değiştirmedi: yan %d" % yan])
+			return false
+		menu.show_page("plan")
+		await process_frame
+		if menu.kahraman_id[yan] != al.call():
+			_fail(["Seçilen takım önizlemeye gitmedi: yan %d" % yan])
+			return false
+	print("TAKIM SEÇİMİ OK: dokunma ve kol, iki taraf")
+	gs.home_team = once[0]
+	gs.away_team = once[1]
+	return true
+
+## 3.37: ülke/lig verisi, her ligin fikstürü ve kupası, eski ve sırası kaymış kayıtlar
+func _lig_testi(gs: Node) -> bool:
+	var adlar := {}
+	for t: Dictionary in Teams.list():
+		if adlar.has(t.anahtar) or str(t.short).length() > 4 or str(t.name).length() < 3 and t.name != "OB":
+			_fail(["Kulüp verisi bozuk: %s" % t.anahtar])
+			return false
+		adlar[t.anahtar] = true
+	if Ligler.GERCEK and (Ligler.ulkeler[0].ligler.size() != 2 or Ligler.ligler[0].takimlar.size() != 18 or Ligler.ligler[1].takimlar.size() != 20 or Ligler.ulkeler.size() < 40):
+		_fail(["Süper Lig 18, 1. Lig 20 kulüp olmalı"])
+		return false
+	for l: Dictionary in Ligler.ligler:
+		var n: int = l.takimlar.size()
+		var ti: int = l.takimlar[n - 1]
+		var st := Competition.league_new(ti)
+		var cift := {}
+		for hafta: Array in st.fixtures:
+			var oynayan := {}
+			for g: Array in hafta:
+				oynayan[g[0]] = true
+				oynayan[g[1]] = true
+				cift["%d-%d" % [g[0], g[1]]] = true
+			if oynayan.size() != n:
+				_fail(["%s fikstüründe haftada herkes oynamıyor" % l.ad])
+				return false
+		if n % 2 or st.fixtures.size() != Competition.league_info(ti)[1] or cift.size() != n / 2 * st.fixtures.size() or Competition.table(st).size() != n:
+			_fail(["%s fikstürü tutarsız: %d kulüp, %d hafta" % [l.ad, n, st.fixtures.size()]])
+			return false
+		var kp := Competition.cup_teams(ti)
+		if kp.size() not in [8, 16] or not kp.has(ti):
+			_fail(["%s kupası %d kulüp" % [l.ad, kp.size()]])
+			return false
+		for a: int in l.takimlar:          # aynı ligde hiçbir maçta formalar karışmaz
+			for b: int in l.takimlar:
+				if a != b and Teams.forma_karisir(Teams.get_team(a), Teams.match_kit(a, b)):
+					_fail(["Formalar karışıyor: %s - %s" % [Ligler.anahtar(a), Ligler.anahtar(b)]])
+					return false
+	# 8 kulüplük kupa çeyrek finalle başlar
+	var kk := Competition.cup_new(Ligler.ligler[Ligler.ligler.size() - 1].takimlar[0])
+	if Competition.cup_round_name(kk) != "SON 16":
+		_fail(["Kupa tur adı yanlış"])
+		return false
+	# Eski kayıt (3.36 ve öncesi): anahtar yok, 16 uydurma kulüp; aynen sürer
+	var eski := Competition.league_new(3)
+	Competition.league_play_week(eski)
+	var kopya: Dictionary = eski.duplicate(true)
+	if Competition.esle(kopya, {}) != eski:
+		_fail(["Eski lig kaydı bozuldu"])
+		return false
+	# Sıra kayarsa kulüpler anahtarla bulunur
+	var cup := Competition.cup_new(Ligler.varsayilan()[0])
+	Competition.cup_play_round(cup)
+	var lig := Competition.league_new(Ligler.varsayilan()[0])
+	Competition.league_play_week(lig)
+	for st: Dictionary in [cup, lig]:
+		var ank := {}
+		var ilk: Array = st.fixtures if st.has("fixtures") else st.rounds
+		for i: int in Competition.takimlar(ilk[0]):
+			ank[i + 1000] = Ligler.anahtar(i)
+		var kayik: Dictionary = st.duplicate(true)
+		kayik.team = int(kayik.team) + 1000
+		for tur: Array in (kayik.fixtures if st.has("fixtures") else kayik.rounds):
+			for g: Array in tur:
+				g[0] += 1000
+				g[1] += 1000
+		kayik.last.home += 1000
+		kayik.last.away += 1000
+		if st.has("scorers"):
+			var sc := {}
+			for key: String in st.scorers:
+				sc["%d|%s" % [int(key.get_slice("|", 0)) + 1000, key.get_slice("|", 1)]] = st.scorers[key]
+			kayik.scorers = sc
+		else:
+			for tur: Array in kayik.results:
+				for e: Dictionary in tur:
+					e.winner += 1000
+		if Competition.esle(kayik, ank) != st:
+			_fail(["Kayıttaki kulüpler sıra değişince bulunamadı"])
+			return false
+		if not Competition.esle(st.duplicate(true), {int(st.team): "TR/Yok"}).is_empty():
+			_fail(["Listede olmayan kulüplü kayıt temizlenmedi"])
+			return false
+	print("LİGLER OK: %d ülke, %d lig, %d kulüp" % [Ligler.ulkeler.size(), Ligler.ligler.size(), Teams.count()])
+	return true
+
 func _run() -> void:
 	var gs = root.get_node("GameState")
 	gs.demo = true
@@ -128,7 +301,7 @@ func _run() -> void:
 			gs.league = Competition.league_new(3)
 			Competition.league_play_week(gs.league)
 			gs.cup = Competition.cup_new(3)
-		for pg in ["teams", "forma", "plan", "league", "cup", "tactics", "settings", "squad", "main"]:
+		for pg in ["teams", "sec", "forma", "plan", "league", "cup", "tactics", "settings", "squad", "main"]:
 			menu.show_page(pg)
 			await process_frame
 			var fo := root.gui_get_focus_owner()
@@ -191,6 +364,8 @@ func _run() -> void:
 		return
 	gs.formalar = [-1, -1]
 	print("MENU 2.3 OK: sekmeler, kadro, kol düzeni")
+	if not await _takim_testi(gs, menu):
+		return
 	# Güncelleme: sürüm seçimi + AYARLAR'daki kart (B kartı kapatır, sayfa değişmez)
 	var rels := [
 		{"name": "DERBİ Android 9.9.9", "body": "versionCode=%d" % (gs.VERSION_CODE + 5), "assets": []},
@@ -222,6 +397,8 @@ func _run() -> void:
 	menu.queue_free()
 	await process_frame
 
+	if not _lig_testi(gs):
+		return
 	# --- Lig ve kupa mantığı
 	var lg := Competition.league_new(5)
 	var guard := 0
@@ -236,7 +413,7 @@ func _run() -> void:
 		games += int(r.o)
 		pts += int(r.p)
 		gl += int(r.ag)
-		if int(r.o) != Teams.count() - 1:
+		if int(r.o) != tbl.size() - 1:
 			_fail(["Ligde %s %d maç oynadı" % [Teams.get_team(r.team).name, r.o]])
 			return
 	var sc_total := 0
@@ -246,7 +423,7 @@ func _run() -> void:
 	for w in lg.fixtures:
 		for g in w:
 			pairs["%d-%d" % [mini(g[0], g[1]), maxi(g[0], g[1])]] = true
-	if not lg.done or games != Teams.count() * (Teams.count() - 1) or pairs.size() != Teams.count() * (Teams.count() - 1) / 2 or sc_total != gl:
+	if not lg.done or tbl.size() != 16 or games != 16 * 15 or pairs.size() != 16 * 15 / 2 or sc_total != gl:
 		_fail(["Lig tutarsız: bitti %s, maç %d, eşleşme %d, gol %d / golcü %d" % [lg.done, games, pairs.size(), gl, sc_total]])
 		return
 	print("LEAGUE OK: şampiyon %s %d puan, toplam gol %d, gol kralı %s" % [Teams.get_team(tbl[0].team).name, tbl[0].p, gl, Competition.top_scorers(lg, 1)])
