@@ -44,6 +44,9 @@ func _run() -> void:
 	var N := int(_e("N", "15"))
 	var say := func(ad: String, t: float) -> void:
 		print("%-14s %7.1f ms  çizim %d+%d üçgen %d" % [ad, t, RenderingServer.viewport_get_render_info(rid, 0, 2), RenderingServer.viewport_get_render_info(rid, 1, 2), RenderingServer.viewport_get_render_info(rid, 0, 1)])
+	if _e("OLCEK", "") != "":      # eski/yeni karşılaştırmasında çözünürlük ve özellik düzeyi eşit olsun
+		vp.scaling_3d_scale = float(_e("OLCEK", "1"))
+	print("hepsi-ölçek ", vp.scaling_3d_scale, " boy ", vp.size)
 	for i in int(_e("ISIN", "45")):      # gölgelendiriciler arka planda derlenirken ölçme
 		await process_frame
 	var taban: float = await _olc(N)
