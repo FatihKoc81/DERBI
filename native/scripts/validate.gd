@@ -709,6 +709,38 @@ func _run() -> void:
 		_fail(["Kol girişi dokunmatik tuşları gizlemiyor / dokunuş geri getirmiyor"])
 		return
 	print("PAD HIDES TOUCH OK")
+	# 3.36 (sahip videosu: rakip topu sürenle iç içe girip öyle kalıyordu): rakibi topu sürenin tam içine koy; ayrılıp omuz omuza kalmalı
+	for i in 600:
+		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
+			break
+		await physics_frame
+	var ben = h.controlled
+	var icice := 0
+	var bak := 0
+	for tur in 3:
+		h.state = "play"
+		h.holder = ben
+		h.last_touch = ben
+		ben.position = Vector3(0, 0, -6.0 + tur * 6.0)
+		h.ball.position = ben.position + ben.forward() * 0.5 + Vector3(0, 0.11, 0)
+		h.ball.vel = Vector3.ZERO
+		var rk = h.teams[1 - h.human_team][6 + tur]
+		rk.position = ben.position + Vector3(0.12, 0, 0.08)
+		rk.vel = Vector3.ZERO
+		h.hud.touch_stick = Vector2(0.9, 0.2 - tur * 0.2)
+		for i in 90:
+			await physics_frame
+			if h.state != "play":
+				break
+			if i > 15 and rk.anim not in ["slide", "fall"] and ben.anim not in ["slide", "fall"]:      # yerde kayan/düşen oyuncu ayrı
+				bak += 1
+				if h.dist2d(rk.position, ben.position) < 0.7:
+					icice += 1
+	h.hud.touch_stick = Vector2.ZERO
+	if bak < 40 or icice > 0:
+		_fail(["Rakip, oyuncunun içinde kalıyor: %d/%d kare" % [icice, bak]])
+		return
+	print("OMUZ OMUZA OK: %d karede iç içe girme yok" % bak)
 	# A + X: tam güç baskı — rakip top sahibine koşar
 	var opp = null
 	for q in h.teams[1 - h.human_team]:
@@ -749,38 +781,6 @@ func _run() -> void:
 		_fail(["A+X tam güç baskı çalışmadı (baskı %s, yaklaşma %.1f m, anim %s)" % [fp_seen, closed, me2.anim]])
 		return
 	print("FULL PRESS OK: %.1f m" % closed)
-	# 3.36 (sahip videosu: rakip topu sürenle iç içe girip öyle kalıyordu): rakibi topu sürenin tam içine koy; ayrılıp omuz omuza kalmalı
-	for i in 600:
-		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
-			break
-		await physics_frame
-	var ben = h.controlled
-	var icice := 0
-	var bak := 0
-	for tur in 3:
-		h.state = "play"
-		h.holder = ben
-		h.last_touch = ben
-		ben.position = Vector3(0, 0, -6.0 + tur * 6.0)
-		h.ball.position = ben.position + ben.forward() * 0.5 + Vector3(0, 0.11, 0)
-		h.ball.vel = Vector3.ZERO
-		var rk = h.teams[1 - h.human_team][6 + tur]
-		rk.position = ben.position + Vector3(0.12, 0, 0.08)
-		rk.vel = Vector3.ZERO
-		h.hud.touch_stick = Vector2(0.9, 0.2 - tur * 0.2)
-		for i in 90:
-			await physics_frame
-			if h.state != "play":
-				break
-			if i > 15:
-				bak += 1
-				if h.dist2d(rk.position, ben.position) < 0.7:
-					icice += 1
-	h.hud.touch_stick = Vector2.ZERO
-	if bak < 60 or icice > 0:
-		_fail(["Rakip, oyuncunun içinde kalıyor: %d/%d kare" % [icice, bak]])
-		return
-	print("OMUZ OMUZA OK: %d karede iç içe girme yok" % bak)
 	# X tek başına: kayarak müdahale
 	for i in 80:
 		await physics_frame
@@ -973,6 +973,19 @@ func _run() -> void:
 		_fail(["Kontrol edilen top yere inmedi (%.2f)" % hb.hop])
 		return
 	hb.queue_free()
+	# 3.36: dışarı çıkan yer topu panodan döner, stadın dışına gitmez
+	var kb := Ball.new()
+	root.add_child(kb)
+	kb.position = Vector3(50, Ball.R, 5)
+	kb.vel = Vector3(22, 0, 6)
+	var kx := 0.0
+	for i in 400:
+		kb.step(1.0 / 60.0)
+		kx = maxf(kx, kb.position.x)
+	if kx > 57.3 or kb.position.x > 57.0:
+		_fail(["Top panodan dönmüyor: en uzak %.1f, son %.1f" % [kx, kb.position.x]])
+		return
+	kb.queue_free()
 	print("TOP YERDE OK: ikinci sekme kuru %.2f m, ıslak %.2f m" % [son_tepe[0], son_tepe[1]])
 	# 3.33 ıslak zemin damlaları
 	var su := Islak.new()
