@@ -1,0 +1,149 @@
+name: DERBI permanent Test 3.36.0
+on:
+  push:
+    branches: ["candidate/permanent-test-74"]
+    paths: [".github/workflows/derbi-permanent-test.yml", "native/test-release-request.txt"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: derbi-permanent-test
+  cancel-in-progress: false
+jobs:
+  test-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install exact Godot 4.5.1
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+      - name: Test same updater methods using previously released genuine Test APK
+        env:
+          FIXTURE_CODE: "73"
+          FIXTURE_BYTES: "93386421"
+          FIXTURE_SHA: "5df303b8d08b296c6fcbceb644899d0299c801d393e264b456f4f3ae37c9af14"
+        run: |
+          set -euo pipefail
+          export FIXTURE_APK="$RUNNER_TEMP/derbi73.apk"
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-latest/DERBI-Test.apk -o "$FIXTURE_APK"
+          echo "$FIXTURE_SHA  $FIXTURE_APK" | sha256sum -c -
+          godot --headless --editor --path native --quit
+          timeout 120 godot --headless --path native --script res://scripts/_validate_updater.gd | tee updater.log
+          grep -F "UPDATER VALIDATION OK" updater.log
+      - name: Validate menu, full CPU match, pad and real update button
+        run: |
+          set -euxo pipefail
+          timeout 600 godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd 2>&1 | tee validate.log
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+      - name: Restore original persistent Test signing key only
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
+          fail-on-cache-miss: true
+      - name: Build and verify exact compatible Test APK, no AAB
+        run: |
+          set -eu
+          test -s ~/.android/derbi-test/derbi-test.p12
+          test -s ~/.android/derbi-test/pass
+          echo "::add-mask::$(cat ~/.android/derbi-test/pass)"
+          export DERBI_KEYSTORE=~/.android/derbi-test/derbi-test.p12 DERBI_KEY_ALIAS=derbitest
+          export DERBI_KEY_PASS_FILE=~/.android/derbi-test/pass DERBI_EXPECT_PACKAGE=com.derbi.mobile.test
+          GODOT_BIN=godot native/build_android.sh
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)"
+          "$signer" verify --print-certs DERBI-Android.apk | tee cert.txt
+          grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" cert.txt
+          # Godot export manifests can trigger a legacy aapt integer-attribute
+          # diagnostic after the package and label have been decoded. Prefer aapt2.
+          aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -1)"
+          if ! "$aapt2" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+            if ! "$aapt" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+              grep -F "failed to read attribute 'android:required': attribute is not an integer value" badging-error.txt
+            fi
+          fi
+          CODE="$(grep '^version/code=' native/export_presets.cfg | head -1 | cut -d= -f2)"
+          VER="$(grep '^version/name=' native/export_presets.cfg | head -1 | cut -d= -f2 | tr -d '"')"
+          test "$CODE" = 74
+          test "$VER" = "3.36.0"
+          grep -F "name='com.derbi.mobile.test' versionCode='$CODE' versionName='$VER'" package.txt
+          grep -F "application-label:'DERBİ Test'" package.txt
+          sha256sum DERBI-Android.apk
+          cp DERBI-Android.apk DERBI-Test.apk
+          printf 'TEST_CODE=%s\nTEST_VERSION=%s\n' "$CODE" "$VER" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-Test
+          path: DERBI-Test.apk
+      - name: Prepare immutable rollback and new version, check stable feed is still exact v73
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/"
+          curl -fsSL "${API}derbi-test-latest" > old-test.json
+          python -c 'import json;d=json.load(open("old-test.json")); assert "versionCode=73" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:5df303b8d08b296c6fcbceb644899d0299c801d393e264b456f4f3ae37c9af14")]'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "${API}derbi-test-3.35.2-v73")" = 404
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "${API}derbi-test-3.36.0-v74")" = 404
+          cp "$RUNNER_TEMP/derbi73.apk" DERBI-3.35.2-Test.apk
+          printf '%s  %s\n' '5df303b8d08b296c6fcbceb644899d0299c801d393e264b456f4f3ae37c9af14' DERBI-3.35.2-Test.apk | sha256sum -c
+          cp DERBI-Test.apk DERBI-3.36.0-Test.apk
+          sha256sum DERBI-Test.apk DERBI-3.36.0-Test.apk
+      - name: Preserve previous exact Test APK as immutable rollback
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derbi-test-3.35.2-v73
+          target_commitish: ${{ github.sha }}
+          name: DERBİ 3.35.2 Test APK rollback
+          body: "Exact previously published DERBI Test APK. com.derbi.mobile.test versionCode=73. Source commit 930235d1047a7a7a842aaea06549e393f26e5022. Original signer. SHA256 5df303b8d08b296c6fcbceb644899d0299c801d393e264b456f4f3ae37c9af14. Older version may require an uninstall to install after v74; do not uninstall automatically."
+          prerelease: true
+          make_latest: false
+          files: DERBI-3.35.2-Test.apk
+          fail_on_unmatched_files: true
+      - name: Publish immutable 3.36.0 Test APK using original signer
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derbi-test-3.36.0-v74
+          target_commitish: ${{ github.sha }}
+          name: DERBİ 3.36.0 Test APK
+          body: "Test only. com.derbi.mobile.test versionCode=74. Original Test certificate. Exact Claude 3.36.0 source ab5a95e751d34ace3b8baa009fc06a63f957290a; Test updater retained. Play and legacy mixed release unchanged."
+          prerelease: true
+          make_latest: false
+          files: DERBI-3.36.0-Test.apk
+          fail_on_unmatched_files: true
+      - name: Verify both immutable public downloads before advancing stable Test feed
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/FatihKoc81/DERBI/releases/download"
+          curl -fsSL --retry 4 "$BASE/derbi-test-3.35.2-v73/DERBI-3.35.2-Test.apk" -o rollback-verified.apk
+          cmp rollback-verified.apk DERBI-3.35.2-Test.apk
+          curl -fsSL --retry 4 "$BASE/derbi-test-3.36.0-v74/DERBI-3.36.0-Test.apk" -o new-verified.apk
+          cmp new-verified.apk DERBI-Test.apk
+          curl -fsSL "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/derbi-test-latest" > old-test.json
+          python -c 'import json;d=json.load(open("old-test.json")); assert "versionCode=73" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:5df303b8d08b296c6fcbceb644899d0299c801d393e264b456f4f3ae37c9af14")]'
+      - name: Advance only dedicated Test-only channel
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derbi-test-latest
+          target_commitish: ${{ github.sha }}
+          name: DERBİ 3.36.0 Test APK
+          body: "Test only. com.derbi.mobile.test versionCode=74. Original Test certificate. Exact Claude 3.36.0 source ab5a95e751d34ace3b8baa009fc06a63f957290a; Test updater retained. Build commit ${{ github.sha }}. Play and legacy mixed release unchanged."
+          prerelease: true
+          make_latest: false
+          files: DERBI-Test.apk
+          fail_on_unmatched_files: true
+      - name: Verify stable public APK matches signed artifact
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-latest/DERBI-Test.apk -o stable-verified.apk
+          cmp stable-verified.apk DERBI-Test.apk
+          sha256sum stable-verified.apk
