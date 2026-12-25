@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/cim.png-933c9f921bc85c0db44533c79a2a6302.bptc
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0

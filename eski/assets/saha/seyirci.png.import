@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/seyirci.png-0d534798633b349f14faa9b0d56a96a6.
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0

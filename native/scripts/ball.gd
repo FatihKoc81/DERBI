@@ -15,6 +15,17 @@ var shadow: MeshInstance3D
 var hop := 0.0
 var hop_v := 0.0
 var _son := Vector3.INF
+# 3.35 top akışı (sahip: "Topun akışı hiç gerçekçi değil"): oyun kuralları topu bir karede yer değiştirebilir (kontrol, kapma, vuruş
+# noktası). Göz bunu görmez: goz = görünen yer - mantıksal yer; fark yumuşakça söner. Vuruşta top, ayak değene dek (tut) ayakta bekler.
+var goz := Vector3.ZERO
+var goz_k := 8.0
+var tut := 0.0
+var tut_v := Vector3.ZERO
+var _son_m := Vector3.INF
+var _ofs := Vector3.ZERO
+var _ofs_once := Vector3.ZERO
+var _vs := 0.79
+var _alt := 0.0
 # 3.31 gerçek dönüş: top artık her an hızına göre yuvarlanıyormuş gibi dönmez. Vuruşta aldığı dönüşle havada döner, yere değince
 # önce kayar, sonra yuvarlanmaya geçer. om: açısal hız (rad/s, dünya ekseni)
 var om := Vector3.ZERO
@@ -132,10 +143,15 @@ func step(delta: float) -> void:
 		var flat := Vector3(vel.x, 0, vel.z)
 		var f := flat.length()
 		if f > 0.0:
-			var nf := maxf(0.0, f - ((1.75 if wet else 2.4) + f * 0.06) * delta)
+			var nf := maxf(0.0, f - surt(f) * delta)
 			vel.x *= nf / f
 			vel.z *= nf / f
 	roll_visual(delta)
+
+## Yerde yavaşlama (m/s²): sert vuruşta çimde kayar, çabuk yavaşlar; yuvarlanmaya geçince uzun ve yumuşak söner
+## (3.35; eskiden sabite yakındı, yavaş top birden duruyordu). Pas planı da bunu kullanır (Match._roll_decel).
+static func surt(f: float) -> float:
+	return (0.75 + f * 0.14) if wet else (1.1 + f * 0.18)
 
 const SEK_ESIK := 0.55
 ## Yere çarpma: yükseklik her sekmede azalır, sert çarpışta yatay hız daha çok düşer; ıslak çimde az seker, daha çok kayar.
@@ -149,6 +165,7 @@ static func sek(v: Vector3) -> Vector3:
 func indir(h: float, v: float) -> void:
 	hop = clampf(h, 0.0, 2.2)
 	hop_v = clampf(v, -4.0, 0.6)
+	_ofs = goz + Vector3(0, hop, 0)         # mantıksal yer bu karede yere iner, görüntü havada kalır
 
 func roll_visual(delta: float) -> void:
 	if hop > 0.0:
@@ -165,18 +182,20 @@ func roll_visual(delta: float) -> void:
 		if position.y > R + 0.25:
 			hop = 0.0
 			hop_v = 0.0
+	_goz_adim(delta)
 	# Yayın kamerasında top uzakta biraz büyük çizilir (en çok %14; eskiden %45'ti ve oyuncunun yanında havada duruyor gibiydi).
 	# Yalnız görüntü; altı hep yere değer.
 	var vs := 0.79
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam:
 		vs = clampf(0.79 + (cam.global_position.distance_to(global_position) - 11.0) * 0.007, 0.79, 0.9)
-	var gor := position.y - R + hop           # topun altının yerden yüksekliği
+	_vs = vs
+	var gor := maxf(position.y - R + hop + goz.y, 0.0)           # topun altının yerden yüksekliği
+	_alt = gor
 	var ground := gor <= 0.03
 	mesh.scale = Vector3.ONE * vs
-	mesh.position.y = hop + R * (vs - 1.0)
 	# dönüş: gerçekten kat ettiği yoldan (yerde kaymadan yuvarlanır; ilk anda kısa süre kayar), havada vuruştaki dönüş korunur
-	var gp := position
+	var gp := position + goz
 	var yol := gp - _son if _son != Vector3.INF else Vector3.ZERO
 	_son = gp
 	var fl := Vector3(yol.x, 0, yol.z) / maxf(delta, 0.0005)
@@ -191,16 +210,80 @@ func roll_visual(delta: float) -> void:
 	if w > 0.05:
 		# 60 karede tam turu geçen dönüş göz yanılmasıyla ters döner gibi görünür: görünen hız sınırlı
 		mesh.quaternion = (Quaternion(om / w, minf(w, 34.0) * delta) * mesh.quaternion).normalized()
-	_golge(maxf(gor, 0.0), vs)
+	_golge(gor, vs)
 	_tr_v = _tr_v.lerp(vel, 1.0 - exp(-22.0 * delta))
 	var sp := _tr_v.length()
-	var tr := clampf((sp - 13.0) / 14.0, 0.0, 1.0)
-	trail.visible = tr > 0.02
+	# 3.35: iz yalnız sert şutta ve ince; eskiden her pasta topun arkasında beyaz çizgi kalıyordu
+	var tr := clampf((sp - 19.0) / 14.0, 0.0, 1.0)
+	trail.visible = tr > 0.02 and tut <= 0.0
 	if trail.visible:
-		trail.global_position = global_position + Vector3(0, mesh.position.y, 0)
-		trail_mat.set_shader_parameter("tail", -_tr_v * lerpf(0.03, 0.062, tr))
-		trail_mat.set_shader_parameter("rad", R * vs * 0.92)
-		trail_mat.set_shader_parameter("alpha", tr * 0.5)
+		trail_mat.set_shader_parameter("tail", -_tr_v * lerpf(0.016, 0.034, tr))
+		trail_mat.set_shader_parameter("rad", R * vs * 0.85)
+		trail_mat.set_shader_parameter("alpha", tr * 0.3)
+	_ofs_once = _ofs
+	_ofs = goz + Vector3(0, hop, 0)
+	goster(1.0)
+
+const GOZ_EN := 3.2                        # bundan büyük yer değiştirme (duran top) hemen görünür
+func _goz_adim(delta: float) -> void:
+	if _son_m == Vector3.INF:
+		_son_m = position
+		goz = Vector3.ZERO
+		return
+	var ham := position - _son_m
+	_son_m = position
+	if tut > 0.0:
+		tut -= delta
+		goz_k = 5.0
+		goz -= Vector3(ham.x, 0, ham.z) - tut_v * delta
+		if position.y < R + 0.6:
+			goz.y -= maxf(ham.y, 0.0)
+	else:
+		var fark := Vector3(ham.x - vel.x * delta, 0, ham.z - vel.z * delta)
+		if fark.length() > 0.045:
+			goz -= fark
+		var fy := ham.y - vel.y * delta
+		if absf(fy) > 0.2 and hop <= 0.0:
+			goz.y -= fy
+		goz *= exp(-goz_k * delta)
+		goz_k = move_toward(goz_k, 8.0, 10.0 * delta)
+		if goz.length_squared() < 0.00001:
+			goz = Vector3.ZERO
+	if Vector2(goz.x, goz.z).length() > GOZ_EN:
+		goz = Vector3.ZERO
+		tut = 0.0
+
+## Kare arası çizim (Match._interp_apply): f 0..1 son iki fizik adımı arası
+func goster(f: float) -> void:
+	var o := _ofs_once.lerp(_ofs, f)
+	mesh.position = o + Vector3(0, R * (_vs - 1.0), 0)
+	shadow.global_position = Vector3(global_position.x + o.x, 0.02, global_position.z + o.z)
+	if trail.visible:
+		trail.global_position = global_position + mesh.position
+
+## Ekranda görünen yer
+func gorunen() -> Vector3:
+	return position + goz + Vector3(0, hop, 0)
+
+## Tekrar: kayıttaki yer zaten görünen yerdir
+func sifirla_yer() -> void:
+	goz = Vector3.ZERO
+	tut = 0.0
+	hop = 0.0
+	_son_m = Vector3.INF
+
+## Duran top: yer değişimi hemen görünür
+func sifirla() -> void:
+	goz = Vector3.ZERO
+	tut = 0.0
+	hop = 0.0
+	hop_v = 0.0
+	_son_m = position
+	_son = position
+	_ofs = Vector3.ZERO
+	_ofs_once = Vector3.ZERO
+	if is_inside_tree():
+		goster(1.0)
 
 static var gunes := Vector2.ZERO           # gündüz: yerdeki gölge kayması / yükseklik (Match kurar)
 func _golge(h: float, vs: float) -> void:
@@ -219,7 +302,6 @@ func _golge(h: float, vs: float) -> void:
 	smat.set_shader_parameter("yumusak", 0.05 + h * 0.05)
 	smat.set_shader_parameter("alt_k", 0.62 * clampf(1.0 - h * 0.9, 0.22, 1.0))
 	smat.set_shader_parameter("yan_k", (0.2 if gece else 0.17) * clampf(1.0 - h * 0.14, 0.25, 1.0))
-	shadow.global_position = Vector3(global_position.x, 0.02, global_position.z)
 	var boy := 2.0 * (rr * 1.3 + 0.06 + h * 0.05 + (kay * 1.0 if gece else gunes.length() * kay))
 	shadow.scale = Vector3(boy, 1.0, boy)
 
@@ -256,7 +338,7 @@ func predict_path(t: float, dt: float) -> PackedVector3Array:
 		if p.y <= R + 0.02 and absf(v.y) < 0.8:
 			var fl := Vector2(v.x, v.z).length()
 			if fl > 0.0:
-				var nf := maxf(0.0, fl - ((1.75 if wet else 2.4) + fl * 0.06) * dt)
+				var nf := maxf(0.0, fl - surt(fl) * dt)
 				v.x *= nf / fl
 				v.z *= nf / fl
 		out.append(p)

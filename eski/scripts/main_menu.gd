@@ -1233,12 +1233,22 @@ func _build_league() -> void:
 	var last: Dictionary = lg.get("last", {})
 	if not last.is_empty():
 		_label(vb, "Son maç: %s %d - %d %s" % [Teams.get_team(last.home).short, last.score[0], last.score[1], Teams.get_team(last.away).short], 24, Color(0.85, 0.9, 1.0))
-	var ts := Competition.top_scorers(lg, 5)
+	# 3.34 lig haberleri (Antigravity eklemesi): sütun taşmasın diye gol krallığı ilk üçe indi
+	var ts := Competition.top_scorers(lg, 3)
 	if not ts.is_empty():
 		var s := "GOL KRALLIĞI\n"
 		for e: Array in ts:
 			s += "%d  %s (%s)\n" % [e[2], e[0], Teams.get_team(e[1]).short]
 		_label(vb, s.strip_edges(), 22, Color(0.85, 0.9, 1.0))
+	var news := Competition.league_news(lg)
+	if not news.is_empty():
+		var ns := "LİG HABERLERİ\n"
+		for item: String in news:
+			ns += "• %s\n" % item
+		var nl := _label(vb, ns.strip_edges(), 21, Color(0.95, 0.9, 0.7))
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nl.custom_minimum_size = Vector2(740, 0)
+		nl.add_theme_constant_override("line_spacing", 0)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	vb.add_child(row)
@@ -1570,16 +1580,18 @@ func _setting_text(k: String) -> String:
 		"fps": return "KARE HIZI: " + GS.FPS_NAMES[GS.fps_mode]
 		"titresim": return "TİTREŞİM: " + ("AÇIK" if GS.vibration else "KAPALI")
 		"oto": return "AKICILIK AYARI: " + ("OTOMATİK" if GS.auto_quality else "KAPALI")
+		"radar": return "MİNİ HARİTA: " + ("AÇIK" if GS.radar else "KAPALI")
+		"yazi": return "YORUM YAZISI: " + ("AÇIK" if GS.yorum_yazi else "KAPALI")
 		"hiz": return "HIZ GÖSTERGESİ: " + ("AÇIK" if GS.hiz_goster else "KAPALI")
 	return k
 
 func _build_settings() -> void:
 	var pg := _page("settings")
 	var vb := VBoxContainer.new()
-	vb.position = Vector2(120, 290)
-	vb.add_theme_constant_override("separation", 12)
+	vb.position = Vector2(120, 262)
+	vb.add_theme_constant_override("separation", 8)
 	pg.add_child(vb)
-	for k in ["zorluk", "sure", "kamera", "kalite", "saat", "hava", "yorum"]:
+	for k in ["zorluk", "sure", "kamera", "kalite", "saat", "hava", "yorum", "yazi"]:
 		var key: String = k
 		var b := _button(vb, _setting_text(key), func(): _cycle_setting(key), 680)
 		settings_btns[key] = b
@@ -1588,10 +1600,10 @@ func _build_settings() -> void:
 	_button(vb, "GERİ", func(): GS.save(); show_page("main"), 680)
 	# Güncelleme (sahip 2026-12-13: APEX'teki gibi): sağ sütunda, sürüm bilgisiyle
 	var vb2 := VBoxContainer.new()
-	vb2.position = Vector2(860, 290)
-	vb2.add_theme_constant_override("separation", 12)
+	vb2.position = Vector2(860, 262)
+	vb2.add_theme_constant_override("separation", 8)
 	pg.add_child(vb2)
-	for k in ["kol", "fps", "oto", "hiz", "titresim"]:
+	for k in ["kol", "fps", "oto", "hiz", "radar", "titresim"]:
 		var key: String = k
 		settings_btns[key] = _button(vb2, _setting_text(key), func(): _cycle_setting(key), 720)
 	var kh := _label(vb2, "", 22, Color(0.75, 0.85, 1.0, 0.85))
@@ -1643,6 +1655,8 @@ func _cycle_setting(k: String) -> void:
 		"oto":
 			GS.auto_quality = not GS.auto_quality
 			GS.hiz.sifirla()
+		"radar": GS.radar = not GS.radar
+		"yazi": GS.yorum_yazi = not GS.yorum_yazi
 		"hiz": GS.hiz_goster = not GS.hiz_goster
 		"titresim":
 			GS.vibration = not GS.vibration

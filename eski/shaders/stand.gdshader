@@ -1,10 +1,11 @@
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
+render_mode unshaded, shadows_disabled;
 // Tribün basamak yüzleri: UV.x koltuk sırası (1 birim = 1 koltuk), UV.y alt->üst. Koridorlarda koltuk yok.
 uniform vec3 seat_a : source_color = vec3(0.1, 0.2, 0.6);
 uniform vec3 seat_b : source_color = vec3(0.85, 0.85, 0.88);
 uniform vec3 concrete : source_color = vec3(0.45, 0.46, 0.5);
 uniform float block = 26.0;
+uniform vec3 merdiven : source_color = vec3(0.3, 0.42, 0.55);
 // 3.6: boş koltuklarda oturan seyirci (baş + omuz silüeti); kartı olmayan koltuklar da dolu görünür
 uniform float fill = 0.0;
 uniform vec3 fan_a : source_color = vec3(0.1, 0.2, 0.6);
@@ -15,7 +16,6 @@ uniform float away_x = -60.0;
 uniform float light_k = 1.0;
 uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
 varying vec3 wp;
-#include "res://shaders/roof_shadow.gdshaderinc"
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float cell = fract(UV.x);
@@ -34,7 +34,7 @@ void fragment() {
 		aisle = 1.0 - step(0.75, az);
 	}
 	seat *= 1.0 - aisle;
-	vec3 col = mix(concrete * (0.9 + 0.1 * UV.y), sc * (0.75 + 0.35 * UV.y), seat);
+	vec3 col = mix(aisle > 0.5 ? merdiven : concrete, sc * (0.45 + 0.35 * UV.y), seat);
 	if (fill > 0.0 && aisle < 0.5) {
 		float row = floor(wp.y * 2.5 + 0.5);
 		float sid = floor(UV.x);
@@ -58,6 +58,5 @@ void fragment() {
 			}
 		}
 	}
-	ALBEDO = col * roof_tint(roof_shadow(wp));
-	ROUGHNESS = 1.0;
+	ALBEDO = col;
 }

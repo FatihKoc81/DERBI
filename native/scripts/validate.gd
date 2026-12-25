@@ -608,6 +608,8 @@ func _run() -> void:
 		if h.holder != dp:
 			lost = true
 			break
+		if OS.get_environment("YAZ") == "1" and i % 5 == 0:
+			print("VD %d top %s bv %s oy %s v %s iste %s skill %.2f" % [i, str(h.ball.position), str(h.drib_bv), str(dp.position), str(dp.vel), str(dp.iste), dp.skill_dur])
 		dmax = maxf(dmax, Vector2(h.ball.position.x - dp.position.x, h.ball.position.z - dp.position.z).length())
 	_pad_axis(JOY_AXIS_LEFT_X, 0.0)
 	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)

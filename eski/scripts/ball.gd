@@ -36,34 +36,20 @@ func _ready() -> void:
 	sh.code = """
 shader_type spatial;
 render_mode specular_schlick_ggx;
-// Altı panelli maç topu (özgün tasarım): küp yüzü panelleri, ince dikiş, her panelde kavisli renkli kuşak.
-uniform vec3 acc_a : source_color = vec3(0.05, 0.35, 0.95);
-uniform vec3 acc_b : source_color = vec3(0.98, 0.42, 0.06);
+// Beyaz maç topu (3.34, özgün): 12 koyu benek ikosahedron köşelerinde, çevrelerinde ince turkuaz halka; uzaktan da topun döndüğü okunur.
 uniform float wet = 0.0;
 varying vec3 n;
 void vertex(){ n = VERTEX; }
 void fragment(){
 	vec3 p = normalize(n);
 	vec3 a = abs(p);
-	float m = max(a.x, max(a.y, a.z));
-	vec2 uv; float face; float sgn;
-	if (m == a.x) { uv = p.yz / a.x; face = 0.0; sgn = sign(p.x); }
-	else if (m == a.y) { uv = p.zx / a.y; face = 1.0; sgn = sign(p.y); }
-	else { uv = p.xy / a.z; face = 2.0; sgn = sign(p.z); }
-	// dikiş: iki büyük bileşen eşitlendiğinde panel kenarı
-	vec3 s3 = vec3(a.x, a.y, a.z);
-	float mid = a.x + a.y + a.z - m - min(a.x, min(a.y, a.z));
-	float seam = 1.0 - smoothstep(0.0, 0.035, m - mid);
-	float fw = fwidth(uv.x) + fwidth(uv.y);
-	float band = abs(uv.y - 0.42 * sin(uv.x * 2.1 + face * 1.7 + sgn));
-	float k = 1.0 - smoothstep(0.13, 0.13 + fw, band);
-	float edge = (1.0 - smoothstep(0.17, 0.17 + fw, band)) - k;
-	vec3 accent = mix(acc_a, acc_b, step(0.0, sgn) * 0.0 + mod(face + (sgn > 0.0 ? 1.0 : 0.0), 2.0));
-	accent = mix(accent, accent * 0.55, smoothstep(-1.0, 1.0, uv.x) * 0.6);
-	vec3 col = vec3(0.95, 0.95, 0.94);
-	col = mix(col, accent, k);
-	col = mix(col, vec3(0.08, 0.09, 0.12), edge * 0.85);
-	col *= 1.0 - seam * 0.55;
+	// en yakın ikosahedron köşesinin kosinüsü (0, ±1, ±φ ve döngüleri)
+	float m = max(max(a.y * 0.5257 + a.z * 0.8507, a.z * 0.5257 + a.x * 0.8507), a.x * 0.5257 + a.y * 0.8507);
+	float fw = fwidth(m) + 0.002;
+	float b = smoothstep(0.945 - fw, 0.945 + fw, m);
+	float h = smoothstep(0.915 - fw, 0.915 + fw, m) - b;
+	vec3 col = mix(vec3(0.93, 0.93, 0.92), vec3(0.05, 0.06, 0.1), b);
+	col = mix(col, vec3(0.1, 0.5, 0.62), h * 0.55);
 	ALBEDO = col;
 	ROUGHNESS = mix(0.38, 0.12, wet);
 	SPECULAR = mix(0.55, 0.8, wet);
@@ -220,7 +206,7 @@ static var gunes := Vector2.ZERO           # gündüz: yerdeki gölge kayması /
 func _golge(h: float, vs: float) -> void:
 	var rr := R * vs
 	var kay := minf(h, 5.0)
-	var gece := Stadium.tod() == 2
+	var gece := false      # 3.34: tek ana ışık
 	if gece:
 		var a := Vector2(0.85, 0.53) * kay * 0.95
 		smat.set_shader_parameter("o1", Vector4(a.x, a.y, -a.x, a.y))
