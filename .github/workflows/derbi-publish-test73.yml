@@ -54,7 +54,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: derbi-test-latest
-          target_commitish: 930235d1047a7a7a842aaea06549e393f26e5022
+          target_commitish: ${{ github.sha }}
           name: DERBİ 3.35.2 Test APK
           body: "Test only. com.derbi.mobile.test versionCode=73. Original Test certificate. Source commit 930235d1047a7a7a842aaea06549e393f26e5022. Play and legacy mixed release unchanged."
           prerelease: true
