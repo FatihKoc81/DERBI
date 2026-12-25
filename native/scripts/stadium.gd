@@ -725,6 +725,7 @@ static func _boards(root: Node3D, out: Dictionary) -> void:
 	for i in 2:
 		var x := (g[i] as Geo).instance(root, on)
 		var y := (k[i] as Geo).instance(root, arka)
+		out["pano_arka%d" % i] = y
 		if i == 1:
 			out.yakin.append(x)
 			out.yakin.append(y)

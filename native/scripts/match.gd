@@ -583,6 +583,10 @@ func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = n
 		toward = (Vector3(opp_goal(team).x * 0.85, 0, 0) - pos).normalized()
 	taker.position = pos - toward * (0.55 if kind != "throw_in" else 0.3)
 	taker.facing = atan2(toward.x, toward.z)
+	if kind == "corner":
+		# 3.36: atıcı topun yanında, birkaç adım geride bekler; vuruşta (kamera kesilirken) topun başına geçer
+		taker.position = pos + Vector3(-dir_of(team) * 2.7, 0, -signf(pos.z) * 0.1)
+		taker.facing = atan2(pos.x - dir_of(team) * 1.0 - taker.position.x, -signf(pos.z) * 1.6)
 	taker.vel = Vector3.ZERO
 	var opp := 1 - team
 	var keep := 9.15 if kind in ["corner", "free_kick", "goal_kick", "kickoff"] else 2.5
@@ -703,7 +707,6 @@ func _restart_update(delta: float) -> void:
 				kose_hedef += stick * 11.0 * delta
 			kose_hedef.x = gk.x - dk * clampf(absf(gk.x - kose_hedef.x), 2.5, 19.0)
 			kose_hedef.z = clampf(kose_hedef.z, -17.0, 17.0)
-			taker.turn_toward(flat(kose_hedef - taker.position), 5.0, delta)
 			_kose_ciz()
 		elif stick.length() > 0.2:
 			taker.turn_toward(stick, 3.0, delta)
@@ -818,6 +821,10 @@ func _restart_go() -> void:
 	var taker := restart_taker
 	if kose_cizgi:
 		kose_cizgi.visible = false
+	if restart_kind == "corner":
+		var yk := flat(kose_hedef - restart_pos).normalized()
+		taker.position = restart_pos - yk * 0.55
+		taker.facing = atan2(yk.x, yk.z)
 	state = "play"
 	state_t = 0.0
 	holder = taker
@@ -3880,6 +3887,12 @@ func _yakin_tribun() -> void:
 	# 3.35: taç çizgisinde kamera yakın tribünün içine kadar geriler; koltuk ve basamaklar tek ağ olduğundan yakın kesme düzlemi
 	# ekranın altındaki çimin (30 m) hemen önüne alınır (eskiden korner ve taçta ekran ~0.8 sn kararıyordu)
 	camera.near = 0.08 if on else YAKIN_KES
+	# korner kamerası tribünün içinden bakar: önündeki duvar yakın düzlemle kesilir, panoların sırtı çizilmez
+	var kose := on and state == "restart" and restart_kind == "corner" and absf(camera.position.z) > HZ + 3.0
+	if kose:
+		camera.near = 5.55
+	(stadium_st.pano_arka0 as Node3D).visible = not kose
+	(stadium_st.pano_arka1 as Node3D).visible = on and not kose
 
 var _hiz_oz := 0
 var _hiz_ist := 0
@@ -4715,14 +4728,18 @@ func _camera(delta: float) -> void:
 		var cp := Vector3(restart_pos.x, 0, restart_pos.z)
 		var dk := dir_of(restart_team)
 		var lookc := Vector3(opp_goal(restart_team).x - dk * 12.5, 1.2, 0.0)
+		# top ekranın altında ortada, atıcı yanında; kamera tribünün içinde kalır, önündeki duvar ve pano yakın düzlemle kesilir
+		var yon := (lookc - cp)
+		yon.y = 0.0
+		yon = (yon.normalized() * 0.62 + Vector3(0, 0, -signf(cp.z)) * 0.55).normalized()
+		var wantc := cp - yon * 8.3 + Vector3(0, 2.6, 0)
+		var bak := wantc + yon * 10.0 + Vector3(0, -1.0, 0)
 		if restart_taker.team == human_team:
-			lookc.x = lerpf(lookc.x, kose_hedef.x, 0.35)
-		var wantc := cp + Vector3(-dk * 1.9, 2.5, signf(cp.z) * 6.2)
+			bak += flat(kose_hedef - Vector3(opp_goal(restart_team).x - dk * 8.0, 0, 0)) * 0.03
 		if not cam_cut or state_t < delta * 1.5:
-			camera.position = wantc
-			cam_look = lookc
+			cam_look = bak
 			cam_cut = true
-		cam_look = cam_look.lerp(lookc, 1.0 - exp(-4.0 * delta))
+		cam_look = cam_look.lerp(bak, 1.0 - exp(-4.0 * delta))
 		camera.position = wantc
 		camera.look_at(cam_look, Vector3.UP)
 		camera.fov = 38.0

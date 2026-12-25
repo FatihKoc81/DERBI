@@ -791,6 +791,19 @@ func _draw_radar() -> void:
 	var m = match_node
 	if m.state == "restart" and (m.restart_kind == "penalty" or (m.restart_kind == "goal_kick" and m.state_t < 1.1) or (m.restart_kind == "free_kick" and not m.wall.is_empty())):
 		return      # yakın kamera: harita yok
+	if m.state == "restart" and m.restart_kind == "corner" and m.restart_team == m.human_team:
+		# kornerde harita yerine iki seçenek (kol tuşuyla)
+		radar.modulate.a = 1.0
+		var fr := ThemeDB.fallback_font
+		var orta := "pad_b" if match_node.GS.pad_layout == 0 else "pad_x"
+		var sec := [[orta, "Havadan orta"], ["pad_a", "Kısa korner"]]
+		for i in 2:
+			var y := 78.0 + i * 46.0
+			radar.draw_rect(Rect2(0, y, radar.size.x, 40), Color(0.02, 0.08, 0.06, 0.62))
+			if pad_mode:
+				UiArt.icon(radar, sec[i][0], Vector2(26, y + 20), 28, Color.WHITE)
+			radar.draw_string(fr, Vector2(52 if pad_mode else 20, y + 29), sec[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		return
 	var w := radar.size.x
 	var h := radar.size.y
 	# top ekranın altına inince zemin silinir, yalnız işaretler kalır: oyunu kapatmaz
