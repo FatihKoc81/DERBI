@@ -1,6 +1,12 @@
-eski hepsi             67.6 ms  çizim 44+0 üçgen 151320
-native hepsi             63.5 ms  çizim 55+0 üçgen 114359
-native hepsi             65.5 ms  çizim 55+0 üçgen 114359
-eski hepsi             66.7 ms  çizim 44+0 üçgen 151320
-eski hepsi             68.5 ms  çizim 44+0 üçgen 151320
-native hepsi             64.7 ms  çizim 55+0 üçgen 114359
+eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
+eski hepsi             71.3 ms  çizim 44+0 üçgen 151320
+yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
+yeni hepsi             66.9 ms  çizim 55+0 üçgen 114359
+eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
+eski hepsi             70.2 ms  çizim 44+0 üçgen 151320
+yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
+yeni hepsi             67.2 ms  çizim 55+0 üçgen 114359
+eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
+eski hepsi             70.2 ms  çizim 44+0 üçgen 151320
+yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
+yeni hepsi             67.2 ms  çizim 55+0 üçgen 114359
