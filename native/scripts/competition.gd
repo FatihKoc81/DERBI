@@ -204,6 +204,91 @@ static func top_scorers(st: Dictionary, n := 8) -> Array:
 	arr.sort_custom(func(a: Array, b: Array) -> bool: return a[2] > b[2] if a[2] != b[2] else str(a[0]) < str(b[0]))
 	return arr.slice(0, n)
 
+## Lig haberleri: en çok 4 kısa Türkçe haber metni.
+static func league_news(st: Dictionary) -> Array:
+	if st.is_empty() or (int(st.get("week", 0)) <= 0 and not bool(st.get("done", false))):
+		return ["Sezon başlıyor, ilk maç haftası seni bekliyor."]
+	var news := []
+	var tbl := table(st)
+	var me := int(st.get("team", -1))
+	# a) Kullanıcının takımının serisi
+	for r: Dictionary in tbl:
+		if int(r.team) == me:
+			var form: Array = r.get("form", [])
+			var win_s := 0
+			var loss_s := 0
+			var unb_s := 0
+			for i in range(form.size() - 1, -1, -1):
+				if str(form[i]) == "G":
+					win_s += 1
+				else:
+					break
+			for i in range(form.size() - 1, -1, -1):
+				if str(form[i]) == "M":
+					loss_s += 1
+				else:
+					break
+			for i in range(form.size() - 1, -1, -1):
+				if str(form[i]) != "M":
+					unb_s += 1
+				else:
+					break
+			var my_name := str(Teams.get_team(me).name)
+			if win_s >= 3:
+				news.append("%s son %d maçını kazandı." % [my_name, win_s])
+			elif loss_s >= 3:
+				news.append("%s son %d maçını kaybetti." % [my_name, loss_s])
+			elif unb_s >= 3:
+				news.append("%s son %d maçtır yenilmiyor." % [my_name, unb_s])
+			break
+	# b) Lider ve ikinciyle puan farkı
+	if tbl.size() >= 2 and int(tbl[0].o) > 0:
+		var l_name := str(Teams.get_team(int(tbl[0].team)).name)
+		var pts := int(tbl[0].p)
+		var diff := pts - int(tbl[1].p)
+		if bool(st.get("done", false)):      # sezon bitti: lider değil şampiyon
+			news.append("%s %d puanla şampiyon oldu." % [l_name, pts])
+		elif diff > 0:
+			news.append("%s %d puanla lider, fark %d." % [l_name, pts, diff])
+		else:
+			news.append("%s %d puanla averajla lider." % [l_name, pts])
+	# c) Gol krallığında ilk sıra
+	var ts := top_scorers(st, 1)
+	if not ts.is_empty():
+		var e: Array = ts[0]
+		var t_name := str(Teams.get_team(int(e[1])).name)
+		news.append("Gol krallığında %s (%s) %d golle zirvede." % [str(e[0]), t_name, int(e[2])])
+	# d) Geçen haftanın en farklı galibiyeti
+	var last_w := int(st.get("week", 0)) - 1
+	var results: Array = st.get("results", [])
+	var fixtures: Array = st.get("fixtures", [])
+	if last_w >= 0 and last_w < results.size() and last_w < fixtures.size():
+		var res: Array = results[last_w]
+		var games: Array = fixtures[last_w]
+		var best_diff := 0
+		var best_idx := -1
+		for i in mini(res.size(), games.size()):
+			var sc: Array = res[i]
+			var d := absi(int(sc[0]) - int(sc[1]))
+			if d > best_diff:
+				best_diff = d
+				best_idx = i
+		if best_idx >= 0:
+			var bg: Array = games[best_idx]
+			var bsc: Array = res[best_idx]
+			var hn := str(Teams.get_team(int(bg[0])).name)
+			var an := str(Teams.get_team(int(bg[1])).name)
+			news.append("%d. haftanın en farklı galibiyeti: %s %d-%d %s." % [last_w + 1, hn, int(bsc[0]), int(bsc[1]), an])
+	# e) Sıradaki rakip ve ligdeki sırası
+	if not bool(st.get("done", false)):
+		var g := league_user_game(st)
+		if not g.is_empty():
+			var opp := int(g.away) if int(g.home) == me else int(g.home)
+			var opp_pos := position_of(st, opp)
+			if opp_pos > 0:
+				news.append("Sıradaki rakip %d. sıradaki %s." % [opp_pos, str(Teams.get_team(opp).name)])
+	return news.slice(0, 4)
+
 # ---------------------------------------------------------------- kupa
 static func cup_new(team: int) -> Dictionary:
 	var arr := []

@@ -70,6 +70,15 @@ var variant := 0
 var mat: ShaderMaterial              # uzak gövde
 var mats: Array[ShaderMaterial] = [] # uzak, yakın, saç (ortak parametreler hepsine yazılır)
 var near_inst: MeshInstance3D
+## 3.34: yere yatırılmış net gölge (yalnız maçta; menüdeki vitrin oyuncularında kapalı)
+var golge_inst: MeshInstance3D
+static var golge_ac := false
+static var _golge_m: ShaderMaterial
+static func golge_mat() -> ShaderMaterial:
+	if _golge_m == null:
+		_golge_m = ShaderMaterial.new()
+		_golge_m.shader = load("res://shaders/oyuncu_golge.gdshader")
+	return _golge_m
 var face_inst: MeshInstance3D
 var face_mat: ShaderMaterial
 ## 3.31 yüz ifadesi (yakın çekimde): x göz kırpma, y ağız açma, z gülümseme, w kaş çatma
@@ -91,7 +100,13 @@ const Mocap := preload("res://scripts/mocap.gd")
 var yakin_mi := false
 var yakin_sac: Array[MeshInstance3D] = []
 var uzak_sac: Array[MeshInstance3D] = []
-func yakin(on: bool) -> void:
+var _isin := false
+func yakin(on: bool, isin := false) -> void:
+	if near_inst != null and isin != _isin:
+		# açılışta kamera oyunculara bakmasa da ayrıntılı takım çizim sırasına girsin (gölgelendirici önceden derlenir)
+		_isin = isin
+		for m in [near_inst, face_inst] + yakin_sac:
+			m.extra_cull_margin = 400.0 if isin else 0.0
 	if on == yakin_mi or near_inst == null:
 		return
 	yakin_mi = on
@@ -141,6 +156,10 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 	mats.clear()
 	mat = _mat("res://shaders/player.gdshader")
 	mesh_inst = _part(_res("res://assets/players/body_%d_1.res" % variant), shadows, mat)
+	if shadows or lod == 0:
+		golge_inst = _part(_res("res://assets/players/body_%d_1.res" % variant), false, golge_mat())
+		golge_inst.extra_cull_margin = 2.5
+		golge_inst.visible = golge_ac
 	if lod == 0:
 		# Ayrıntılı gövde yalnız yakın çekimde; oyun kamerasında hafif gövde çizilir (görünmeyen ağ deri hesabı yapmaz)
 		near_inst = _part(_res("res://assets/players/body_%d_0.res" % variant), shadows, _mat("res://shaders/player_near.gdshader"))

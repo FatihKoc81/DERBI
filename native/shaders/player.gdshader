@@ -134,7 +134,7 @@ void fragment() {
 		col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.86);
 	}
 	// 3.31: gerçekçi yansıtma düzeyi: ten ve kumaş gündüz güneşinde beyaza yanmaz
-	col *= skin ? mix(0.85, 0.50, smoothstep(0.02, 0.35, dot(skin_c, vec3(0.3, 0.59, 0.11)))) : (pt == 14 ? 0.8 : 0.7);
+	col *= skin ? mix(0.95, 0.74, smoothstep(0.02, 0.35, dot(skin_c, vec3(0.3, 0.59, 0.11)))) : 0.88;
 	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// ortam kapanması: çene altı, koltuk altı, göz çukuru, paça içi; dolaylı ışığı tam, doğrudan ışığı kısmen kısar
 	aok = clamp(aok, 0.0, 1.0);

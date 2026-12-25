@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 69
-const VERSION_NAME := "3.33.0"
+const VERSION_CODE := 70
+const VERSION_NAME := "3.34.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -46,6 +46,8 @@ var fps_mode := 0                 # 2.3.0: varsayılan 60 FPS (120 Hz ekranlarda
 var vibration := true             # golde telefon (ve kol) titreşimi
 var auto_quality := true          # 3.33: maç sürerken 3B çözünürlük telefona göre ayarlanır (perf.gd)
 var hiz_goster := false           # hız göstergesi (FPS, kare süresi)
+var radar := false                # 3.34: mini saha haritası (temiz yayın ekranı için kapalı gelir)
+var yorum_yazi := false           # 3.34: yorum cümleleri ekranda da yazsın
 var hiz: Hiz
 var _hiz0 := [0, 0]
 var league: Dictionary = {}
@@ -195,6 +197,8 @@ func _load() -> void:
 	auto_quality = bool(cfg.get_value("ayar", "oto_grafik", auto_quality))
 	vibration = bool(cfg.get_value("ayar", "titresim", vibration))
 	hiz_goster = bool(cfg.get_value("ayar", "hiz_goster", hiz_goster))
+	radar = bool(cfg.get_value("ayar", "radar", radar))
+	yorum_yazi = bool(cfg.get_value("ayar", "yorum_yazi", yorum_yazi))
 	if int(cfg.get_value("ayar", "hiz_surum", 0)) == VERSION_CODE:
 		_hiz0 = [int(cfg.get_value("ayar", "hiz_adim", 0)), int(cfg.get_value("ayar", "hiz_ozellik", 0))]
 	home_team = int(cfg.get_value("ayar", "ev", home_team))
@@ -238,6 +242,8 @@ func save() -> void:
 	cfg.set_value("ayar", "oto_grafik", auto_quality)
 	cfg.set_value("ayar", "titresim", vibration)
 	cfg.set_value("ayar", "hiz_goster", hiz_goster)
+	cfg.set_value("ayar", "radar", radar)
+	cfg.set_value("ayar", "yorum_yazi", yorum_yazi)
 	cfg.set_value("ayar", "hiz_surum", VERSION_CODE)
 	cfg.set_value("ayar", "hiz_adim", hiz.adim if hiz else 0)
 	cfg.set_value("ayar", "hiz_ozellik", hiz.ozellik if hiz else 0)

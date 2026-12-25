@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_back, diffuse_lambert, specular_disabled;
+render_mode cull_back, unshaded, shadows_disabled;
 // Seyirci kartı (0.55 x 1.15 m dörtgen, sahaya bakar): baş, gövde, kollar silüeti; tezahürat, zıplama ve Meksika dalgası.
 // INSTANCE_CUSTOM: x ten, y rastgele evre, z tür (0 normal, ~0.5 atkı, ~1 bayrak sallar), w taraf (0 ev, 1 deplasman).
 uniform float excite = 0.2;
@@ -14,7 +14,6 @@ varying float arms;
 varying float rnd;
 varying vec3 gol;
 uniform sampler2D atlas : filter_linear_mipmap, repeat_disable;
-#include "res://shaders/roof_shadow.gdshaderinc"
 
 void vertex() {
 	vec4 c = INSTANCE_CUSTOM;
@@ -23,7 +22,7 @@ void vertex() {
 	rnd = c.y;
 	float ph = c.y * 6.2831853;
 	vec3 o = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	gol = light_k * roof_tint(roof_shadow(o + vec3(0.0, 0.9, 0.0)));
+	gol = vec3(light_k);
 	float ang = atan(o.z, o.x);
 	float w = 0.0;
 	if (wave > -5.0) {

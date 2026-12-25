@@ -154,7 +154,7 @@ void fragment() {
 		rough = mix(0.6, rough, ten_k);
 		spec *= mix(0.12, 1.0, smoothstep(0.0008, 0.0032, abs(rp.y - (1.6106 - 3.0 * ax * ax)) + smoothstep(0.030, 0.038, ax)));      // dudak arası parlamaz
 		spec = mix(mix(0.15, 0.3, smoothstep(0.03, 0.3, lumk)), spec, ten_k);
-		col *= mix(0.85, 0.50, smoothstep(0.02, 0.35, lumk));
+		col *= mix(0.95, 0.74, smoothstep(0.02, 0.35, lumk));
 	}
 	if (mode < 0.5 && pt == 0) { spec = 0.0; rough = 1.0; }
 	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

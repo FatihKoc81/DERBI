@@ -13,18 +13,19 @@ A=np.stack([tile(n,1,14,p=1.1),tile(n,10,60,p=.8),tile(n,50,240,p=.3),tile(n,16,
 Image.fromarray((A*255).astype(np.uint8),'RGBA').save(OUT+'/cim.png',optimize=True)
 # --- çeyrek saha: 0..61.44 m × 0..42.24 m, 6 cm/doku. R: çizgi kenarına uzaklık (0.5 = kenar, ±0.4 m), G: aşınma
 W,H=1024,704; S=.06; x=(np.arange(W)+.5)*S; y=(np.arange(H)+.5)*S; X,Y=np.meshgrid(x,y); HX,HZ=54.,35.; LW=.12
-D=np.full_like(X,9.)
+D=np.full_like(X,9.); NX=np.zeros_like(X)      # NX: en yakın çizginin dikmesinin |x| bileşeni (piksel genişliği doğru eksende ölçülsün)
+def ekle(d,nx,mask=True):
+    global D,NX; m=(d<D)&mask; NX=np.where(m,np.abs(nx),NX); D=np.where(m,d,D)
 def seg(ax,ay,bx,by):
-    global D; dx,dy=bx-ax,by-ay; L=dx*dx+dy*dy; t=np.clip(((X-ax)*dx+(Y-ay)*dy)/max(L,1e-9),0,1); D=np.minimum(D,np.hypot(X-ax-t*dx,Y-ay-t*dy)-LW/2)
+    dx,dy=bx-ax,by-ay; L=dx*dx+dy*dy; t=np.clip(((X-ax)*dx+(Y-ay)*dy)/max(L,1e-9),0,1); ekle(np.hypot(X-ax-t*dx,Y-ay-t*dy)-LW/2,np.full_like(X,abs(dy)/np.sqrt(L)))
 def arc(cx,cy,r,mask):
-    global D; D=np.where(mask,np.minimum(D,np.abs(np.hypot(X-cx,Y-cy)-r)-LW/2),D)
-def dot(cx,cy): 
-    global D; D=np.minimum(D,np.hypot(X-cx,Y-cy)-.115)
+    q=np.hypot(X-cx,Y-cy); ekle(np.abs(q-r)-LW/2,(X-cx)/np.maximum(q,1e-6),mask)
+def dot(cx,cy): ekle(np.hypot(X-cx,Y-cy)-.115,np.full_like(X,.7))
 seg(0,HZ,HX,HZ); seg(HX,0,HX,HZ); seg(0,0,0,HZ); arc(0,0,9.15,X>-1); dot(0,0)
 seg(HX-16.5,0,HX-16.5,20.16); seg(HX-16.5,20.16,HX,20.16); seg(HX-5.5,0,HX-5.5,9.16); seg(HX-5.5,9.16,HX,9.16); dot(HX-11,0)
 arc(HX-11,0,9.15,X<HX-16.5); arc(HX,HZ,1.0,(X<HX)&(Y<HZ))
 wm=np.exp(-(X-(HX-2.6))**2/7-Y**2/10)*.85+np.exp(-((X-(HX-11))**2+Y**2)/.9)*.6+np.exp(-(X-(HX-.6))**2/1.2-Y**2/4)*.6+np.exp(-(X*X+Y*Y)/5)*.35
-im=np.stack([np.clip(.5-D/.8,0,1),np.clip(wm,0,1),np.zeros_like(X)],-1); Image.fromarray((im*255+.5).astype(np.uint8)).save(OUT+'/saha.png',optimize=True)
+im=np.stack([np.clip(.5-D/.8,0,1),np.clip(wm,0,1),NX],-1); Image.fromarray((im*255+.5).astype(np.uint8)).save(OUT+'/saha.png',optimize=True)
 # --- seyirci atlası: 8 kişi × 2 duruş (üst sıra kollar aşağıda, alt sıra kollar havada). R gölge, G forma, B ten (kalan: saç/koyu), A örtü
 cw,ch,Q=64,128,4; AT=np.zeros((ch*2,cw*8,4))
 for pose in (0,1):
