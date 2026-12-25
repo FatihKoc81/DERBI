@@ -3005,9 +3005,9 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 			_pass_to(p, bp.q, "pass_ball", 0.4, bp.plan)
 			return
 	if dist_g < 36.0 and angle_ok:
-		var shoot_p := 0.31 + (36.0 - dist_g) * 0.052      # 3.36: karşılayan savunmacı şutu azaltmıştı
+		var shoot_p := 0.38 + (36.0 - dist_g) * 0.052      # 3.36: karşılayan savunmacı şutu azaltmıştı
 		if dist_g > 24.0:
-			shoot_p *= 0.45   # 3.19: YZ uzaktan daha seçici şut atar (önceden şutların yarısı 25 m+ idi)
+			shoot_p *= 0.55   # 3.19: YZ uzaktan daha seçici şut atar (önceden şutların yarısı 25 m+ idi)
 		if _lane_safety(p.position, g, 1 - p.team) < 0.4:
 			shoot_p *= 0.6
 		# 3.29: önü boş ve baskı yoksa ceza sahası dışından şut yerine topu içeri sürer
