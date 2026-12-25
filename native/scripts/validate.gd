@@ -935,6 +935,9 @@ func _run() -> void:
 	h.pass_target = null
 	h.buffered = ""
 	h.charging = ""
+	# Önceki sahneden kalan hız ve çizgi kenarı sonucu şansa bırakmasın: orta alandan, durarak başla
+	me.position = Vector3(-6.0, me.position.y, clampf(me.position.z, -12.0, 12.0))
+	me.vel = Vector3.ZERO
 	opp.position = me.position + Vector3(9.0, 0, 0)
 	opp.vel = Vector3.ZERO
 	h.ball.position = opp.position + Vector3(0, 0.11, 0)
@@ -944,7 +947,7 @@ func _run() -> void:
 	_pad_button(JOY_BUTTON_A, true)
 	_pad_button(JOY_BUTTON_X, true)
 	var fp_seen := false
-	for i in 30:
+	for i in 40:
 		await physics_frame
 		h.switch_cd = 5.0
 		fp_seen = fp_seen or h.full_press
