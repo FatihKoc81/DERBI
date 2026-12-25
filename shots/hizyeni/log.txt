@@ -1,39 +1,6 @@
-== eski
-hepsi            123.9 ms  çizim 44+0 üçgen 151320
--zemin           -32.5 ms  çizim 43+0 üçgen 151318
--seyirci         -44.6 ms  çizim 41+0 üçgen 127970
--tribun          -42.9 ms  çizim 30+0 üçgen 145900
--kart_saç        -44.0 ms  çizim 38+0 üçgen 142788
--kabuk           -39.0 ms  çizim 43+0 üçgen 150670
--uzak_gövde      -57.5 ms  çizim 37+0 üçgen 102229
--pano            -37.5 ms  çizim 43+0 üçgen 151248
--yazı            -38.4 ms  çizim 44+0 üçgen 151320
--top_vb          -57.4 ms  çizim 33+0 üçgen 87117
--parlama         -39.0 ms  çizim 44+0 üçgen 151320
--renk ayarı       12.9 ms  çizim 44+0 üçgen 151320
--sis              14.7 ms  çizim 44+0 üçgen 151320
--gökyüzü         146.6 ms  çizim 44+0 üçgen 151320
--gölge            15.0 ms  çizim 44+0 üçgen 151320
--arayüz           28.7 ms  çizim 44+18 üçgen 151320
--fxaa             29.9 ms  çizim 44+18 üçgen 151320
-ölçek 0.7        102.9 ms  çizim 44+18 üçgen 151320
-ölçek 0.5         62.8 ms  çizim 44+18 üçgen 151320
-== native
-hepsi             78.4 ms  çizim 55+0 üçgen 114359
--zemin            -6.4 ms  çizim 54+0 üçgen 114357
--seyirci          -5.8 ms  çizim 53+0 üçgen 92329
--tribun           -1.1 ms  çizim 43+0 üçgen 108679
--kart_saç         -2.6 ms  çizim 51+0 üçgen 108041
--uzak_gövde      -16.3 ms  çizim 39+0 üçgen 75975
--pano              0.4 ms  çizim 54+0 üçgen 114287
--yazı              0.7 ms  çizim 55+0 üçgen 114359
--top_vb          -10.4 ms  çizim 36+0 üçgen 72486
--parlama           0.3 ms  çizim 55+0 üçgen 114359
--renk ayarı       51.8 ms  çizim 55+0 üçgen 114359
--sis              52.3 ms  çizim 55+0 üçgen 114359
--gökyüzü         203.0 ms  çizim 55+0 üçgen 114359
--gölge            55.2 ms  çizim 55+0 üçgen 114359
--arayüz           76.9 ms  çizim 55+10 üçgen 114359
--fxaa             63.4 ms  çizim 55+10 üçgen 114359
-ölçek 0.7        137.4 ms  çizim 55+10 üçgen 114359
-ölçek 0.5         95.9 ms  çizim 55+10 üçgen 114359
+eski hepsi             67.6 ms  çizim 44+0 üçgen 151320
+native hepsi             63.5 ms  çizim 55+0 üçgen 114359
+native hepsi             65.5 ms  çizim 55+0 üçgen 114359
+eski hepsi             66.7 ms  çizim 44+0 üçgen 151320
+eski hepsi             68.5 ms  çizim 44+0 üçgen 151320
+native hepsi             64.7 ms  çizim 55+0 üçgen 114359
