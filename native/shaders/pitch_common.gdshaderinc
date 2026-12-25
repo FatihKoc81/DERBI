@@ -36,7 +36,7 @@ vec3 cim_rengi(vec2 p, out float L, out vec4 na, out vec4 nb) {
 	else if (q.x > half_x + 2.0 || q.y > half_z + 2.0) col = mix(koyu, acik, 0.25) * (0.94 + na.g * 0.1);
 	float d = (0.5 - mp.r) * 0.8;                              // m, eksi: çizginin içi
 	float fd = mix(fwidth(p.y), fwidth(p.x), mp.b) * 0.6 + 0.004;     // çizgiye dik yönde yarım piksel
-	d -= 0.012 + clamp(fd * 0.9 - 0.06, 0.0, 0.2);             // uzakta en az bir piksel kalın: kesik kesik görünmez
+	d += 0.012; d -= clamp(fd * 0.9 - 0.06, 0.0, 0.2);             // uzakta en az bir piksel kalın: kesik kesik görünmez
 	L = (1.0 - smoothstep(-min(fd, 0.18), min(fd, 0.18), d)) * mix(1.0, 0.82, smoothstep(0.08, 0.25, fd)) * min(1.0, 0.3 / fd) * step(q.x, 60.0) * step(q.y, 41.5);
 	L *= 0.94 + 0.08 * nb.g;
 	return mix(col, cizgi, L * 0.96);
