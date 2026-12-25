@@ -14,6 +14,7 @@ uniform vec3 iris_c = vec3(0.16, 0.07, 0.03);
 uniform float solma = 0.0;
 uniform float cil = 0.0;
 uniform float ben = 0.0;
+uniform float yas = 0.5;                                 // 0 genç, 1 olgun: kırışık ve kabartma
 varying float mode;      // 1 ten, 2 göz, 0 diğer
 varying float k_rough;
 varying float k_spec;
@@ -84,6 +85,7 @@ void fragment() {
 		float red = (a.g - 0.5) / 0.6;
 		col = skin_c * (a.r * 2.0);
 		col *= exp(red * mix(vec3(0.10, -0.28, -0.30), vec3(0.16, -0.62, -0.70), acik));
+		col *= pow(vec3(1.0 - (0.05 + 0.13 * yas) * smoothstep(0.47, 0.25, a.b) * (1.0 - a.a)), vec3(0.8, 1.35, 1.5));      // kıvrımların dibi koyu
 		// çil, ben
 		if (cil > 0.0) {
 			float f = smoothstep(0.66, 0.8, vnoise(rp.xy * 980.0)) * exp(-pow((ax - 0.03) / 0.035, 2.0) - pow((rp.y - 1.655) / 0.02, 2.0)) * smoothstep(0.1, 0.13, rp.z);
@@ -116,13 +118,14 @@ void fragment() {
 		sc *= mix(0.55, 1.0, smoothstep(0.099, 0.084, rp.z) + smoothstep(1.71, 1.74, rp.y));
 		sc *= 1.0 - 0.75 * smoothstep(0.074, 0.098, rp.z + 0.006 * (b.a - 0.5)) * smoothstep(0.040, 0.058, ax) * (1.0 - smoothstep(1.718, 1.745, rp.y));      // şakakta seyrelir
 		float sd = sc * (0.75 + 0.25 * b.a);
-		col = mix(col, hair_c * 0.5 + skin_c * 0.05, smoothstep(0.15, 1.0, sc) * 0.86);
+		col = mix(col, hair_c * 0.5 + skin_c * 0.05, smoothstep(0.15, 1.0, sc) * 0.86 * mix(smoothstep(0.25, 0.75, b.a), 1.0, smoothstep(0.35, 0.95, sc)));      // 3.38: saç çizgisi tel tel seyrelir
 		col = mix(col, hair_c * 0.8, smoothstep(1.0 - sc, 1.12 - sc, b.a) * sc * 0.85);
 		// kaş
-		vec2 kq = vec2((ax - 0.006) / 0.060, (1.716 - rp.y) / 0.036);
+		vec2 kq = vec2((ax - 0.006) / 0.060, ((1.716 - rp.y) / 0.036 - 0.55) * 1.28 + 0.55);      // 3.38: kaş inceldi
+		kq.y -= 0.075 * (1.0 - smoothstep(0.0, 0.62, kq.x)) - 0.03;      // iç uç aşağı: üzgün değil, kararlı bakış
 		float ks = dot(texture(kas_tex, clamp(kq, vec2(0.0), vec2(1.0))), kas_sec) * step(0.08, rp.z);
 		vec3 kc = mix(hair_c * 0.75, skin_c * 0.30, 0.18);
-		col = mix(col, kc, smoothstep(0.08, 0.75, ks) * 0.93);
+		col = mix(col, kc, smoothstep(0.10, 0.95, ks) * 0.86);
 		// ağız içi: dudakların arkasındaki yüz (ağ üretilirken işaretlenir)
 		// ağız açılınca köşelerde gerilen dudak arası kesilir: arkasındaki dişler ve ağız içi görünür
 		float ara = abs(rp.y - (1.6106 - 3.0 * ax * ax));
@@ -140,13 +143,13 @@ void fragment() {
 			float h0 = a.b + b.r * d * 0.8;
 			float hx = texture(yuz_a, UV + tp.xy).b + texture(yuz_b, UV + tp.xy).r * d * 0.8;
 			float hy = texture(yuz_a, UV + tp.yx).b + texture(yuz_b, UV + tp.yx).r * d * 0.8;
-			nn = bump(nn, VERTEX, UV * 2048.0, vec2(hx - h0, hy - h0) * 0.00062 * near_k);
+			nn = bump(nn, VERTEX, UV * 2048.0, vec2(hx - h0, hy - h0) * mix(0.0005, 0.0009, yas) * near_k);
 		}
 		float tz = exp(-pow(ax / 0.03, 2.0)) * smoothstep(0.12, 0.15, rp.z) * smoothstep(1.62, 1.635, rp.y);       // alın-burun hattı daha yağlı
-		rough = mix(0.56, 0.44, tz) - (a.b - 0.5) * 0.25;
-		rough = mix(rough, 0.47, a.a);
+		rough = mix(0.62, 0.50, tz) - (a.b - 0.5) * 0.35;
+		rough = mix(rough, 0.52, a.a);
 		rough = mix(rough, 0.72, clamp(d + sc + smoothstep(0.1, 0.6, ks), 0.0, 1.0));
-		spec = mix(0.36, 0.44, acik) * mix(1.0, 0.45, clamp(d + sc, 0.0, 1.0)) * mix(1.0, 0.8, a.a);
+		spec = mix(0.27, 0.36, acik) * mix(0.55, 1.3, smoothstep(0.30, 0.62, a.b)) * mix(1.0, 0.45, clamp(d + sc, 0.0, 1.0)) * mix(1.0, 0.8, a.a);
 		// boyunda gövde derisine geçiş (yaka altında dikiş görünmesin)
 		vec3 bx = skin_c * mix(vec3(1.0), clamp(texture(skin_tex, UV2).rgb / skin_avg, vec3(0.2), vec3(1.6)), vec3(0.8, 0.62, 0.6));
 		ten_k = smoothstep(0.02, 0.45, wc.b);
@@ -160,7 +163,7 @@ void fragment() {
 	vec3 wpos = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	aok = clamp(aok, 0.0, 1.0);
 	col *= roof_tint_p(roof_shadow(wpos));
-	if (mode > 0.5 && mode < 1.5) col *= pow(vec3(mix(0.62, 1.0, aok)), vec3(0.75, 1.1, 1.2));      // kapanan yerde ten kızıla döner, griye değil
+	if (mode > 0.5 && mode < 1.5) col *= pow(vec3(mix(0.46, 1.0, aok)), vec3(0.75, 1.1, 1.2));      // kapanan yerde ten kızıla döner, griye değil
 	else col *= mix(0.7, 1.0, aok);
 	NORMAL = nn;
 	ALBEDO = col;
@@ -201,7 +204,7 @@ void light() {
 		float d = nh * nh * (a2 - 1.0) + 1.0;
 		float D = a2 / (PI * d * d + 1e-6);
 		float k = a * 0.5;
-		s += (i == 0 ? 0.8 : 0.2) * D / (4.0 * (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
+		s += (i == 0 ? 0.88 : 0.12) * D / (4.0 * (nl * (1.0 - k) + k) * (nv * (1.0 - k) + k));
 	}
 	float f0 = k_spec * k_spec * 0.16;
 	float F = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0) * clamp(k_spec * k_spec * 14.0, 0.0, 1.0);

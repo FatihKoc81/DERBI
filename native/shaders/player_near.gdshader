@@ -37,7 +37,6 @@ void fragment() {
 		rough = 0.34;
 		spec = 0.5;
 	} else if (pt == 1 || pt == 2) {
-		vec2 cuv;
 		if (pt == 1) {
 			col = mix(shirt_col(kit_uv(rp, kuv.y)), shirt_a, sleeve_k(rp, false, px));
 			vec3 nm = number_mask(kuv);
@@ -49,16 +48,13 @@ void fragment() {
 			float cl = max((nr - 0.083) * 1.3, 1.497 + 0.03 * back - rp.y);
 			if (cl < 0.019) { col = trim; aok *= mix(0.8, 1.0, step(0.0035, abs(cl - 0.017))); }
 			if (rp.y < WAIST + 0.016) { aok *= mix(0.82, 1.0, step(0.002, abs(rp.y - WAIST - 0.0145))); }
-			cuv = vec2(kuv.x * 2.0, rp.y * 1.7);
 		} else {
 			col = mix(shirt_col(kit_uv(rp, kuv.y)), shirt_a, sleeve_k(rp, true, px));
 			if (rp.y < SLEEVE + 0.02) { col = trim; }
-			cuv = vec2(atan(rp.z, abs(rp.x) - 0.19) * 0.32, rp.y * 2.3 + 0.37);
 		}
-		vec4 ct = texture(cloth_tex, cuv);
-		float fk = 0.55 + 0.45 * smoothstep(1.32, 1.0, rp.y);
-		nn = bump(nn, VERTEX, cuv, (ct.rg - 0.5) * 0.24 * fk);
-		col *= 1.0 - (1.0 - ct.b) * 0.2 * fk;
+		float kg;
+		nn = kumas(rp, pt, nn, VERTEX, 1.0, kg);
+		col *= kg;
 		col *= 1.0 + (texture(cloth_tex, rp.xy * 34.0).a - 0.5) * 0.28 * near_k;
 		rough = 0.78; spec = 0.22; rim = 0.12;
 	} else if (pt == 3) {
@@ -67,13 +63,12 @@ void fragment() {
 		float stripe = 1.0 - smoothstep(0.016, 0.016 + px * 2.0, abs(rp.z - 0.012));
 		if (sx > 0.12) col = mix(col, trim, stripe * step(0.13, sx) * 0.9);
 		if (rp.y < HEM + 0.014) aok *= mix(0.8, 1.0, step(0.002, abs(rp.y - HEM - 0.0125)));
-		vec2 cuv = vec2(atan(rp.z, sx - 0.1) * 0.32 + sign(rp.x) * 0.21, rp.y * 1.9);
-		vec4 ct = texture(cloth_tex, cuv);
-		nn = bump(nn, VERTEX, cuv, (ct.rg - 0.5) * 0.2);
-		col *= 1.0 - (1.0 - ct.b) * 0.2;
+		float kg;
+		nn = kumas(rp, pt, nn, VERTEX, 1.0, kg);
+		col *= kg;
 		rough = 0.74; spec = 0.24; rim = 0.1;
 	} else if (pt == 5) {
-		col = (rp.y > 1.1 ? shirt_a : (rp.y > 0.8 ? shirt_a : shorts_c)) * 0.22;
+		col = (rp.y > 1.1 ? shirt_a : (rp.y > 0.8 ? shirt_a : shorts_c)) * 0.42;
 		rough = 0.95; spec = 0.05;
 	} else if (pt == 15) {
 		vec4 h = texture(lash_tex, UV);
