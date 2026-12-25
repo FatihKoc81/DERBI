@@ -1,0 +1,63 @@
+name: DERBI Play 3.37.0 approved AAB only
+on:
+  push:
+    branches: ["candidate/play-337-77"]
+    paths: [".github/workflows/derbi-play-337.yml"]
+permissions:
+  contents: read
+jobs:
+  play-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Godot 4.5.1
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+      - name: Validate game and menu
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path native --quit
+          timeout 600 godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd 2>&1 | tee validate.log
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 platforms;android-35 build-tools;35.0.0"
+      - name: Export AAB using only existing enrolled Play signer
+        env:
+          DERBI_UPLOAD_KEYSTORE_B64: ${{ secrets.DERBI_UPLOAD_KEYSTORE_B64 }}
+          DERBI_UPLOAD_KEY_PASSWORD: ${{ secrets.DERBI_UPLOAD_KEY_PASSWORD }}
+        run: GODOT_BIN=godot native/build_android_aab.sh
+      - name: Independently validate bundle exact identity, upload signer, and Play permissions
+        run: |
+          set -euo pipefail
+          AAB=DERBI-Play.aab
+          BT="$RUNNER_TEMP/bundletool.jar"
+          java -jar "$BT" validate --bundle="$AAB"
+          java -jar "$BT" dump manifest --bundle="$AAB" > manifest.xml
+          grep -F 'package="com.derbi.mobile"' manifest.xml
+          grep -F 'android:versionCode="77"' manifest.xml
+          grep -F 'android:versionName="3.37.0"' manifest.xml
+          grep -F 'android:targetSdkVersion="36"' manifest.xml
+          ! grep -F 'REQUEST_INSTALL_PACKAGES' manifest.xml
+          ! grep -F 'android:debuggable="true"' manifest.xml
+          keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$AAB" | grep -F '1D:68:1D:D3:80:B1:CE:0E:BD:33:7A:57:39:96:45:FE:F3:93:71:64:4C:53:33:7E:91:5C:E6:1D:D1:E3:A8:77'
+          mv "$AAB" DERBI-3.37.0-Play77.aab
+          sha256sum DERBI-3.37.0-Play77.aab | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-3.37.0-Play77-SIGNED
+          path: |
+            DERBI-3.37.0-Play77.aab
+            SHA256SUMS
+          retention-days: 7
+          if-no-files-found: error
