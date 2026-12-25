@@ -82,7 +82,6 @@ var cam_lead := Vector3.ZERO
 var cam_look := Vector3.ZERO
 var cam_mode := 0
 var cam_cut := false             # sinematik çekimden yayın kamerasına kesme
-var cam_ext := 17.5              # TV YAYINI görüntü yüksekliği (m)
 var celebrate_player: Footballer = null
 var commentary_cd := 0.0
 var diff := {}
@@ -3677,8 +3676,6 @@ func _physics_step(delta: float) -> void:
 	commentary_cd -= delta
 	if state != "replay" and state != "intro":
 		_referee_update(delta)
-	for p in players:
-		p.name_lbl.visible = false
 	match state:
 		"intro":
 			_intro_step(delta)

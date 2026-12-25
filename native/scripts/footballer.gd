@@ -83,19 +83,13 @@ var look: Dictionary = {}
 var model: PlayerModel
 ## Top sürme duruşu hedefi: Match top sahibine her kare 1 yazar, tick tüketir
 var drib_tgt := 0.0
-var blob: MeshInstance3D
-var marker: MeshInstance3D
-var name_lbl: Label3D
 var ring: MeshInstance3D
 var _prev_facing := 0.0
 var _prev_speed := 0.0
 var _lv := Vector2.ZERO
 var _look := Vector2.ZERO
 
-static var _blobs := {}
-static var _blob_shader: Shader
 static var _ring_mat: ShaderMaterial
-static var _marker_mesh: Mesh
 
 func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictionary) -> void:
 	team = t
@@ -137,30 +131,6 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.visible = false
 	add_child(ring)
-	marker = MeshInstance3D.new()
-	marker.mesh = _marker()
-	marker.position.y = 2.32
-	var mk := StandardMaterial3D.new()
-	mk.albedo_color = Color(0.2, 1.0, 0.85)
-	mk.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mk.no_depth_test = true
-	mk.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
-	marker.material_override = mk
-	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	marker.visible = false
-	add_child(marker)
-	name_lbl = Label3D.new()
-	name_lbl.text = pname
-	name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	name_lbl.fixed_size = true
-	name_lbl.pixel_size = 0.00026
-	name_lbl.font_size = 30
-	name_lbl.outline_size = 8
-	name_lbl.outline_modulate = Color(0, 0, 0, 0.7)
-	name_lbl.no_depth_test = true
-	name_lbl.position.y = 2.72
-	name_lbl.visible = false
-	add_child(name_lbl)
 	_apply()
 
 ## Oyuncu değişikliği: aynı düğüm yeni oyuncunun kimliğini ve görünümünü alır (mevki/slot korunur).
@@ -196,7 +166,6 @@ func replace_identity(data: Dictionary) -> void:
 	model.set_number(number, PlayerModel.shirt_name(pname))
 	PlayerModel.plate_flush()
 	model.set_wet(wet)
-	name_lbl.text = pname
 	_apply()
 
 func set_kit(kit: Dictionary) -> void:
@@ -232,16 +201,6 @@ void fragment(){
 		_ring_mat = ShaderMaterial.new()
 		_ring_mat.shader = sh
 	return _ring_mat
-
-static func _marker() -> Mesh:
-	if _marker_mesh == null:
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		st.add_vertex(Vector3(-0.16, 0.2, 0))
-		st.add_vertex(Vector3(0.16, 0.2, 0))
-		st.add_vertex(Vector3(0, -0.06, 0))
-		_marker_mesh = st.commit()
-	return _marker_mesh
 
 func set_controlled(on: bool) -> void:
 	ring.visible = on      # 3.34: baş üstü işaret arayüzde (MatchHud._update_tag)
@@ -369,8 +328,6 @@ func tick(delta: float) -> void:
 	_look = _look.lerp(want, 1.0 - exp(-7.0 * delta))
 	# Poz (iskelet) kare başına bir kez: bir karede birden çok fizik adımı işlense de yalnız sonuncusu çizilir
 	_pose_dirty = true
-	if marker.visible:
-		marker.position.y = 2.32 + sin(phase * 0.6) * 0.04
 
 var _pose_dirty := false
 ## Görsel ara değerleme (Match yönetir): son iki fizik adımındaki konum

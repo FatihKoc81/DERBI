@@ -15,11 +15,6 @@ const ARC := 8
 const LT_ROWS := 15
 const UT_ROWS := 18
 const SEAT := 0.55
-const SPONSORS := ["DERBİ", "ANADOLU ENERJİ", "BOĞAZ TELEKOM", "YILDIZ SPOR", "MAVİ HAVAYOLLARI", "GÜNEŞ İÇECEK",
-	"TURKUAZ SİGORTA", "KARTAL OTOMOTİV", "ÇINAR BANKASI", "DERBİ LİGİ", "POYRAZ ENERJİ", "ATLAS KARGO"]
-const AD_COLS := [[Color(0.03, 0.25, 0.85), Color(0.0, 0.75, 0.95)], [Color(0.85, 0.06, 0.12), Color(0.98, 0.55, 0.08)],
-	[Color(0.06, 0.6, 0.25), Color(0.85, 0.9, 0.15)], [Color(0.35, 0.05, 0.55), Color(0.95, 0.2, 0.6)], [Color(0.05, 0.05, 0.08), Color(0.95, 0.8, 0.2)]]
-
 static var fan_colors: Array = []      # [ev forma, ev şerit, deplasman forma, deplasman şerit]
 static var night := false
 static var time_of_day := -1           # -1: night değişkenine göre; 0 gündüz, 1 akşam, 2 gece
@@ -72,6 +67,10 @@ static func real_sun_shadow(q: int) -> bool:
 
 static func phone() -> bool:
 	return OS.has_feature("mobile") or OS.get_environment("DERBI_MOBILE") == "1"
+
+## Koyulaştırma çarpanı: Mobile/Vulkan gölgelendiricileri doğrusal ışıkta, OpenGL sRGB'de çarpar; ekranda aynı koyuluk için
+static func koyult(k: float) -> float:
+	return k if RenderingServer.get_current_rendering_method() == "gl_compatibility" else pow(k, 1.9)
 
 static func tod() -> int:
 	if time_of_day >= 0:
@@ -266,6 +265,7 @@ static func saha_renk(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("acik", ([Color(0.43, 0.655, 0.275), Color(0.425, 0.61, 0.27), Color(0.404, 0.63, 0.267)][t] as Color) * k)
 	mat.set_shader_parameter("koyu", ([Color(0.335, 0.54, 0.215), Color(0.335, 0.505, 0.21), Color(0.318, 0.522, 0.21)][t] as Color) * k)
 	var c: Color = fan_colors[0] if fan_colors.size() > 0 else Color(0.6, 0.1, 0.34)
+	mat.set_shader_parameter("koyuluk", koyult(0.5))      # yalnız oyuncu gölgesi okur
 	mat.set_shader_parameter("hali", c.lerp(Color(0.3, 0.3, 0.34), 0.25).darkened(0.12))
 
 static func _goal(root: Node3D, side: float) -> ShaderMaterial:
@@ -387,7 +387,7 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	stand_mat.set_shader_parameter("away_a", away_a)
 	stand_mat.set_shader_parameter("away_b", away_b)
 	stand_mat.set_shader_parameter("away_x", -(A0 - 3.0))
-	stand_mat.set_shader_parameter("light_k", [0.72, 0.62, 0.6][t])
+	stand_mat.set_shader_parameter("light_k", koyult([0.72, 0.62, 0.6][t]))
 	gr.instance(root, stand_mat)
 	var bm := ShaderMaterial.new()
 	bm.shader = load("res://shaders/basamak.gdshader")
@@ -501,7 +501,7 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	var cm := ShaderMaterial.new()
 	cm.shader = load("res://shaders/crowd.gdshader")
 	cm.set_shader_parameter("atlas", load("res://assets/saha/seyirci.png"))
-	cm.set_shader_parameter("light_k", [0.72, 0.62, 0.6][tod()])
+	cm.set_shader_parameter("light_k", koyult([0.72, 0.64, 0.62][tod()]))
 	var mms := []
 	for k in 2:
 		var sira: Array = uz if k == 0 else yn

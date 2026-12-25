@@ -1588,10 +1588,10 @@ func _setting_text(k: String) -> String:
 func _build_settings() -> void:
 	var pg := _page("settings")
 	var vb := VBoxContainer.new()
-	vb.position = Vector2(120, 290)
-	vb.add_theme_constant_override("separation", 12)
+	vb.position = Vector2(120, 262)
+	vb.add_theme_constant_override("separation", 8)
 	pg.add_child(vb)
-	for k in ["zorluk", "sure", "kamera", "kalite", "saat", "hava", "yorum"]:
+	for k in ["zorluk", "sure", "kamera", "kalite", "saat", "hava", "yorum", "yazi"]:
 		var key: String = k
 		var b := _button(vb, _setting_text(key), func(): _cycle_setting(key), 680)
 		settings_btns[key] = b
@@ -1600,10 +1600,10 @@ func _build_settings() -> void:
 	_button(vb, "GERİ", func(): GS.save(); show_page("main"), 680)
 	# Güncelleme (sahip 2026-12-13: APEX'teki gibi): sağ sütunda, sürüm bilgisiyle
 	var vb2 := VBoxContainer.new()
-	vb2.position = Vector2(860, 290)
-	vb2.add_theme_constant_override("separation", 12)
+	vb2.position = Vector2(860, 262)
+	vb2.add_theme_constant_override("separation", 8)
 	pg.add_child(vb2)
-	for k in ["kol", "fps", "oto", "hiz", "titresim"]:
+	for k in ["kol", "fps", "oto", "hiz", "radar", "titresim"]:
 		var key: String = k
 		settings_btns[key] = _button(vb2, _setting_text(key), func(): _cycle_setting(key), 720)
 	var kh := _label(vb2, "", 22, Color(0.75, 0.85, 1.0, 0.85))
