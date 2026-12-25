@@ -1,1 +1,4 @@
-yeni-mac hepsi            132.5 ms  çizim 44+0 üçgen 151320
+eski-mac hepsi            170.1 ms  çizim 55+0 üçgen 89545
+yeni-mac hepsi            130.6 ms  çizim 44+0 üçgen 151320
+eski-mac hepsi            122.0 ms  çizim 55+0 üçgen 89545
+yeni-mac hepsi            129.7 ms  çizim 44+0 üçgen 151320
