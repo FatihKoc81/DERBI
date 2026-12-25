@@ -2,7 +2,7 @@ name: DERBI permanent signed Test APK
 on:
   push:
     branches: ["candidate/permanent-test-73"]
-    paths: [".github/workflows/derbi-permanent-test.yml"]
+    paths: ["native/test-release-request.txt"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -91,13 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/derbi-test-latest" > old-release.json 2> api-error.txt; then
-            python - <<'PY'
-            import json,re,os
-            d=json.load(open("old-release.json"))
-            old=re.search(r"versionCode=(\d+)", d["body"])
-            assert old and int(old[1])<int(os.environ["TEST_CODE"]), "Test versionCode must strictly increase"
-            assert [x["name"] for x in d["assets"]]==["DERBI-Test.apk"], "Unexpected non-Test asset"
-            PY
+            python -c 'import json,re,os; d=json.load(open("old-release.json")); old=re.search(r"versionCode=(\d+)",d["body"]); assert old and int(old[1])<int(os.environ["TEST_CODE"]), "Test versionCode must strictly increase"; assert [x["name"] for x in d["assets"]]==["DERBI-Test.apk"], "Unexpected non-Test asset"'
           else
             grep -F "HTTP 404" api-error.txt || { cat api-error.txt >&2; exit 1; }
           fi
