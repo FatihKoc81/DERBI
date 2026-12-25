@@ -1,0 +1,67 @@
+name: Publish exact verified DERBI Test 73
+on:
+  push:
+    branches: ["candidate/permanent-test-73"]
+    paths: [".github/workflows/derbi-publish-test73.yml"]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: derbi-permanent-test
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-Test
+          run-id: 51816886060
+          github-token: ${{ github.token }}
+          path: verified
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "build-tools;36.0.0"
+      - name: Independently verify exact signed APK from successful build and immutable previous Test signer
+        run: |
+          set -euo pipefail
+          F=verified/DERBI-Test.apk
+          test "$(stat -c %s "$F")" = 93386421
+          printf '%s  %s\n' '5df303b8d08b296c6fcbceb644899d0299c801d393e264b456f4f3ae37c9af14' "$F" | sha256sum -c
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/apksigner" verify --print-certs "$F" > cert.txt
+          grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" cert.txt
+          if ! "$BT/aapt2" dump badging "$F" > package.txt 2>badging-error.txt; then
+            if ! "$BT/aapt" dump badging "$F" > package.txt 2>badging-error.txt; then
+              grep -F "failed to read attribute 'android:required': attribute is not an integer value" badging-error.txt
+            fi
+          fi
+          grep -F "name='com.derbi.mobile.test' versionCode='73' versionName='3.35.2'" package.txt
+          grep -F "application-label:'DERBİ Test'" package.txt
+      - name: Verify permanent Test feed is new and legacy Play-containing release unchanged
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/"
+          test "$(curl -sS -o old-test.json -w '%{http_code}' "${API}derbi-test-latest")" = 404
+          curl -fsSL "${API}derbi-android-latest" > old-legacy.json
+          python -c 'import json; a=json.load(open("old-legacy.json"))["assets"]; d={x["name"]:x["digest"] for x in a}; assert d["DERBI-Android.apk"]=="sha256:8ca31a717bbaa7c51ff5104b4990feb2a563b62ec45d9e3de112bc8087680e08"; assert d["DERBI-Play.aab"]=="sha256:db6428220fdde88fd28b2cf3c1bb0f7a73593886c892a2ac722d9afcc20edc2f"'
+      - name: Publish only dedicated Test feed
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derbi-test-latest
+          target_commitish: 930235d1047a7a7a842aaea06549e393f26e5022
+          name: DERBİ 3.35.2 Test APK
+          body: "Test only. com.derbi.mobile.test versionCode=73. Original Test certificate. Source commit 930235d1047a7a7a842aaea06549e393f26e5022. Play and legacy mixed release unchanged."
+          prerelease: true
+          make_latest: false
+          files: verified/DERBI-Test.apk
+          fail_on_unmatched_files: true
+      - run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-latest/DERBI-Test.apk -o published.apk
+          printf '%s  %s\n' '5df303b8d08b296c6fcbceb644899d0299c801d393e264b456f4f3ae37c9af14' published.apk | sha256sum -c
