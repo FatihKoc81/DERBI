@@ -4,8 +4,8 @@ F() { n=$1; shift; mkdir -p shots/$IS; timeout 640 env DERBI_MOBILE=1 "$@" xvfb-
 D() { timeout 300 env DERBI_MOBILE=1 xvfb-run -a -s "-screen 0 800x720x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 800x720 --fixed-fps 30 --write-movie /tmp/$1.avi --path $2 --script res://scripts/_donus_film.gd 2>&1 | grep -E "SCRIPT|Invalid" -A3 >> shots/$IS/log.txt; }
 sed -i 's/compress\/mode=2/compress\/mode=0/' {native,eski}/assets/saha/*.import {native,eski}/assets/players/tex/*.import; timeout 200 godot --headless --path native --import >/dev/null 2>&1; mkdir -p shots/$IS
 case $IS in
-goruntu) S mac _mac_shot DOK=0 Q=1 TOD=2 ANLAR=orta;;
-calim) true;;
+goruntu) S mac _mac_shot DOK=0 Q=1 TOD=2 ANLAR=orta,yakin,ceza,uzak & S menu _menu_shot KISA=1 & wait;;
+calim) timeout 200 godot --headless --path eski --import >/dev/null 2>&1; for e in native eski eski native; do timeout 280 env DERBI_MOBILE=1 YALNIZ=1 N=60 SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=260 xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 2400x1080 --path $e --script res://scripts/_perf_ab.gd 2>&1 | grep -E " ms|SCRIPT" | sed "s/^/$e /" >> shots/$IS/log.txt; done;;
 hizeski) true;;
-hizyeni) timeout 200 godot --headless --path eski --import >/dev/null 2>&1; for e in eski native; do echo "== $e" >> shots/$IS/log.txt; timeout 280 env DERBI_MOBILE=1 N=15 SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=70 xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 2400x1080 --path $e --script res://scripts/_perf_ab.gd 2>&1 | grep -E " ms|SCRIPT" >> shots/$IS/log.txt; done;;
+hizyeni) timeout 200 godot --headless --path eski --import >/dev/null 2>&1; for e in eski native native eski eski native; do timeout 280 env DERBI_MOBILE=1 YALNIZ=1 N=60 SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=260 xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 2400x1080 --path $e --script res://scripts/_perf_ab.gd 2>&1 | grep -E " ms|SCRIPT" | sed "s/^/$e /" >> shots/$IS/log.txt; done;;
 esac
