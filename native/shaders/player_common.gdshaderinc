@@ -166,6 +166,21 @@ vec3 shirt_col(vec2 uv) {
 // yer yer içinden çıkardı (renkli lekeler); omuzda gövde/kol sınırı testere gibi görünürdü (çapraz kuşağın ucu).
 float shoe_top(vec3 p) { return 0.098 + 0.022 * smoothstep(0.015, 0.07, p.z) + 0.01 * smoothstep(-0.03, -0.06, p.z); }
 
+// 3.38 krampon ayrıntısı: açık taban, burunda dikiş, iki eğik yan çizgi (bizim işaretimiz), bağcıklar
+vec3 krampon(vec3 p, vec3 c) {
+	float acik = step(0.22, dot(boots_c, vec3(0.3, 0.59, 0.11)));
+	vec3 vur = mix(vec3(0.82), vec3(0.035), acik);
+	float sx = abs(p.x) - 0.115;
+	float e = 0.0016;
+	c = mix(c, vur * 0.9, 1.0 - smoothstep(0.013, 0.013 + e, p.y));                                       // taban
+	float q = p.z - p.y * 0.55 - 0.018;
+	float cz = smoothstep(0.0, e, q) * (1.0 - smoothstep(0.011, 0.011 + e, q)) + smoothstep(0.019, 0.019 + e, q) * (1.0 - smoothstep(0.030, 0.030 + e, q));
+	c = mix(c, vur, cz * step(0.024, p.y) * step(p.y, 0.062));
+	float bag = smoothstep(0.35, 0.6, abs(fract((p.z + p.y * 0.4) / 0.0135) - 0.5) * 2.0);
+	c = mix(c, vur * 0.95, (1.0 - bag) * step(0.055, p.z) * step(p.z, 0.118) * step(0.058, p.y) * (1.0 - smoothstep(0.017, 0.019, abs(sx - 0.012))));
+	return c;
+}
+
 // 0 gövde deseni, 1 düz kol
 float sleeve_k(vec3 p, bool kol, float px) {
 	float x = 0.156 + 0.03 * smoothstep(1.38, 1.47, p.y);

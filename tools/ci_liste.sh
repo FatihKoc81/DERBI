@@ -5,6 +5,7 @@ D() { timeout 300 env DERBI_MOBILE=1 xvfb-run -a -s "-screen 0 800x720x24" godot
 sed -i 's/compress\/mode=2/compress\/mode=0/' {native,eski}/assets/saha/*.import {native,eski}/assets/players/tex/*.import; timeout 200 godot --headless --path native --import >/dev/null 2>&1; mkdir -p shots/$IS
 case $IS in
 goruntu) S gsfb _beden_shot & S arin _beden_shot EV=EN/Arsenal DEP=IT/Inter & wait; S portre _portre UZAK=2.6 FOV=9 & S sec _menu_shot SEC=1 & wait;;
-calim) S an _an_shot TOD=0 YAG=0 & S jest _jest_shot LISTE=1,2,3,4,7,8,13 & wait; S mac _mac_shot DOK=0 Q=1 TOD=2 ANLAR=orta,yakin,ceza,yakinkose;;
-hizeski|hizyeni) timeout 200 godot --headless --path eski --import >/dev/null 2>&1; for r in 1 2; do P eski eski SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=260; P yeni native SAHNE=mac Q=1 TOD=2 OLCEK=0.7 ISIN=260; done;;
+calim) F durus BOLUM=durus TOD=2 Q=2;;
+hizeski) F gol BOLUM=gol TOD=2 Q=2;;
+hizyeni) F toren BOLUM=toren TOD=2 Q=2;;
 esac

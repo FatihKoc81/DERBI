@@ -1,5 +1,5 @@
 extends SceneTree
-## Geliştirici aracı (dışa aktarılmaz): kısa tanıtım/denetim filmi (--write-movie ile). BOLUM=mac|toren|gol|yagmur, TOD, Q, SURE (kare), DOK=1 (dokunmatik tuşlar), YER=ceza
+## Geliştirici aracı (dışa aktarılmaz): kısa tanıtım/denetim filmi (--write-movie ile). BOLUM=mac|toren|gol|yagmur|korner|durus (3.38: yan yana oyuncular, beden dili), TOD, Q, SURE (kare), DOK=1 (dokunmatik tuşlar), YER=ceza
 func _initialize() -> void:
 	call_deferred("_run")
 func _run() -> void:
@@ -61,6 +61,43 @@ func _run() -> void:
 			m.hud._update_tag(m, sec)
 			m.hud.touch_root.visible = OS.get_environment("DOK") == "1"
 			m.hud.touch_root.modulate.a = 0.75
+	elif b == "durus":
+		m.skip_intro()
+		for i in 6:
+			await physics_frame
+		m.set_physics_process(false)
+		m.set_process(false)
+		m.hud.visible = false
+		for p in m.players:
+			p.visible = false
+		if m.referee:
+			m.referee.visible = false
+		var l := [1, 13, 3, 7, 2, 4, 14, 6]
+		var ek: Array = []
+		for i in l.size():
+			var p: Footballer = m.teams[i % 2][1 + i]
+			p.visible = true
+			p.set_process(false)
+			p.position = Vector3(-6.3 + i * 1.8, 0, 6.0 + 0.35 * (i % 2))
+			p.rotation.y = 0.12 * sin(i * 2.3)
+			p.model.near_cam = true
+			p.model.yakin(true, true)
+			ek.append(p)
+		var n := 330
+		for f in n:
+			var t := f / 30.0
+			for i in ek.size():
+				var md: PlayerModel = ek[i].model
+				var u := fmod(t + i * 0.9, 5.5)
+				var no: int = l[(i + int((t + i * 0.9) / 5.5) * 3) % l.size()]
+				md.jest = Vector2(no, minf(clampf(u / 0.7, 0.0, 1.0), clampf((5.5 - u) / 0.7, 0.0, 1.0)))
+				md.pose("run", t + i, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2(sin(t * 0.7 + i) * 0.3, 0), 0)
+				md.life(1.0 / 30.0, "run", 0.0)
+			var k := smoothstep(0.0, 1.0, float(f) / n)
+			var x := lerpf(-5.6, 5.6, k)
+			m.camera.fov = 26.0
+			m.camera.look_at_from_position(Vector3(x, 1.45, 11.6), Vector3(x, 1.12, 6.0))
+			await process_frame
 	elif b == "toren":
 		while m.state == "intro":
 			await physics_frame

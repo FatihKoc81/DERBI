@@ -102,7 +102,7 @@ void fragment() {
 		float reg = b.b;
 		float st = sakal.z * reg;
 		col = mix(col, col * mix(vec3(0.80, 0.80, 0.82), vec3(0.72, 0.76, 0.82), acik), st * 0.8);
-		col = mix(col, hair_c * 0.7, smoothstep(0.95 - st * 0.8, 1.1 - st * 0.8, b.g + 0.12) * st * mix(0.45, 0.8, near_k));
+		col = mix(col, hair_c * 0.7, smoothstep(0.95 - st * 0.8, 1.1 - st * 0.8, b.g + 0.12) * st * smoothstep(0.62, 0.95, st) * mix(0.45, 0.8, near_k));
 		// sakal: bölgeye göre sıklaşan teller
 		float d = reg * sakal.x;
 		if (sakal.y > 2.5) d *= smoothstep(1.6125, 1.6145, rp.y) * smoothstep(0.036, 0.031, ax) * step(0.11, rp.z);
@@ -118,14 +118,14 @@ void fragment() {
 		sc *= mix(0.55, 1.0, smoothstep(0.099, 0.084, rp.z) + smoothstep(1.71, 1.74, rp.y));
 		sc *= 1.0 - 0.75 * smoothstep(0.074, 0.098, rp.z + 0.006 * (b.a - 0.5)) * smoothstep(0.040, 0.058, ax) * (1.0 - smoothstep(1.718, 1.745, rp.y));      // şakakta seyrelir
 		float sd = sc * (0.75 + 0.25 * b.a);
-		col = mix(col, hair_c * 0.5 + skin_c * 0.05, smoothstep(0.15, 1.0, sc) * 0.86 * mix(smoothstep(0.25, 0.75, b.a), 1.0, smoothstep(0.35, 0.95, sc)));      // 3.38: saç çizgisi tel tel seyrelir
-		col = mix(col, hair_c * 0.8, smoothstep(1.0 - sc, 1.12 - sc, b.a) * sc * 0.85);
+		col = mix(col, hair_c * 0.5 + skin_c * 0.05, smoothstep(0.15, 1.0, sc) * 0.86 * mix(1.0, mix(smoothstep(0.25, 0.75, b.a), 1.0, smoothstep(0.35, 0.95, sc)), smoothstep(0.5, 0.75, stubble)));      // 3.38: saç çizgisi tel tel seyrelir
+		col = mix(col, hair_c * 0.8, smoothstep(1.0 - sc, 1.12 - sc, b.a) * sc * 0.85 * smoothstep(0.35, 0.75, stubble));
 		// kaş
-		vec2 kq = vec2((ax - 0.006) / 0.060, ((1.716 - rp.y) / 0.036 - 0.55) * 1.28 + 0.55);      // 3.38: kaş inceldi
+		vec2 kq = vec2((ax - 0.006) / 0.060, ((1.716 - rp.y) / 0.036 - 0.55) * 1.15 + 0.55);      // 3.38: kaş inceldi
 		kq.y -= 0.075 * (1.0 - smoothstep(0.0, 0.62, kq.x)) - 0.03;      // iç uç aşağı: üzgün değil, kararlı bakış
 		float ks = dot(texture(kas_tex, clamp(kq, vec2(0.0), vec2(1.0))), kas_sec) * step(0.08, rp.z);
-		vec3 kc = mix(hair_c * 0.75, skin_c * 0.30, 0.18);
-		col = mix(col, kc, smoothstep(0.10, 0.95, ks) * 0.86);
+		vec3 kc = mix(hair_c * 0.60, skin_c * 0.30, 0.18);
+		col = mix(col, kc, smoothstep(0.08, 0.75, ks) * 0.93);
 		// ağız içi: dudakların arkasındaki yüz (ağ üretilirken işaretlenir)
 		// ağız açılınca köşelerde gerilen dudak arası kesilir: arkasındaki dişler ve ağız içi görünür
 		float ara = abs(rp.y - (1.6106 - 3.0 * ax * ax));

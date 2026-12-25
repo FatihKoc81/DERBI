@@ -29,24 +29,26 @@ void fragment() {
 		float rib = 0.5 + 0.5 * sin(atan(rp.z, abs(rp.x) - 0.15) * 46.0);
 		col = socks_c * (1.0 - 0.2 * rib * near_k) * (0.93 + 0.07 * sin(rp.y * 150.0));
 		col *= mix(0.55, 1.0, smoothstep(0.0, 0.012, rp.y - shoe_top(rp)));      // kramponun ağzındaki gölge
+		col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, 0.86) * 0.88;
 		rough = 0.85;
 	} else if (pt == 6) {
 		float d = texture(boot_tex, UV).r;
 		col = boots_c * (0.55 + 0.9 * d);
-		if (rp.y < 0.012) col = mix(col, vec3(0.75), 0.3);
-		rough = 0.34;
+		col = mix(col, krampon(rp, col), near_k);
+		rough = 0.42;
 		spec = 0.5;
 	} else if (pt == 1 || pt == 2) {
 		if (pt == 1) {
 			col = mix(shirt_col(kit_uv(rp, kuv.y)), shirt_a, sleeve_k(rp, false, px));
-			vec3 nm = number_mask(kuv);
+			vec2 ku = kit_uv(rp, kuv.y);                              // 3.38: yan dikişte arma sıkışıp çizgi olmasın
+			vec3 nm = number_mask(ku);
 			col = mix(col, num_o, nm.y);
 			col = mix(col, num_c, max(nm.x, nm.z));
-			col = chest_marks(kuv, col);
+			col = chest_marks(ku, col);
 			float nr = length(vec2(rp.x * 0.95, rp.z - 0.018));
 			float back = clamp(-(rp.z - 0.018) / 0.07, -1.0, 1.0);
 			float cl = max((nr - 0.083) * 1.3, 1.497 + 0.03 * back - rp.y);
-			if (cl < 0.019) { col = trim; aok *= mix(0.8, 1.0, step(0.0035, abs(cl - 0.017))); }
+			if (cl < 0.004) { col = trim * (0.93 + 0.07 * sin(ku.x * 900.0) * near_k); }
 			if (rp.y < WAIST + 0.016) { aok *= mix(0.82, 1.0, step(0.002, abs(rp.y - WAIST - 0.0145))); }
 		} else {
 			col = mix(shirt_col(kit_uv(rp, kuv.y)), shirt_a, sleeve_k(rp, true, px));
