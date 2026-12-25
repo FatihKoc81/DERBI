@@ -1,8 +1,4 @@
-eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi             80.0 ms  çizim 55+0 üçgen 114359
-yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi             77.4 ms  çizim 52+0 üçgen 109062
-eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi             80.2 ms  çizim 55+0 üçgen 114359
-yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi             76.9 ms  çizim 52+0 üçgen 109062
+orta top (3.257135, 0.14, 3.950559) durum play kam (1.763009, 29.0, 82.0) odak (3.302424, 0.0, 3.595075)
+yakin top (-4.742867, 0.14, 30.04944) durum play kam (-1.910899, 29.0, 82.0) odak (-3.563698, 0.0, 27.80842)
+ceza top (41.25718, 0.14, 3.950559) durum play kam (19.07355, 29.0, 82.0) odak (37.39577, 0.0, 6.354087)
+yakinkose top (53.25718, 0.14, 33.44944) durum play kam (19.79899, 29.0, 82.0) odak (47.22026, 0.0, 30.72775)
