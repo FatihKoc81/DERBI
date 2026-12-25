@@ -128,7 +128,7 @@ func _run() -> void:
 			gs.league = Competition.league_new(3)
 			Competition.league_play_week(gs.league)
 			gs.cup = Competition.cup_new(3)
-		for pg in ["teams", "plan", "league", "cup", "tactics", "settings", "squad", "main"]:
+		for pg in ["teams", "forma", "plan", "league", "cup", "tactics", "settings", "squad", "main"]:
 			menu.show_page(pg)
 			await process_frame
 			var fo := root.gui_get_focus_owner()
@@ -141,7 +141,7 @@ func _run() -> void:
 	menu.show_page("main")
 	for i in 3:
 		await process_frame
-	for step in [[JOY_BUTTON_DPAD_RIGHT, "league_tile"], [JOY_BUTTON_DPAD_LEFT, "quick_tile"], [JOY_BUTTON_A, "teams"], [JOY_BUTTON_A, "plan"], [JOY_BUTTON_B, "teams"]]:
+	for step in [[JOY_BUTTON_DPAD_RIGHT, "league_tile"], [JOY_BUTTON_DPAD_LEFT, "quick_tile"], [JOY_BUTTON_A, "teams"], [JOY_BUTTON_A, "forma"], [JOY_BUTTON_A, "plan"], [JOY_BUTTON_B, "forma"], [JOY_BUTTON_B, "teams"]]:
 		_pad_button(step[0], true)
 		for i in 3:
 			await process_frame
@@ -159,7 +159,7 @@ func _run() -> void:
 			return
 	print("MENU PAD OK")
 	# 2.3.0: maç öncesi sekmeleri, kadro sayfası, KLASİK kol düzeni
-	for tb in ["taktik", "istatistik", "form", "kadro"]:
+	for tb in ["mac", "taktik", "istatistik", "form", "kadro"]:
 		menu.plan_tab = tb
 		menu.show_page("plan")
 		await process_frame
@@ -177,6 +177,19 @@ func _run() -> void:
 	if shoot_b != JOY_BUTTON_B:
 		_fail(["KLASİK kol düzeninde şut B olmalı (%d)" % shoot_b])
 		return
+	# 3.36: forma seçimi her takım için üç ayrı forma verir ve maça seçilen forma gider
+	for ti in Teams.count():
+		for a in 3:
+			for b in a:
+				if Teams.kit_distance(Teams.forma(ti, a), Teams.forma(ti, b)) < 0.3:
+					_fail(["Formalar birbirinden ayrılmıyor: takım %d (%d, %d)" % [ti, a, b]])
+					return
+	gs.formalar = [2, -1]
+	var mf: Array = gs.maclik_formalar()
+	if not mf[0].get("kit_third", false) or Teams.forma_karisir(mf[0], mf[1]):
+		_fail(["Seçilen forma maça gitmiyor ya da karışıyor"])
+		return
+	gs.formalar = [-1, -1]
 	print("MENU 2.3 OK: sekmeler, kadro, kol düzeni")
 	# Güncelleme: sürüm seçimi + AYARLAR'daki kart (B kartı kapatır, sayfa değişmez)
 	var rels := [
@@ -736,6 +749,38 @@ func _run() -> void:
 		_fail(["A+X tam güç baskı çalışmadı (baskı %s, yaklaşma %.1f m, anim %s)" % [fp_seen, closed, me2.anim]])
 		return
 	print("FULL PRESS OK: %.1f m" % closed)
+	# 3.36 (sahip videosu: rakip topu sürenle iç içe girip öyle kalıyordu): rakibi topu sürenin tam içine koy; ayrılıp omuz omuza kalmalı
+	for i in 600:
+		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
+			break
+		await physics_frame
+	var ben = h.controlled
+	var icice := 0
+	var bak := 0
+	for tur in 3:
+		h.state = "play"
+		h.holder = ben
+		h.last_touch = ben
+		ben.position = Vector3(0, 0, -6.0 + tur * 6.0)
+		h.ball.position = ben.position + ben.forward() * 0.5 + Vector3(0, 0.11, 0)
+		h.ball.vel = Vector3.ZERO
+		var rk = h.teams[1 - h.human_team][6 + tur]
+		rk.position = ben.position + Vector3(0.12, 0, 0.08)
+		rk.vel = Vector3.ZERO
+		h.hud.touch_stick = Vector2(0.9, 0.2 - tur * 0.2)
+		for i in 90:
+			await physics_frame
+			if h.state != "play":
+				break
+			if i > 15:
+				bak += 1
+				if h.dist2d(rk.position, ben.position) < 0.7:
+					icice += 1
+	h.hud.touch_stick = Vector2.ZERO
+	if bak < 60 or icice > 0:
+		_fail(["Rakip, oyuncunun içinde kalıyor: %d/%d kare" % [icice, bak]])
+		return
+	print("OMUZ OMUZA OK: %d karede iç içe girme yok" % bak)
 	# X tek başına: kayarak müdahale
 	for i in 80:
 		await physics_frame

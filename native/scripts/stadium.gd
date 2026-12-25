@@ -15,6 +15,7 @@ const ARC := 8
 const LT_ROWS := 15
 const UT_ROWS := 18
 const SEAT := 0.55
+const PANO_D := -3.3          # LED pano halkası (tribün duvarından sahaya doğru)
 static var fan_colors: Array = []      # [ev forma, ev şerit, deplasman forma, deplasman şerit]
 static var night := false
 static var time_of_day := -1           # -1: night değişkenine göre; 0 gündüz, 1 akşam, 2 gece
@@ -164,8 +165,6 @@ static func build(root: Node3D, quality: int) -> Dictionary:
 	_screens(root, out)
 	_flags(root, out)
 	_dugouts(root, out)
-	_konfeti(root, out)
-	_duman(root, out)
 	return out
 
 static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
@@ -262,11 +261,10 @@ static func saha_renk(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("cim", load("res://assets/saha/cim.png"))
 	mat.set_shader_parameter("saha", load("res://assets/saha/saha.png"))
 	var k := 0.84 if rain else 1.0
-	mat.set_shader_parameter("acik", ([Color(0.43, 0.655, 0.275), Color(0.425, 0.61, 0.27), Color(0.404, 0.63, 0.267)][t] as Color) * k)
-	mat.set_shader_parameter("koyu", ([Color(0.335, 0.54, 0.215), Color(0.335, 0.505, 0.21), Color(0.318, 0.522, 0.21)][t] as Color) * k)
-	var c: Color = fan_colors[0] if fan_colors.size() > 0 else Color(0.6, 0.1, 0.34)
+	mat.set_shader_parameter("acik", ([Color(0.31, 0.56, 0.23), Color(0.31, 0.525, 0.225), Color(0.275, 0.53, 0.23)][t] as Color) * k)
+	mat.set_shader_parameter("koyu", ([Color(0.24, 0.47, 0.185), Color(0.24, 0.435, 0.18), Color(0.205, 0.435, 0.185)][t] as Color) * k)
 	mat.set_shader_parameter("koyuluk", koyult(0.5))      # yalnız oyuncu gölgesi okur
-	mat.set_shader_parameter("hali", c.lerp(Color(0.3, 0.3, 0.34), 0.25).darkened(0.12))
+	mat.set_shader_parameter("dis", ([Color(0.45, 0.6, 0.22), Color(0.44, 0.55, 0.22), Color(0.385, 0.55, 0.205)][t] as Color) * k)
 
 static func _goal(root: Node3D, side: float) -> ShaderMaterial:
 	var white := _m(Color(0.97, 0.97, 0.97), 0.25, 0.15)
@@ -368,7 +366,7 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 				s += L
 			rows_info.append([d + float(T[3]) * 0.4, y, ti])
 	# alt tribün ön duvarı, ara geçit, üst tribün ön yüzü, en üst geçit
-	_band(gw, 0.0, -0.1, 2.27)
+	_band(gw, 0.0, -0.1, 1.3)
 	_ring(gt, LT_ROWS * 0.8, 13.0, 1.2 + LT_ROWS * 0.4, 1.2 + LT_ROWS * 0.4)
 	_band(gw, 13.0, 1.2 + LT_ROWS * 0.4, 9.4)
 	var top_y := 9.4 + UT_ROWS * 0.56
@@ -387,13 +385,15 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	stand_mat.set_shader_parameter("away_a", away_a)
 	stand_mat.set_shader_parameter("away_b", away_b)
 	stand_mat.set_shader_parameter("away_x", -(A0 - 3.0))
-	stand_mat.set_shader_parameter("light_k", koyult([0.72, 0.62, 0.6][t]))
+	stand_mat.set_shader_parameter("light_k", koyult([1.0, 0.92, 0.95][t]))
 	gr.instance(root, stand_mat)
 	var bm := ShaderMaterial.new()
 	bm.shader = load("res://shaders/basamak.gdshader")
 	bm.set_shader_parameter("merdiven", home_a.lerp(Color(0.62, 0.68, 0.74), 0.7))
 	gt.instance(root, bm)
-	gw.instance(root, _m(Color(0.05, 0.06, 0.09), 0.8))
+	var dm := _m(Color(0.6, 0.63, 0.7), 0.8)
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gw.instance(root, dm)
 	# tribün şerit ekranı (iki kat arası)
 	var rib := Geo.new()
 	_band(rib, 12.97, 7.62, 8.98, true, 0.25)
@@ -438,8 +438,9 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	rng.seed = 4242
 	var nl := _loop_n()
 	# 3.3: gündelik giysiler (koyu mont, kot, gri, bej, beyaz) ağırlıklı; takım rengi oranı daha az
-	var palette := [Color(0.82, 0.82, 0.8), Color(0.07, 0.07, 0.08), Color(0.24, 0.25, 0.29), Color(0.42, 0.36, 0.28), Color(0.16, 0.24, 0.4),
-		Color(0.45, 0.13, 0.13), Color(0.12, 0.2, 0.14), Color(0.55, 0.5, 0.42), Color(0.1, 0.12, 0.2), Color(0.35, 0.35, 0.36)]
+	# 3.36: tribün yayında açık renk kaynar: beyaz ve açık griler çoğunlukta, arada koyu montlar
+	var palette := [Color(0.95, 0.95, 0.94), Color(0.88, 0.89, 0.92), Color(0.97, 0.96, 0.93), Color(0.1, 0.1, 0.12), Color(0.72, 0.75, 0.82), Color(0.2, 0.28, 0.46),
+		Color(0.6, 0.18, 0.18), Color(0.9, 0.86, 0.76), Color(0.13, 0.15, 0.24), Color(0.5, 0.52, 0.56)]
 	var buf := PackedFloat32Array()
 	var n := 0
 	for R in rows_info:
@@ -471,19 +472,27 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 				if away:
 					col = away_a if r < 0.55 else (away_b if r < 0.68 else palette[rng.randi() % palette.size()])
 				else:
-					col = home_a if r < 0.42 else (home_b if r < 0.52 else palette[rng.randi() % palette.size()])
-				col = col * rng.randf_range(0.66, 1.0)
+					col = home_a.lightened(0.14) if r < 0.32 else (home_b if r < 0.46 else palette[rng.randi() % palette.size()])
+				col = col * rng.randf_range(0.78, 1.0)
 				var o := Vector3(pos.x, y - 0.06, pos.y)
 				buf.append_array([x.x, 0.0, z.x, o.x, x.y, 1.0, z.y, o.y, x.z, 0.0, z.z, o.z,
 					col.r, col.g, col.b, 1.0, rng.randf(), rng.randf(), rng.randf(), 1.0 if away else 0.0])
 				n += 1
-	# saha görevlileri: iki pano sırası arasında sarı yelekliler, köşelerde turuncu
+	# saha görevlileri: pano ile tribün arasındaki yürüyüş yolunda turuncu yelekliler, foto muhabirleri, koyu giysililer
 	var gor := PackedFloat32Array()
-	for x in range(-48, 49, 12):
-		gor.append_array([1.0, 0.0, 0.0, x + rng.randf_range(-1.5, 1.5), 0.0, 1.0, 0.0, 0.66, 0.0, 0.0, 1.0, -HZ - 5.7, 0.98, 0.8, 0.08, 1.0, rng.randf(), rng.randf() * 0.9, 0.0, 0.0])
-	for sx in [-1.0, 1.0]:
-		for z in range(-26, 34, 10):
-			gor.append_array([0.0, 0.0, -sx, sx * (HX + 5.6), 0.0, 1.0, 0.0, 0.5, sx, 0.0, 0.0, z + rng.randf_range(-1.5, 1.5), 0.98, 0.42, 0.12, 1.0, rng.randf(), rng.randf() * 0.9, 0.0, 0.0])
+	var yelek := [Color(1.0, 0.5, 0.2), Color(1.0, 0.5, 0.2), Color(0.12, 0.13, 0.2), Color(0.2, 0.4, 0.85), Color(0.95, 0.85, 0.15), Color(0.12, 0.13, 0.2)]
+	var yp := _loop(-1.5)
+	for j in yp.size() - 1:
+		var L2 := yp[j].distance_to(yp[j + 1])
+		var ad := int(L2 / 2.6)
+		for i in ad:
+			var q2 := yp[j].lerp(yp[j + 1], (i + rng.randf()) / ad)
+			if q2.y > HZ - 2.0 or rng.randf() < 0.18:
+				continue
+			var nr := nl[j].lerp(nl[j + 1], 0.5).normalized()
+			q2 += nr * rng.randf_range(-0.9, 0.9)
+			var yc: Color = yelek[rng.randi() % yelek.size()]
+			gor.append_array([-nr.y, 0.0, -nr.x, q2.x, 0.0, 1.35, 0.0, 0.0, nr.x, 0.0, -nr.y, q2.y, yc.r, yc.g, yc.b, 1.0, rng.randf(), rng.randf() * 0.9, 0.0, 0.0])
 	# yedek kulübesindeki oyuncular da kart olarak (takım renginde)
 	var yk := PackedFloat32Array()
 	for side in 2:
@@ -492,6 +501,11 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 			var col2: Color = home_a if side == 0 else away_a
 			yk.append_array([-1.0, 0.0, 0.0, cx - 2.7 + k * 0.9, 0.0, 1.0, 0.0, 0.12, 0.0, 0.0, -1.0, HZ + 3.25,
 				col2.r, col2.g, col2.b, 1.0, rng.randf(), rng.randf(), 0.0, float(side)])
+	# 3.36: ekranın alt kenarında, yakın taç çizgisinin dışındakiler: teknik direktörler, ısınan yedekler, foto muhabirleri (sırtları kameraya)
+	var kn := PackedFloat32Array()
+	for v in [[-13.0, 1.6, 0], [-9.0, 2.6, 2], [-5.5, 2.9, 2], [6.5, 2.7, 2], [9.5, 2.9, 2], [13.0, 1.5, 0], [0.8, 1.3, 3], [-30.0, 2.4, 4], [-26.5, 2.7, 4], [-23.0, 2.3, 4], [27.0, 2.4, 5], [30.0, 2.8, 5], [33.5, 2.3, 5], [-43.0, 2.6, 1], [44.0, 2.6, 1], [19.0, 3.0, 1], [-18.0, 3.0, 1]]:
+		var kc: Color = [Color(0.1, 0.11, 0.16), Color(1.0, 0.5, 0.2), Color(0.16, 0.18, 0.28), Color(0.1, 0.75, 0.7), home_a.lightened(0.2), away_a.lightened(0.2)][v[2]]
+		kn.append_array([1.6, 0.0, 0.0, v[0], 0.0, 1.55, 0.0, 0.0, 0.0, 0.0, 1.0, HZ + v[1], kc.r, kc.g, kc.b, 1.0, 1.0, rng.randf() * 0.9, 2.0, 0.0])
 	# 3.33: karışık sıra: akıcılık için seyirci azaltılınca (ilk n kart çizilir) boşluklar tribüne dağılır
 	# 3.34: yakın tribünün seyircisi ayrı ağda (oyun kamerasında hiç işlenmez)
 	var uz := []
@@ -501,7 +515,7 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	var cm := ShaderMaterial.new()
 	cm.shader = load("res://shaders/crowd.gdshader")
 	cm.set_shader_parameter("atlas", load("res://assets/saha/seyirci.png"))
-	cm.set_shader_parameter("light_k", koyult([0.72, 0.64, 0.62][tod()]))
+	cm.set_shader_parameter("light_k", koyult([1.05, 0.96, 1.0][tod()]))
 	var mms := []
 	for k in 2:
 		var sira: Array = uz if k == 0 else yn
@@ -531,6 +545,28 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 		mms.append(mm)
 		if k == 1:
 			out.yakin.append(mmi)
+	var kmm := MultiMesh.new()
+	kmm.transform_format = MultiMesh.TRANSFORM_3D
+	kmm.use_colors = true
+	kmm.use_custom_data = true
+	kmm.mesh = mms[0].mesh
+	kmm.instance_count = kn.size() / 20
+	kmm.buffer = kn
+	var kmi := MultiMeshInstance3D.new()
+	kmi.multimesh = kmm
+	kmi.material_override = cm
+	kmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	kmi.visible = false
+	root.add_child(kmi)
+	var ta := Geo.new()          # teknik alan kesik çizgileri
+	for sx in [-1.0, 1.0]:
+		for i in 8:
+			var x0: float = sx * (6.0 + i * 1.3)
+			ta.quad(Vector3(x0, 0.012, HZ + 1.0), Vector3(x0 + 0.7, 0.012, HZ + 1.0), Vector3(x0 + 0.7, 0.012, HZ + 1.12), Vector3(x0, 0.012, HZ + 1.12), Vector3.UP)
+	var tm := _m(Color(0.95, 0.95, 0.92))
+	tm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ta.instance(root, tm)
+	out["yayin"] = [kmi]
 	out["crowd"] = cm
 	out["fans"] = n
 	out["fans_mm"] = mms
@@ -664,120 +700,58 @@ static func _pano_mat(sira: float, akis := 0.0) -> ShaderMaterial:
 	return m
 
 static func _boards(root: Node3D, out: Dictionary) -> void:
+	# 3.36: sahayı çepeçevre dönen, köşeleri yuvarlak tek LED pano (yakın kenar oyunda gizli)
 	var on := _pano_mat(0.0)
-	var led := _pano_mat(5.0, 0.035)
 	var arka := _m(Color(0.06, 0.065, 0.08), 0.8)
-	const PH := 1.15
-	for yan in [-1.0, 0.0, 1.0]:          # uzak kenar, kale arkaları, yakın kenar
-		var g := Geo.new()
-		var k := Geo.new()
-		if yan != 0.0:
-			var z: float = yan * (HZ + 4.0)
-			var x0 := HX + 1.5
-			# yazı sahadan bakınca soldan sağa okunur; pano hafif geriye yatık
-			g.quad(Vector3(yan * x0, 0.03, z), Vector3(-yan * x0, 0.03, z), Vector3(-yan * x0, PH, z + yan * 0.16), Vector3(yan * x0, PH, z + yan * 0.16), Vector3(0, 0.1, -yan).normalized(), 0.0, x0 * 2.0 / 16.0, 1.0, 0.0)
-			k.quad(Vector3(-x0, PH, z + yan * 0.16), Vector3(x0, PH, z + yan * 0.16), Vector3(x0, 0.0, z + yan * 0.5), Vector3(-x0, 0.0, z + yan * 0.5), Vector3(0, 0.4, yan).normalized())
-		else:
-			for s in [-1.0, 1.0]:
-				var x: float = s * (HX + 3.6)
-				g.quad(Vector3(x, 0.03, -s * 28.0), Vector3(x, 0.03, s * 28.0), Vector3(x + s * 0.16, PH, s * 28.0), Vector3(x + s * 0.16, PH, -s * 28.0), Vector3(-s, 0.1, 0).normalized(), 0.0, 3.5, 1.0, 0.0)
-				k.quad(Vector3(x + s * 0.16, PH, -28.0), Vector3(x + s * 0.16, PH, 28.0), Vector3(x + s * 0.5, 0.0, 28.0), Vector3(x + s * 0.5, 0.0, -28.0), Vector3(s, 0.4, 0).normalized())
-		var a := g.instance(root, on)
-		var b := k.instance(root, arka)
-		if yan > 0.0:
-			out.yakin.append(a)
-			out.yakin.append(b)
-	var lg := Geo.new()
-	_band(lg, -0.03, 2.25, 0.85, true, 1.0 / 18.0)
-	lg.instance(root, led)
-	out["boards"] = [on, led]
+	const PH := 1.0
+	var p := _loop(PANO_D)
+	var n := _loop_n()
+	var g := [Geo.new(), Geo.new()]
+	var k := [Geo.new(), Geo.new()]
+	var s := 0.0
+	for j in range(p.size() - 2, -1, -1):          # ters yönde: yazı sahadan soldan sağa okunur
+		var a := p[j + 1]
+		var b := p[j]
+		var L := a.distance_to(b)
+		if L < 0.001:
+			continue
+		var i := 1 if (a.y + b.y) * 0.5 > HZ - 1.0 else 0
+		var na := n[j + 1]
+		var nb := n[j]
+		var nn := -(na + nb).normalized()
+		(g[i] as Geo).quad(_v3(a, 0.02), _v3(b, 0.02), _v3(b + nb * 0.1, PH), _v3(a + na * 0.1, PH), Vector3(nn.x, 0.1, nn.y).normalized(), -s / 16.0, -(s + L) / 16.0, 1.0, 0.0)
+		(k[i] as Geo).quad(_v3(a + na * 0.1, PH), _v3(b + nb * 0.1, PH), _v3(b + nb * 0.45, 0.0), _v3(a + na * 0.45, 0.0), Vector3(-nn.x, 0.4, -nn.y).normalized())
+		s += L
+	for i in 2:
+		var x := (g[i] as Geo).instance(root, on)
+		var y := (k[i] as Geo).instance(root, arka)
+		out["pano_arka%d" % i] = y
+		if i == 1:
+			out.yakin.append(x)
+			out.yakin.append(y)
+	# kale yanlarında çimde yatan reklam halıları (yayın kamerasından düz okunur)
+	for r in 2:
+		var hg := Geo.new()
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var zc: float = sz * (10.6 if r == 0 else 15.2)
+				var xa: float = sx * (HX + 0.9)
+				var xb: float = sx * (HX + 2.0)
+				var w := 2.15
+				# sağ kalede yazı uzaktan yakına, solda yakından uzağa akar
+				hg.quad(Vector3(xa, 0.02, zc - sx * w), Vector3(xa, 0.02, zc + sx * w), Vector3(xb, 0.09, zc + sx * w), Vector3(xb, 0.09, zc - sx * w), Vector3.UP, 0.0, 0.25, 1.0, 0.0)
+		var hm := _pano_mat(4.0 if r == 0 else 1.0)
+		hm.render_priority = 1
+		hg.instance(root, hm)
+	out["boards"] = [on]
 	out["pano"] = on
-
-## Sahaya düşmüş konfeti: tek çizimde yüzlerce küçük renkli kâğıt (gölgesiz, ışıksız)
-static func _konfeti(root: Node3D, out: Dictionary) -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = 77
-	var renk := [Color(0.95, 0.25, 0.25), Color(0.25, 0.85, 0.5), Color(0.3, 0.55, 1.0), Color(0.95, 0.95, 0.95)]
-	if fan_colors.size() > 1:
-		renk[0] = (fan_colors[0] as Color).lightened(0.25)
-		renk[1] = (fan_colors[1] as Color)
-	var qm := PlaneMesh.new()
-	qm.size = Vector2(0.17, 0.09)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = qm
-	mm.instance_count = 700
-	for i in 700:
-		# çoğu kale önlerinde ve uzak taç boyunca
-		var p := Vector3(r.randf_range(-HX, HX), 0.02, r.randf_range(-HZ, HZ))
-		if i % 10 < 5:
-			p = Vector3((1.0 if i % 2 == 0 else -1.0) * (HX + 3.0 - absf(r.randfn(0.0, 9.0))), 0.02, r.randfn(-8.0, 17.0))
-		elif i % 10 < 8:
-			p.z = -HZ - 3.0 + absf(r.randfn(0.0, 8.0))
-		p.x = clampf(p.x, -HX - 3.2, HX + 3.2)
-		p.z = clampf(p.z, -HZ - 3.2, HZ + 3.2)
-		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(0.6, 1.2)), p))
-		mm.set_instance_color(i, renk[r.randi() % 4])
-	var mi := MultiMeshInstance3D.new()
-	mi.multimesh = mm
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	mi.material_override = m
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(mi)
-	out["konfeti"] = mi
-
-## Tribün meşaleleri: turuncu ve takım renginde yükselen duman (birkaç yumuşak levha)
-static func _duman(root: Node3D, out: Dictionary) -> void:
-	var sh := Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled;
-uniform sampler2D cim : filter_linear_mipmap, repeat_enable;
-uniform vec3 renk : source_color = vec3(1.0, 0.5, 0.2);
-uniform float evre = 0.0;
-void vertex() {
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], vec4(0.0, 1.0, 0.0, 0.0), INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-}
-void fragment() {
-	vec2 p = vec2(UV.x - 0.5, 1.0 - UV.y);
-	float t = TIME * 0.06 + evre;
-	float n = texture(cim, vec2(p.x * 0.24 + evre, UV.y * 0.2 + t)).r * 0.65 + texture(cim, vec2(p.x * 0.6 - t * 0.3, UV.y * 0.5 + t * 1.6)).r * 0.35;
-	float g = mix(0.05, 0.42, pow(p.y, 0.7));
-	float x = abs(p.x + (n - 0.5) * 0.35 * p.y - 0.12 * p.y) / g;
-	float a = (1.0 - smoothstep(0.25, 1.0, x)) * smoothstep(0.0, 0.04, p.y) * (1.0 - smoothstep(0.45, 1.0, p.y)) * smoothstep(0.3, 0.62, n + 0.12);
-	float ates = exp(-(p.x * p.x * 900.0 + p.y * p.y * 260.0));
-	ALBEDO = mix(renk * (0.55 + 0.7 * n), vec3(1.0, 0.86, 0.6), clamp(ates * 1.6, 0.0, 1.0));
-	ALPHA = clamp(a * 0.62 + ates, 0.0, 0.95);
-}
-"""
-	var q := QuadMesh.new()
-	q.size = Vector2(7.0, 11.0)
-	q.center_offset = Vector3(0, 5.5, 0)
-	var c1: Color = fan_colors[0] if fan_colors.size() > 0 else Color(0.2, 0.4, 1.0)
-	var i := 0
-	for y in [Vector3(-46, 2.6, -B0 - 2.2), Vector3(-17, 3.0, -B0 - 3.0), Vector3(20, 2.6, -B0 - 2.2), Vector3(47, 3.0, -B0 - 3.0), Vector3(-A0 - 3.0, 3.0, -16), Vector3(A0 + 3.0, 3.0, -16)]:
-		var m := ShaderMaterial.new()
-		m.shader = sh
-		m.set_shader_parameter("cim", load("res://assets/saha/cim.png"))
-		m.set_shader_parameter("renk", Color(1.0, 0.48, 0.2) if i % 2 == 0 else c1.lerp(Color(0.8, 0.8, 0.85), 0.45))
-		m.set_shader_parameter("evre", i * 0.37)
-		var mi := MeshInstance3D.new()
-		mi.mesh = q
-		mi.material_override = m
-		mi.position = y
-		mi.extra_cull_margin = 6.0
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mi)
-		i += 1
 
 ## Yayın kamerası ana tribünün önünde durur: yakın kenarın panoları, yedek kulübesi ve seyircisi oyunda çizilmez
 static func yakin_goster(st: Dictionary, on: bool) -> void:
 	for n in st.yakin:
 		(n as Node3D).visible = on
+	for n in st.yayin:
+		(n as Node3D).visible = not on
 
 static func _screens(root: Node3D, out: Dictionary) -> void:
 	var screens := []

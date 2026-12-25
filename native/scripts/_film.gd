@@ -14,7 +14,30 @@ func _run() -> void:
 	root.add_child(m)
 	m.rng.seed = 5
 	seed(5)
-	if b == "mac":
+	if b == "korner":
+		# korner: nişan (insan), orta, sonra bilgisayar oynar
+		m.skip_intro()
+		m.hud.touch_root.visible = false
+		for i in 260:
+			await physics_frame
+		for z in [1.0, -1.0]:
+			m.human_team = 0
+			m.state = "play"
+			m._begin_restart("corner", 0, Vector3(m.opp_goal(0).x - m.dir_of(0) * 0.3, 0, z * (m.HZ - 0.3)))
+			for i in 150:
+				m.hud.touch_stick = Vector2(0.45 * sin(i * 0.06), 0.35 * cos(i * 0.05)) if i > 30 else Vector2.ZERO
+				await physics_frame
+			m.hud.touch_stick = Vector2.ZERO
+			Input.action_press("lob")
+			await physics_frame
+			await physics_frame
+			Input.action_release("lob")
+			m.human_team = -1
+			for i in 330:
+				await physics_frame
+				if m.state in ["goal", "replay"] and i > 200:
+					break
+	elif b == "mac":
 		# bilgisayar oynar; ekranda insan oynuyormuş gibi işaretler (yalnız görüntü: fizik adımından önce geri alınır)
 		m.skip_intro()
 		m.hud.touch_root.visible = OS.get_environment("DOK") == "1"
@@ -33,7 +56,7 @@ func _run() -> void:
 						bd = p.position.distance_to(m.ball.position)
 						sec = p
 			for p in m.teams[0]:
-				p.ring.visible = p == sec and m.state in ["play", "restart"]
+				pass
 			m.controlled = sec
 			m.hud._update_tag(m, sec)
 			m.hud.touch_root.visible = OS.get_environment("DOK") == "1"

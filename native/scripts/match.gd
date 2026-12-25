@@ -34,6 +34,7 @@ var scorers: Array = []
 
 var holder: Footballer = null
 var referee: Footballer
+var yan_hakem: Array = []             # 3.36: iki yardımcı hakem (uzak ve yakın taç çizgisi); ofsayt çizgisini izler
 var last_touch: Footballer = null
 var last_kicker: Footballer = null
 var kick_lock := 0.0
@@ -139,12 +140,15 @@ func _ready() -> void:
 	PlayerModel.golge_ac = true
 	stadium_st = Stadium.build(self, GS.quality)
 	Stadium.saha_renk(PlayerModel.golge_mat())
+	PlayerModel.golge_mat().set_shader_parameter("koyuluk", [0.5, 0.54, 0.6][clampi(GS.time_of_day, 0, 2)])
+	PlayerModel.golge_mat().set_shader_parameter("boy", [1.0, 1.0, 0.6][clampi(GS.time_of_day, 0, 2)])
 	var gy: Vector3 = stadium_st.sun.global_basis.z
 	Ball.gunes = -Vector2(gy.x, gy.z) / maxf(gy.y, 0.2)
 	Stadium.fan_colors = []
 	crowd_mat = stadium_st.crowd
-	team_data[0] = Teams.kit_for(GS.home_team, false)
-	team_data[1] = Teams.match_kit(GS.home_team, GS.away_team)
+	var formalar: Array = GS.maclik_formalar()
+	team_data[0] = formalar[0]
+	team_data[1] = formalar[1]
 	for t in 2:
 		styles[t] = team_data[t].get("style", "balanced")
 	if human_team >= 0 and GS.user_style != "":
@@ -246,6 +250,15 @@ func _spawn_teams() -> void:
 		"look": {"skin": 1, "hair_color": 4, "hair_style": 1, "beard": 0.0, "height": 1.0}}, _ref_kit(), {})
 	referee.name = "Hakem"
 	referee.position = Vector3(-6, 0, 10)
+	for k in 2:
+		var y := Footballer.new()
+		add_child(y)
+		y.setup(2, 1 + k, {"role": "REF", "name": "Yardımcı", "number": 0, "stats": {}, "slot": Vector2.ZERO,
+			"look": {"skin": k, "hair_color": 1 + k, "hair_style": 2 + k, "beard": 0.0, "height": 0.99}}, _ref_kit(), {})
+		y.name = "Yardimci%d" % k
+		y.position = Vector3(-20.0 + 40.0 * k, 0, (HZ + 0.9) * (-1.0 if k == 0 else 1.0))
+		y.facing = 0.0 if k == 0 else PI
+		yan_hakem.append(y)
 	# yedeklerin forması da şimdiden dizilir (değişiklikte kare atlamasın)
 	for t in 2:
 		for d in bench[t]:
@@ -332,9 +345,11 @@ func formation_pos(p: Footballer, kickoff := false) -> Vector3:
 		tx = clampf(tx, -24.0, 47.0)
 	tx = clampf(tx, -HX + 2.0, HX - 3.0)
 	# Yanal kayma: top hangi kanattaysa takım o tarafa yığılır
-	var width := (1.0 if poss else 0.7) + (0.1 if st == "wing" and poss else 0.0) - (0.05 if st == "counter" and opp_poss else 0.0)
+	# 3.36: hücumda kanatlar çizgiye açılır (eskiden iki takım da ortada toplanıyordu)
+	# son bölgede ters kanat içeri, arka direğe girer
+	var width := (lerpf(1.2, 0.92, clampf((bx - 20.0) / 14.0, 0.0, 1.0)) if poss else 0.72) + (0.1 if st == "wing" and poss else 0.0) - (0.05 if st == "counter" and opp_poss else 0.0)
 	width *= 1.0 + tac(p.team, "genislik") * (0.16 if poss else 0.1)
-	var side := 0.3 if poss else 0.5
+	var side := 0.22 if poss else 0.5
 	var tz := sz * width + ball.position.z * d * side
 	tz = clampf(tz, -HZ + 2.5, HZ - 2.5)
 	# Kendi takım savunma çizgisine göre ofsayt sınırı: forvetler son defansın gerisinde bekler.
@@ -568,6 +583,10 @@ func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = n
 		toward = (Vector3(opp_goal(team).x * 0.85, 0, 0) - pos).normalized()
 	taker.position = pos - toward * (0.55 if kind != "throw_in" else 0.3)
 	taker.facing = atan2(toward.x, toward.z)
+	if kind == "corner":
+		# 3.36: atıcı topun yanında, birkaç adım geride bekler; vuruşta (kamera kesilirken) topun başına geçer
+		taker.position = pos + Vector3(-dir_of(team) * 2.7, 0, -signf(pos.z) * 0.1)
+		taker.facing = atan2(pos.x - dir_of(team) * 1.0 - taker.position.x, -signf(pos.z) * 1.6)
 	taker.vel = Vector3.ZERO
 	var opp := 1 - team
 	var keep := 9.15 if kind in ["corner", "free_kick", "goal_kick", "kickoff"] else 2.5
@@ -593,6 +612,17 @@ func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = n
 			var gd := dist2d(pos, opp_goal(team))
 			if gd < 33.0 and absf(pos.z) < 27.0:
 				_build_wall(team, pos)
+				# 3.36: vuruşun arkasındaki kamerayla atıcının arasında kimse durmasın
+				var arka := flat(pos - opp_goal(team)).normalized()
+				var yana := arka.cross(Vector3.UP)
+				for p in players:
+					if p == taker or p.role == "GK":
+						continue
+					var r := flat(p.position - pos)
+					var yl := r.dot(yana)
+					if r.dot(arka) > -1.0 and r.dot(arka) < 16.0 and absf(yl) < 4.5:
+						p.position += yana * ((4.5 if yl >= 0.0 else -4.5) - yl) + arka * -3.0 * float(p.team != team)
+						p.position = _clamp_pitch(p.position, 0.6)
 	if human_team == team:
 		_set_controlled(taker)
 	elif human_team >= 0:
@@ -602,8 +632,11 @@ func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = n
 		hud.banner(names.get(kind, ""), 1.2)
 	pen_dive = 0.0
 	pen_guess = [-1.0, 0.0, 1.0, -1.0, 1.0][rng.randi() % 5]
+	if kose_cizgi:
+		kose_cizgi.visible = false
 	if kind == "corner":
 		stats.corners[team] += 1
+		kose_hedef = Vector3(opp_goal(team).x - dir_of(team) * 8.0, 0, signf(pos.z) * 1.0)
 
 func _place_corner(team: int) -> void:
 	var g := opp_goal(team)
@@ -616,6 +649,11 @@ func _place_corner(team: int) -> void:
 	for i in mini(spots.size(), att.size()):
 		var s: Vector3 = spots[i]
 		att[i].position = Vector3(g.x - dir_of(team) * absf(s.x), 0, s.z)
+	# kısa korner seçeneği: bir arkadaş köşeye yakın bekler (PAS düğmesi)
+	if att.size() > spots.size():
+		var kisa: Footballer = att[att.size() - 1]
+		kisa.position = restart_pos + Vector3(-dir_of(team) * 7.5, 0, -signf(restart_pos.z) * 5.0)
+		kisa.facing = atan2(restart_pos.x - kisa.position.x, restart_pos.z - kisa.position.z)
 	var defs: Array = teams[1 - team].duplicate()
 	for i in range(1, defs.size()):
 		if i - 1 < att.size() and i <= 6:
@@ -652,7 +690,7 @@ func _restart_update(delta: float) -> void:
 		ball.position = taker.position + taker.forward() * 0.1 + Vector3(0, 2.0, 0)
 	ball.vel = Vector3.ZERO
 	ball.sifirla()
-	var wait := 1.6 if restart_kind == "penalty" else (1.2 if restart_kind == "corner" else 0.7)
+	var wait := 1.6 if restart_kind == "penalty" else (1.2 if restart_kind in ["corner", "goal_kick"] else 0.7)
 	if restart_kind == "penalty" and human_team >= 0 and taker.team != human_team:
 		var st2 := _stick()
 		if st2.length() > 0.4:
@@ -661,7 +699,16 @@ func _restart_update(delta: float) -> void:
 		return
 	if taker.team == human_team:
 		var stick := _stick()
-		if stick.length() > 0.2:
+		if restart_kind == "corner":
+			# 3.36: korner nişanı: analog hedefi ceza sahasında gezdirir, çizgi topun yolunu gösterir
+			var gk := opp_goal(taker.team)
+			var dk := dir_of(taker.team)
+			if stick.length() > 0.15:
+				kose_hedef += stick * 11.0 * delta
+			kose_hedef.x = gk.x - dk * clampf(absf(gk.x - kose_hedef.x), 2.5, 19.0)
+			kose_hedef.z = clampf(kose_hedef.z, -17.0, 17.0)
+			_kose_ciz()
+		elif stick.length() > 0.2:
 			taker.turn_toward(stick, 3.0, delta)
 		var timeout := state_t > 12.0
 		if restart_kind == "penalty":
@@ -695,14 +742,16 @@ func _restart_update(delta: float) -> void:
 			if Input.is_action_just_pressed(a):
 				act = a
 		if timeout:
-			act = "pass_ball"
+			act = "pass_ball" if restart_kind != "corner" else "lob"
 		if act == "":
 			return
 		_restart_go()
 		if act == "shoot" and restart_kind == "free_kick" and dist2d(taker.position, opp_goal(taker.team)) < 32.0:
 			fk_shot = not wall.is_empty()
 			_human_shoot(0.75)
-		elif restart_kind == "corner" or (restart_kind == "throw_in" and act == "lob"):
+		elif restart_kind == "corner" and act != "pass_ball":
+			_cross(taker, Vector3.ZERO, kose_hedef)
+		elif restart_kind == "throw_in" and act == "lob":
 			_cross(taker, _stick())
 		else:
 			_human_pass(act)
@@ -727,8 +776,55 @@ func _restart_update(delta: float) -> void:
 			_:
 				_ai_pass(taker, true)
 
+## Korner nişan çizgisi: topun gideceği yay, hedefe doğru silinen ince turkuaz şerit ve yerde hedef halkası
+var kose_hedef := Vector3.ZERO
+var kose_cizgi: MeshInstance3D = null
+func _kose_ciz() -> void:
+	if kose_cizgi == null:
+		kose_cizgi = MeshInstance3D.new()
+		kose_cizgi.mesh = ImmediateMesh.new()
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		kose_cizgi.material_override = m
+		kose_cizgi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		kose_cizgi.extra_cull_margin = 60.0
+		add_child(kose_cizgi)
+	kose_cizgi.visible = true
+	var im: ImmediateMesh = kose_cizgi.mesh
+	im.clear_surfaces()
+	var a := Vector3(ball.position.x, 0.15, ball.position.z)
+	var yol := flat(kose_hedef - a)
+	var h := yol.length() * 0.17
+	var yan := yol.normalized().cross(Vector3.UP) * 0.022
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in 33:
+		var t := i / 32.0 * 0.62                    # yayın yalnız ilk yarısı: gerisi kestirilir
+		var p := a + yol * t + Vector3.UP * (4.0 * h * t * (1.0 - t))
+		im.surface_set_color(Color(0.35, 0.85, 1.0, 0.9 * (1.0 - t / 0.62)))
+		im.surface_add_vertex(p - yan * (1.0 + t * 3.0))
+		im.surface_set_color(Color(0.35, 0.85, 1.0, 0.9 * (1.0 - t / 0.62)))
+		im.surface_add_vertex(p + yan * (1.0 + t * 3.0))
+	im.surface_end()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in 33:
+		var w := i / 32.0 * TAU
+		var y := Vector3(cos(w), 0, sin(w))
+		for r in [0.95, 1.2]:
+			im.surface_set_color(Color(0.35, 0.9, 1.0, 0.8))
+			im.surface_add_vertex(Vector3(kose_hedef.x, 0.03, kose_hedef.z) + y * r)
+	im.surface_end()
+
 func _restart_go() -> void:
 	var taker := restart_taker
+	if kose_cizgi:
+		kose_cizgi.visible = false
+	if restart_kind == "corner":
+		var yk := flat(kose_hedef - restart_pos).normalized()
+		taker.position = restart_pos - yk * 0.55
+		taker.facing = atan2(yk.x, yk.z)
 	state = "play"
 	state_t = 0.0
 	holder = taker
@@ -1629,18 +1725,18 @@ func _check_offside(passer: Footballer, q: Footballer) -> Footballer:
 		return q
 	return null
 
-func _cross(p: Footballer, stick: Vector3) -> void:
+func _cross(p: Footballer, stick: Vector3, nokta := Vector3.INF) -> void:
 	var g := opp_goal(p.team)
-	if _hazirla(p, flat(g - Vector3(dir_of(p.team) * 9.0, 0, 0) - p.position), _cross.bind(p, stick)):
+	if _hazirla(p, flat(g - Vector3(dir_of(p.team) * 9.0, 0, 0) - p.position), _cross.bind(p, stick, nokta)):
 		return
-	var box_target := Vector3(g.x - dir_of(p.team) * rng.randf_range(6.0, 11.0), 0, rng.randf_range(-4.0, 4.0))
+	var box_target := Vector3(g.x - dir_of(p.team) * rng.randf_range(6.0, 11.0), 0, rng.randf_range(-4.0, 4.0)) if nokta == Vector3.INF else nokta
 	var best: Footballer = null
 	var bs := -INF
 	for q in teams[p.team]:
 		if q == p or q.role == "GK":
 			continue
 		var in_box := absf(q.position.x - g.x) < 17.0 and absf(q.position.z) < 18.0
-		var sc: float = (8.0 if in_box else 0.0) - dist2d(q.position, box_target) * 0.3 + q.stat("shooting") * 2.0
+		var sc: float = (8.0 if in_box else 0.0) - dist2d(q.position, box_target) * (0.3 if nokta == Vector3.INF else 2.0) + q.stat("shooting") * 2.0
 		if stick.length() > 0.3:
 			sc += flat(q.position - p.position).normalized().dot(stick.normalized()) * 4.0
 		if sc > bs:
@@ -1661,7 +1757,7 @@ func _cross(p: Footballer, stick: Vector3) -> void:
 		var bt := best.position
 		for it in 2:
 			sol = _lob_solve(dist2d(ball.position, bt), ang_d, 1.6)
-			bt = _clamp_pitch(best.position + flat(best.vel) * minf(sol.y, 1.4) * 0.75, 1.0)
+			bt = _clamp_pitch(best.position + flat(best.vel) * minf(sol.y, 1.4) * 0.75, 1.0) if nokta == Vector3.INF else nokta
 		box_target = bt
 		pass_pt = bt
 	var cerr: float = (1.15 - p.stat("passing")) * (0.7 if p.team == human_team else 4.0)
@@ -2610,10 +2706,22 @@ func _ai_update(delta: float) -> void:
 		elif holder != null and holder.team != p.team:
 			if p == pressers[p.team] or p == second_press:
 				var g := own_goal(p.team)
-				target = holder.position + holder.vel * 0.3 + flat(g - holder.position).normalized() * 1.1
-				sprint = dist2d(p.position, holder.position) > 4.5 - 1.6 * tac(p.team, "baski")
-				if not sprint and dist2d(p.position, holder.position) < 3.2:
-					target = p.position.lerp(target, 0.85)
+				var hd := dist2d(p.position, holder.position)
+				var kale := flat(g - holder.position).normalized()
+				sprint = hd > 4.5 - 1.6 * tac(p.team, "baski")
+				# 3.36: önce kale tarafında 1.7 m'de karşılar, sonra topun yanından girer; koşan rakibe omuz verip yanında koşar.
+				# Eskiden doğrudan top sahibinin gövdesine yürüyor, iki oyuncu iç içe kalıyordu.
+				if p.saril_t < -0.55 and hd < 2.6 and rng.randf() < delta * 2.6:
+					p.saril_t = rng.randf_range(0.7, 1.2)
+				var hv := flat(holder.vel)
+				if p.saril_t > 0.0 and hd < 3.0:
+					var ileri := hv.normalized() if hv.length() > 1.5 else holder.forward()
+					var yan := ileri.cross(Vector3.UP)
+					yan *= 1.0 if flat(p.position - holder.position).dot(yan) >= 0.0 else -1.0
+					target = holder.position + yan * 0.76 + ileri * 0.22 + hv * 0.24
+					sprint = hv.length() > 5.0
+				else:
+					target = holder.position + hv * 0.35 + kale * 1.7
 				if dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and rng.randf() < delta / float(diff.react if p.team != human_team else 0.4) * (0.3 if holder.team == human_team else 0.55):
 					if rng.randf() < 0.08 and not _in_own_box(p, holder.position):
 						p.facing = atan2(holder.position.x - p.position.x, holder.position.z - p.position.z)
@@ -2651,7 +2759,7 @@ func _ai_update(delta: float) -> void:
 	if human_team >= 0:
 		var show := holder != null and holder == controlled and state == "play"
 		for q in teams[human_team]:
-			q.set_call(show and q.wants_ball and q != controlled)
+			q.set_call(cam_mode != 0 and show and q.wants_ball and q != controlled)
 
 func _nearest_attacker(p: Footballer) -> Footballer:
 	var best: Footballer = null
@@ -2730,14 +2838,14 @@ func _support_run(p: Footballer, base: Vector3, rank: int, delta: float) -> Vect
 		return spot
 	var t := base
 	var wide := absf(p.slot.y) >= 17.0 and p.role != "DEF"
-	# 3) Koşu başlat: top sahibi rahat ve ileri bakabiliyor, oyuncu çizgide (ofsaytta değil), arkada alan var
+	# 3) Koşu başlat (3.36: karşılayan rakip artık 1.7 m'de durduğu için sınır 1.2 m; kanat koşusu daha sık): top sahibi rahat ve ileri bakabiliyor, oyuncu çizgide (ofsaytta değil), arkada alan var
 	if p.run_cd <= 0.0 and p.role != "DEF" and (p.role == "FWD" or wide or p.slot.x > -12.0):
 		var room := line < 42.0 and line > bx + 4.0
 		var ready := prx <= line + 0.2 and prx > line - (18.0 if p.role == "FWD" else 10.0)
-		var calm := _nearest_opp_dist(holder) > 1.7 and holder.role != "GK" and bx > -25.0
+		var calm := _nearest_opp_dist(holder) > 1.2 and  holder.role != "GK" and bx > -25.0
 		var att_k := tac(p.team, "katilim")
-		var rate := (1.2 if p.role == "FWD" else 0.35) * (1.4 if styles[p.team] == "counter" else 1.0) * (1.0 + 0.6 * att_k)
-		if room and ready and calm and _runners(p.team) < (3 if att_k > 0.4 else 2) and rng.randf() < rate * delta:
+		var rate := (1.4 if p.role == "FWD" else (0.6 if wide else 0.35)) * (1.4 if styles[p.team] == "counter" else 1.0) * (1.0 + 0.6 * att_k)
+		if room and ready and calm and _runners(p.team) < 3 and rng.randf() < rate * delta:
 			p.run_t = rng.randf_range(2.0, 2.8)
 			var gx := minf(line + rng.randf_range(9.0, 15.0), 45.0)
 			var gz: float
@@ -2897,14 +3005,14 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 			_pass_to(p, bp.q, "pass_ball", 0.4, bp.plan)
 			return
 	if dist_g < 36.0 and angle_ok:
-		var shoot_p := 0.22 + (36.0 - dist_g) * 0.05
+		var shoot_p := 0.31 + (36.0 - dist_g) * 0.052      # 3.36: karşılayan savunmacı şutu azaltmıştı
 		if dist_g > 24.0:
 			shoot_p *= 0.45   # 3.19: YZ uzaktan daha seçici şut atar (önceden şutların yarısı 25 m+ idi)
 		if _lane_safety(p.position, g, 1 - p.team) < 0.4:
 			shoot_p *= 0.6
 		# 3.29: önü boş ve baskı yoksa ceza sahası dışından şut yerine topu içeri sürer
 		if dist_g > 17.0 and space and pressure > 3.0:
-			shoot_p *= 0.3
+			shoot_p *= 0.4
 		if rng.randf() < shoot_p:
 			_ai_shoot(p, clampf(0.5 + dist_g * 0.022, 0.55, 0.98))
 			return
@@ -3691,6 +3799,7 @@ func _ip_bodies() -> Array:
 	var a: Array = players.duplicate()
 	if referee:
 		a.append(referee)
+	a.append_array(yan_hakem)
 	return a
 
 func _interp_restore() -> void:
@@ -3755,7 +3864,7 @@ func _cull_poses() -> void:
 		var boy := camera.global_position.distance_to(c) * tk
 		# havadan çekimde birkaç oyuncunun ayrıntılı takımı önceden çizilir: gölgelendiriciler yakın çekime hazır olsun (ilk karelerde kararma)
 		var isin: bool = state == "intro" and p.index < 4 and state_t < 3.2
-		p.model.yakin(vis and boy < (3.7 if p.model.yakin_mi else 3.3) or isin, isin)
+		p.model.yakin(vis and boy < (3.7 if p.model.yakin_mi else 3.3) or isin, isin, boy > (8.5 if p.model.uzak_mi else 9.0))
 		# 3.31: yüz ifadesi ve kumaş dalgası yalnız yüzü seçilecek kadar yakın çekimde
 		p.model.near_cam = p.model.yakin_mi
 
@@ -3763,16 +3872,27 @@ func _cull_poses() -> void:
 ## yeniden kurulmaz. Değişiklik oyun durduğunda (taç, korner, gol) yapılır ki göze çarpmasın.
 ## 3.34: yayın kamerasında yakın kenarın panoları, kulübesi ve seyircisi görüntüyü kapatmasın (ve işlenmesin)
 var _yakin_gor := true
-const YAKIN_KES := 28.5
+const YAKIN_KES := 46.0
+const YAY_Y := 29.0
+const YAY_Z := 82.0
+const YAY_X := 33.0
+const YAY_FOV := 18.2
+var cam_yay := Vector3.INF
 func _yakin_tribun() -> void:
 	# oyunun durumuna değil kameranın duruşuna bakılır: top taca/kornere çıkınca ("out") tribün geri gelip ekranı karartıyordu
-	var on := not (cam_mode == 0 and camera.position.z > HZ - 10.0 and absf(camera.rotation.y) < 0.01 and absf(camera.rotation.x + deg_to_rad(19.7)) < 0.01)
+	var on := not (cam_mode == 0 and absf(camera.position.z - YAY_Z) < 0.01 and absf(camera.position.y - YAY_Y) < 0.01)
 	if on != _yakin_gor:
 		_yakin_gor = on
 		Stadium.yakin_goster(stadium_st, on)
 	# 3.35: taç çizgisinde kamera yakın tribünün içine kadar geriler; koltuk ve basamaklar tek ağ olduğundan yakın kesme düzlemi
 	# ekranın altındaki çimin (30 m) hemen önüne alınır (eskiden korner ve taçta ekran ~0.8 sn kararıyordu)
-	camera.near = 0.08 if on else YAKIN_KES * camera.position.y / 15.7
+	camera.near = 0.08 if on else YAKIN_KES
+	# korner kamerası tribünün içinden bakar: önündeki duvar yakın düzlemle kesilir, panoların sırtı çizilmez
+	var kose := on and state == "restart" and restart_kind == "corner" and absf(camera.position.z) > HZ + 3.0
+	if kose:
+		camera.near = 5.55
+	(stadium_st.pano_arka0 as Node3D).visible = not kose
+	(stadium_st.pano_arka1 as Node3D).visible = on and not kose
 
 var _hiz_oz := 0
 var _hiz_ist := 0
@@ -3990,22 +4110,57 @@ func _move_all(delta: float) -> void:
 		p.position.y = 0.0
 		p.position.x = clampf(p.position.x, -HX - 3.0, HX + 3.0)
 		p.position.z = clampf(p.position.z, -HZ - 2.5, HZ + 2.5)
-	# Basit ayrışma (oyuncular iç içe geçmesin)
+	_temas(delta)
+	for p in players:
+		p.tick(delta)
+
+## 3.36 gövde teması: oyuncular iç içe geçmez. Rakipler omuz omuza (yan yana ~0.75 m, önde/arkada ~0.95 m) durur; üstüne yürüyen
+## hızını kaybeder, güçlü olan yerini korur, ikisi de birbirine yaslanır (PlayerModel._omuz_pose). Takım arkadaşları 0.85 m aralık bırakır.
+func _temas(delta: float) -> void:
+	var oyun := state == "play"
 	for i in players.size():
 		var a := players[i]
+		a.hazir = 1.0 if oyun and a.role != "GK" else 0.0
 		for j in range(i + 1, players.size()):
 			var b := players[j]
 			var dx := a.position.x - b.position.x
 			var dz := a.position.z - b.position.z
 			var d2 := dx * dx + dz * dz
-			if d2 < 0.49 and d2 > 0.0001:
-				var d := sqrt(d2)
-				var push := (0.7 - d) * 0.5
-				var n := Vector3(dx / d, 0, dz / d)
-				a.position += n * push
-				b.position -= n * push
-	for p in players:
-		p.tick(delta)
+			if d2 > 1.44 or d2 < 0.0001:
+				continue
+			var d := sqrt(d2)
+			var n := Vector3(dx / d, 0, dz / d)                 # b'den a'ya
+			var yere := a.anim in ["slide", "fall", "dive"] or b.anim in ["slide", "fall", "dive"]
+			var rakip := a.team != b.team
+			var R := 0.7 if yere else 0.85
+			if rakip and not yere:
+				# yan yana daha yakın, biri öbürünün önünde/arkasındayken bacaklar girmesin diye daha uzak
+				R = 0.74 + 0.22 * maxf(absf(n.dot(a.forward())), absf(n.dot(b.forward())))
+			# güç: fizik + hız + top sahibinin gövdeyi araya koyması
+			var ga := 0.5
+			if rakip:
+				ga = clampf(0.5 + (a.stat("physical") - b.stat("physical")) * 0.7 + (0.12 if a == holder else 0.0) - (0.12 if b == holder else 0.0), 0.22, 0.78)
+			if d < R:
+				var push := (R - d) * minf(1.0, 14.0 * delta + 0.12)
+				a.position += n * push * (1.0 - ga)
+				b.position -= n * push * ga
+				if d < 0.6:                                      # üst üste binme hiç kalmaz
+					a.position += n * (0.6 - d) * 0.5
+					b.position -= n * (0.6 - d) * 0.5
+			if not rakip or yere or not oyun:
+				continue
+			var yk := -(a.vel - b.vel).dot(n)                       # yaklaşma hızı
+			if yk > 0.0 and d < R + 0.06:
+				a.vel += flat(n) * yk * (1.0 - ga)
+				b.vel -= flat(n) * yk * ga
+			if d < R + 0.2 and (a == holder or b == holder or holder == null and dist2d(a.position, ball.position) < 2.2):
+				var g := clampf((R + 0.2 - d) / 0.22, 0.0, 1.0)
+				for q in [a, b]:
+					var ke: Vector3 = n if q == b else -n           # q'dan rakibe
+					var f: Vector3 = q.forward()
+					var t := Vector2(ke.dot(Vector3(f.z, 0, -f.x)), ke.dot(f)) * g
+					if t.length() > q.temas.length():
+						q.temas = t
 
 func _idle_players(delta: float, except: Footballer = null) -> void:
 	for p in players:
@@ -4554,23 +4709,40 @@ func _camera(delta: float) -> void:
 		cam_focus = bp2
 		cam_vel = Vector3.ZERO
 		return
-	if state == "restart" and restart_kind == "corner" and restart_taker and state_t < 1.5:
-		# Korner yakın çekimi: köşe bayrağının arkasından atıcı ve ceza sahası
+	if state == "restart" and restart_kind == "goal_kick" and restart_taker and state_t < 1.1:
+		# Kale vuruşu (3.36): yayın yönetmeni önce kaleciyi yakından gösterir, sonra geniş açıya döner
+		var kg := restart_taker.position
+		var one := Vector3(dir_of(restart_team), 0, 0)
+		var yer := kg + one * 6.2 + Vector3(0, 1.25, signf(kg.z + 0.01) * 2.6)
+		camera.position = yer + Vector3(0, 0, state_t * 0.12)
+		camera.look_at(kg + Vector3(0, 1.12, 0), Vector3.UP)
+		camera.fov = 23.0
+		cam_cut = true
+		cam_look = kg
+		cam_focus = kg
+		cam_vel = Vector3.ZERO
+		return
+	if state == "restart" and restart_kind == "corner" and restart_taker and (restart_taker.team == human_team or state_t < 1.2):
+		# Korner kamerası (3.36): bayrağın arkasından, göz hizasının biraz üstü; atıcı yanda, ceza sahası ve kale karşıda.
+		# Atan insansa vuruşa kadar böyle kalır (nişan çizgisi görünür), vuruşla birlikte yayın kamerasına kesilir.
 		var cp := Vector3(restart_pos.x, 0, restart_pos.z)
-		# 3.24: atıcının arkasından, omzunun üstünden ceza sahasına (atıcı ön planda büyük, ceza sahası arkada)
-		var boxp := Vector3(opp_goal(restart_team).x - dir_of(restart_team) * 10.0, 0, signf(cp.z) * 1.5)
-		var fl := flat(boxp - cp).normalized()
-		var sh := fl.cross(Vector3.UP) * (0.9 if fl.cross(Vector3.UP).dot(-cp) > 0.0 else -0.9)
-		var wantc := restart_taker.position - fl * 4.0 + sh + Vector3(0, 2.2, 0)
-		var lookc := cp.lerp(boxp, 0.4) + Vector3(0, 1.0, 0)
+		var dk := dir_of(restart_team)
+		var lookc := Vector3(opp_goal(restart_team).x - dk * 12.5, 1.2, 0.0)
+		# top ekranın altında ortada, atıcı yanında; kamera tribünün içinde kalır, önündeki duvar ve pano yakın düzlemle kesilir
+		var yon := (lookc - cp)
+		yon.y = 0.0
+		yon = (yon.normalized() * 0.62 + Vector3(0, 0, -signf(cp.z)) * 0.55).normalized()
+		var wantc := cp - yon * 8.3 + Vector3(0, 2.6, 0)
+		var bak := wantc + yon * 10.0 + Vector3(0, -1.0, 0)
+		if restart_taker.team == human_team:
+			bak += flat(kose_hedef - Vector3(opp_goal(restart_team).x - dk * 8.0, 0, 0)) * 0.03
 		if not cam_cut or state_t < delta * 1.5:
-			camera.position = wantc
-			cam_look = lookc
+			cam_look = bak
 			cam_cut = true
-		camera.position = camera.position.lerp(wantc + Vector3(sin(state_t * 1.3) * 0.08, sin(state_t * 2.1) * 0.05, 0), 1.0 - exp(-3.0 * delta))
-		cam_look = cam_look.lerp(lookc, 1.0 - exp(-4.0 * delta))
+		cam_look = cam_look.lerp(bak, 1.0 - exp(-4.0 * delta))
+		camera.position = wantc
 		camera.look_at(cam_look, Vector3.UP)
-		camera.fov = 50.0
+		camera.fov = 38.0
 		cam_focus = cp
 		cam_vel = Vector3.ZERO
 		return
@@ -4607,19 +4779,23 @@ func _camera(delta: float) -> void:
 	if cam_mode == 0:
 		# TV YAYINI (3.34): ana tribünden, taç çizgisine hep dik bakan sabit eğimli yayın kamerası. Dönmez; topu yana ve
 		# ileri geri kayarak izler (referans: konsol yayın görünümü, bakış ~20 derece, dar mercek).
+		# 3.36: EA tarzı uzak yayın açısı (referans kareden ölçüldü: yükseklik ~29 m, bakış ~21 derece, mercek ~18): kamera topun
+		# yarısı kadar kayar, kalanını dönerek izler; yakın taç çizgisi altta, karşı tribün üstte hep görünür
+		var ax := clampf(cam_focus.x, -YAY_X, YAY_X)
 		var hz := clampf(cam_focus.z, -HZ, HZ)
-		var geri := 44.0 + 0.42 * hz + 0.0075 * maxf(hz, 0.0) * maxf(hz, 0.0)
-		var egim := deg_to_rad(19.7)
-		var fovt := 22.4
-		var wantt := Vector3(clampf(cam_focus.x, -(HX - 11.0), HX - 11.0), 15.7, geri)
+		var kz := clampf((hz - 14.0) / 20.0, 0.0, 1.0)
+		var aimt := Vector3(ax, 0.0, 1.5 + 0.28 * hz + 4.5 * kz * kz)
+		var fovt := YAY_FOV
 		if state == "goal":
-			wantt += Vector3(0, -2.2, -9.0)
-		elif state == "restart" and restart_kind == "corner":
-			wantt += Vector3(0, 0.6, 3.0)
-		camera.position = wantt if snap else camera.position.lerp(wantt, 1.0 - exp(-5.0 * delta))
-		camera.rotation = Vector3(-egim, 0, 0)
-		cam_look = camera.position + Vector3(0, -sin(egim), -cos(egim)) * (camera.position.y / sin(egim))
-		camera.fov = fovt if snap else lerpf(camera.fov, fovt, 1.0 - exp(-4.0 * delta))
+			fovt -= 3.5
+		if snap or cam_yay == Vector3.INF:
+			cam_yay = aimt
+			camera.fov = fovt
+		cam_yay = cam_yay.lerp(aimt, 1.0 - exp(-5.0 * delta))
+		camera.position = Vector3(cam_yay.x * 0.6, YAY_Y, YAY_Z)
+		cam_look = cam_yay
+		camera.look_at(cam_look, Vector3.UP)
+		camera.fov = lerpf(camera.fov, fovt, 1.0 - exp(-2.5 * delta))
 		return
 	if cam_mode == 1 and state != "goal":
 		# DİNAMİK GENİŞ: ana tribünden, top boyunca dönerek izler (konsol futbol oyunlarının yayın açısı).
@@ -4663,6 +4839,20 @@ func _referee_update(delta: float) -> void:
 	referee.position += referee.vel * delta
 	referee.turn_toward(flat(b - referee.position), 6.0, delta)
 	referee.tick(delta)
+	# yardımcılar: her biri kendi yarısında sondan ikinci savunmacının (ya da topun) hizasında, yüzü sahaya dönük kayar
+	for k in 2:
+		var y: Footballer = yan_hakem[k]
+		var sx := -1.0 if k == 0 else 1.0
+		var tk := 0 if own_goal(0).x * sx > 0.0 else 1
+		var ox := dir_of(1 - tk) * second_last_defender_x(tk)
+		var hx := sx * clampf(maxf(ox * sx, b.x * sx), 0.0, HX)
+		var dx := hx - y.position.x
+		var wx := clampf(dx * 1.6, -6.5, 6.5) if absf(dx) > 0.5 else 0.0
+		y.vel = y.vel.move_toward(Vector3(wx, 0, 0), 9.0 * delta)
+		y.position += y.vel * delta
+		var ic := Vector3(0, 0, 1.0 if k == 0 else -1.0)
+		y.turn_toward(ic if absf(y.vel.x) < 3.2 else Vector3(signf(y.vel.x), 0, ic.z * 0.5), 7.0, delta)
+		y.tick(delta)
 
 func commentary(text: String, important := false) -> void:
 	if hud == null or (commentary_cd > 0.0 and not important):
