@@ -1,12 +1,426 @@
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Invalid assignment of property or key 'loop_mode' with value of type 'int' on a base object of type 'null instance'.
+eski SCRIPT ERROR: Invalid access to property or key 'crowd_calm' on a base object of type 'Dictionary'.
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
 eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi            122.4 ms  çizim 44+0 üçgen 151320
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski hepsi            127.0 ms  çizim 44+0 üçgen 151320
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
 yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi            127.9 ms  çizim 65+0 üçgen 129609
+yeni hepsi            140.9 ms  çizim 55+0 üçgen 114359
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Invalid assignment of property or key 'loop_mode' with value of type 'int' on a base object of type 'null instance'.
+eski SCRIPT ERROR: Invalid access to property or key 'crowd_calm' on a base object of type 'Dictionary'.
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
 eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi            102.5 ms  çizim 44+0 üçgen 151320
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski hepsi            126.5 ms  çizim 44+0 üçgen 151320
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
 yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi            127.3 ms  çizim 65+0 üçgen 129609
+yeni hepsi            140.7 ms  çizim 55+0 üçgen 114359
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Cannot call method 'get_image' on a null value.
+eski SCRIPT ERROR: Invalid assignment of property or key 'loop_mode' with value of type 'int' on a base object of type 'null instance'.
+eski SCRIPT ERROR: Invalid access to property or key 'crowd_calm' on a base object of type 'Dictionary'.
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
 eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi            122.1 ms  çizim 44+0 üçgen 151320
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
+eski hepsi            126.1 ms  çizim 44+0 üçgen 151320
+eski SCRIPT ERROR: Out of bounds get index '0' (on base: 'Array[AudioStreamPlayer]')
 yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi            126.5 ms  çizim 65+0 üçgen 129609
+yeni hepsi            140.8 ms  çizim 55+0 üçgen 114359
