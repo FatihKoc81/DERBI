@@ -598,6 +598,9 @@ func _run() -> void:
 	var t0: int = h.drib_touches
 	var dmax := 0.0
 	var lost := false
+	var kirma := 0.0        # 3.35: top ayak yetişmeyecek kadar uzaktayken yön değiştiremez
+	var bp: Vector3 = h.ball.position
+	var bd := Vector3.ZERO
 	_pad_axis(JOY_AXIS_LEFT_X, h.dir_of(dp.team))
 	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, true)
 	for i in 180:
@@ -609,9 +612,19 @@ func _run() -> void:
 			lost = true
 			break
 		dmax = maxf(dmax, Vector2(h.ball.position.x - dp.position.x, h.ball.position.z - dp.position.z).length())
+		var ad: Vector3 = h.ball.position - bp
+		ad.y = 0.0
+		if ad.length() > 0.01:
+			if bd != Vector3.ZERO and Vector2(h.ball.position.x - dp.position.x, h.ball.position.z - dp.position.z).length() > 1.0:
+				kirma = maxf(kirma, rad_to_deg(bd.angle_to(ad)))
+			bd = ad
+		bp = h.ball.position
 	_pad_axis(JOY_AXIS_LEFT_X, 0.0)
 	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)
 	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	if kirma > 12.0:
+		_fail(["Top ayaktan uzaktayken yön değiştirdi: %.0f°" % kirma])
+		return
 	var tn: int = h.drib_touches - t0
 	if lost or dmax > 2.0 or tn < 4 or tn > 16:
 		_fail(["Top sürme: kayıp %s, en uzak %.2f m, dokunuş %d" % [str(lost), dmax, tn]])

@@ -128,7 +128,7 @@ func _run() -> void:
 			gs.league = Competition.league_new(3)
 			Competition.league_play_week(gs.league)
 			gs.cup = Competition.cup_new(3)
-		for pg in ["teams", "plan", "league", "cup", "tactics", "settings", "squad", "main"]:
+		for pg in ["teams", "forma", "plan", "league", "cup", "tactics", "settings", "squad", "main"]:
 			menu.show_page(pg)
 			await process_frame
 			var fo := root.gui_get_focus_owner()
@@ -141,7 +141,7 @@ func _run() -> void:
 	menu.show_page("main")
 	for i in 3:
 		await process_frame
-	for step in [[JOY_BUTTON_DPAD_RIGHT, "league_tile"], [JOY_BUTTON_DPAD_LEFT, "quick_tile"], [JOY_BUTTON_A, "teams"], [JOY_BUTTON_A, "plan"], [JOY_BUTTON_B, "teams"]]:
+	for step in [[JOY_BUTTON_DPAD_RIGHT, "league_tile"], [JOY_BUTTON_DPAD_LEFT, "quick_tile"], [JOY_BUTTON_A, "teams"], [JOY_BUTTON_A, "forma"], [JOY_BUTTON_A, "plan"], [JOY_BUTTON_B, "forma"], [JOY_BUTTON_B, "teams"]]:
 		_pad_button(step[0], true)
 		for i in 3:
 			await process_frame
@@ -159,7 +159,7 @@ func _run() -> void:
 			return
 	print("MENU PAD OK")
 	# 2.3.0: maç öncesi sekmeleri, kadro sayfası, KLASİK kol düzeni
-	for tb in ["taktik", "istatistik", "form", "kadro"]:
+	for tb in ["mac", "taktik", "istatistik", "form", "kadro"]:
 		menu.plan_tab = tb
 		menu.show_page("plan")
 		await process_frame
@@ -177,6 +177,19 @@ func _run() -> void:
 	if shoot_b != JOY_BUTTON_B:
 		_fail(["KLASİK kol düzeninde şut B olmalı (%d)" % shoot_b])
 		return
+	# 3.36: forma seçimi her takım için üç ayrı forma verir ve maça seçilen forma gider
+	for ti in Teams.count():
+		for a in 3:
+			for b in a:
+				if Teams.kit_distance(Teams.forma(ti, a), Teams.forma(ti, b)) < 0.3:
+					_fail(["Formalar birbirinden ayrılmıyor: takım %d (%d, %d)" % [ti, a, b]])
+					return
+	gs.formalar = [2, -1]
+	var mf: Array = gs.maclik_formalar()
+	if not mf[0].get("kit_third", false) or Teams.forma_karisir(mf[0], mf[1]):
+		_fail(["Seçilen forma maça gitmiyor ya da karışıyor"])
+		return
+	gs.formalar = [-1, -1]
 	print("MENU 2.3 OK: sekmeler, kadro, kol düzeni")
 	# Güncelleme: sürüm seçimi + AYARLAR'daki kart (B kartı kapatır, sayfa değişmez)
 	var rels := [
@@ -598,6 +611,9 @@ func _run() -> void:
 	var t0: int = h.drib_touches
 	var dmax := 0.0
 	var lost := false
+	var kirma := 0.0        # 3.35: top ayak yetişmeyecek kadar uzaktayken yön değiştiremez
+	var bp: Vector3 = h.ball.position
+	var bd := Vector3.ZERO
 	_pad_axis(JOY_AXIS_LEFT_X, h.dir_of(dp.team))
 	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, true)
 	for i in 180:
@@ -608,12 +624,20 @@ func _run() -> void:
 		if h.holder != dp:
 			lost = true
 			break
-		if OS.get_environment("YAZ") == "1" and i % 5 == 0:
-			print("VD %d top %s bv %s oy %s v %s iste %s skill %.2f" % [i, str(h.ball.position), str(h.drib_bv), str(dp.position), str(dp.vel), str(dp.iste), dp.skill_dur])
 		dmax = maxf(dmax, Vector2(h.ball.position.x - dp.position.x, h.ball.position.z - dp.position.z).length())
+		var ad: Vector3 = h.ball.position - bp
+		ad.y = 0.0
+		if ad.length() > 0.01:
+			if bd != Vector3.ZERO and Vector2(h.ball.position.x - dp.position.x, h.ball.position.z - dp.position.z).length() > 1.0:
+				kirma = maxf(kirma, rad_to_deg(bd.angle_to(ad)))
+			bd = ad
+		bp = h.ball.position
 	_pad_axis(JOY_AXIS_LEFT_X, 0.0)
 	_pad_axis(JOY_AXIS_LEFT_Y, 0.0)
 	_pad_button(JOY_BUTTON_RIGHT_SHOULDER, false)
+	if kirma > 12.0:
+		_fail(["Top ayaktan uzaktayken yön değiştirdi: %.0f°" % kirma])
+		return
 	var tn: int = h.drib_touches - t0
 	if lost or dmax > 2.0 or tn < 4 or tn > 16:
 		_fail(["Top sürme: kayıp %s, en uzak %.2f m, dokunuş %d" % [str(lost), dmax, tn]])

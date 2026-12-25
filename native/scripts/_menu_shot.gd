@@ -22,7 +22,17 @@ func _run() -> void:
 	var menu: Node = (load("res://scenes/MainMenu.tscn") as PackedScene).instantiate()
 	root.add_child(menu)
 	await _snap("m_main")
-	for pg in ["teams", "plan", "league", "cup", "tactics", "settings", "squad"]:
+	if OS.get_environment("KISA") != "":
+		for pg in ["teams", "forma", "plan"]:
+			menu.show_page(pg)
+			if pg == "forma":
+				for i in 6:
+					await process_frame
+				menu._forma_degis(0, 1)
+			await _snap("m_" + pg)
+		quit(0)
+		return
+	for pg in ["teams", "forma", "plan", "league", "cup", "tactics", "settings", "squad"]:
 		menu.show_page(pg)
 		await _snap("m_" + pg)
 	for tb in ["taktik", "istatistik", "form"]:

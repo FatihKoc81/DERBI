@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 70
-const VERSION_NAME := "3.34.0"
+const VERSION_CODE := 71
+const VERSION_NAME := "3.35.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -32,6 +32,7 @@ func tac_word(k: String) -> String:
 		"genislik": ["DAR", "DENGELİ", "GENİŞ"], "katilim": ["TEMKİNLİ", "DENGELİ", "CESUR"]}[k]
 	return "%s %d" % [w[0 if v < 40 else (2 if v > 60 else 1)], v]
 var home_team := 0
+var formalar := [-1, -1]      # 3.36: hızlı maçta seçilen forma (Teams.forma), -1 = kendiliğinden
 var away_team := 1
 var demo := false                 # iki takım da bilgisayar (doğrulama / vitrin)
 var human_side := 0               # 0: kullanıcı ev sahibini, 1: deplasmanı yönetir
@@ -46,7 +47,7 @@ var fps_mode := 0                 # 2.3.0: varsayılan 60 FPS (120 Hz ekranlarda
 var vibration := true             # golde telefon (ve kol) titreşimi
 var auto_quality := true          # 3.33: maç sürerken 3B çözünürlük telefona göre ayarlanır (perf.gd)
 var hiz_goster := false           # hız göstergesi (FPS, kare süresi)
-var radar := false                # 3.34: mini saha haritası (temiz yayın ekranı için kapalı gelir)
+var radar := true                 # 3.36: altta ortada yarı saydam küçük saha haritası (açık gelir)
 var yorum_yazi := false           # 3.34: yorum cümleleri ekranda da yazsın
 var hiz: Hiz
 var _hiz0 := [0, 0]
@@ -197,7 +198,7 @@ func _load() -> void:
 	auto_quality = bool(cfg.get_value("ayar", "oto_grafik", auto_quality))
 	vibration = bool(cfg.get_value("ayar", "titresim", vibration))
 	hiz_goster = bool(cfg.get_value("ayar", "hiz_goster", hiz_goster))
-	radar = bool(cfg.get_value("ayar", "radar", radar))
+	radar = bool(cfg.get_value("ayar", "harita", radar))
 	yorum_yazi = bool(cfg.get_value("ayar", "yorum_yazi", yorum_yazi))
 	if int(cfg.get_value("ayar", "hiz_surum", 0)) == VERSION_CODE:
 		_hiz0 = [int(cfg.get_value("ayar", "hiz_adim", 0)), int(cfg.get_value("ayar", "hiz_ozellik", 0))]
@@ -242,7 +243,7 @@ func save() -> void:
 	cfg.set_value("ayar", "oto_grafik", auto_quality)
 	cfg.set_value("ayar", "titresim", vibration)
 	cfg.set_value("ayar", "hiz_goster", hiz_goster)
-	cfg.set_value("ayar", "radar", radar)
+	cfg.set_value("ayar", "harita", radar)
 	cfg.set_value("ayar", "yorum_yazi", yorum_yazi)
 	cfg.set_value("ayar", "hiz_surum", VERSION_CODE)
 	cfg.set_value("ayar", "hiz_adim", hiz.adim if hiz else 0)
@@ -341,3 +342,20 @@ func _setup_input() -> void:
 	_bind("ui_right", [_key(KEY_RIGHT), _btn(JOY_BUTTON_DPAD_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0)], 0.5)
 	_bind("ui_up", [_key(KEY_UP), _btn(JOY_BUTTON_DPAD_UP), _axis(JOY_AXIS_LEFT_Y, -1.0)], 0.5)
 	_bind("ui_down", [_key(KEY_DOWN), _btn(JOY_BUTTON_DPAD_DOWN), _axis(JOY_AXIS_LEFT_Y, 1.0)], 0.5)
+
+## Maçta giyilecek iki forma. Lig ve kupada, ya da seçim yapılmadıysa kendiliğinden (renkler karışmaz).
+func maclik_formalar() -> Array:
+	var h := Teams.kit_for(home_team, false)
+	var a := Teams.match_kit(home_team, away_team)
+	if comp != "":
+		return [h, a]
+	if formalar[0] >= 0:
+		h = Teams.forma(home_team, formalar[0])
+	if formalar[1] >= 0:
+		a = Teams.forma(away_team, formalar[1])
+	elif formalar[0] > 0:
+		for n in 3:
+			a = Teams.forma(away_team, n)
+			if not Teams.forma_karisir(h, a):
+				break
+	return [h, a]

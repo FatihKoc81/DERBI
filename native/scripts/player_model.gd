@@ -138,6 +138,8 @@ var gk_ready := 0.0
 ## 3.31: topun model uzayındaki yeri (Match yazar) ve top saklama duruşu (0..1)
 var ball_l := Vector3(0, 0.14, 0.45)
 var shield := 0.0
+var omuz := Vector2.ZERO      # 3.36 ikili mücadele: x rakip solda (+) / sağda (-), y önde (+) / arkada (-); büyüklük = temasın gücü
+var hazir := 0.0              # 3.36 oyunda atletik duruş: dizler kırık, gövde önde, kollar hafif açık
 var _seed := randf() * TAU
 
 # ------------------------------------------------------------------ kurulum
@@ -596,7 +598,19 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 		var rw := smoothstep(1.8, 4.2, spd)
 		for b in range(B_HIPS, B_COUNT):
 			var q: Quaternion = (_mq_w[b] as Quaternion).slerp(_mq_r[b], rw)
+			if b >= B_UARM_L and b <= B_FARM_R:
+				continue
 			r[b] = r[b].lerp(q.get_euler(), mw)
+		# 3.36: kollar kayıttan yalnız salınım ve dirsek açısını alır. Kayıttaki kol burgusu ince gövdede önkolu gövdenin içine
+		# sokuyordu (yandan bakınca kollar güdük görünüyordu); dirsek artık gövdeden açık, önkol öne ve hafif içe.
+		for sol in [true, false]:
+			var U := B_UARM_L if sol else B_UARM_R
+			var ud: Vector3 = (_mq_w[U] as Quaternion).slerp(_mq_r[U], rw) * Vector3.DOWN
+			var fd: Vector3 = (_mq_w[U + 1] as Quaternion).slerp(_mq_r[U + 1], rw) * Vector3.DOWN
+			var ys := 1.0 if sol else -1.0
+			var sal := -atan2(ud.z, -ud.y)
+			r[U] = r[U].lerp(Vector3(sal * lerpf(1.1, 1.35, rw) - 0.04, -0.2 * ys, (0.2 + 0.1 * rw) * ys), mw)
+			r[U + 1] = r[U + 1].lerp(Vector3(-maxf(acos(clampf(-fd.y, -1.0, 1.0)) * 0.95, 0.35), 0.0, 0.0), mw)
 		_plant_legs(r, ph, spd, mw)
 		r[B_SPINE] += Vector3(0.12 * run * mw, look.x * 0.12 * mw, 0.0)
 		r[B_CHEST].y += look.x * 0.15 * mw
@@ -638,6 +652,25 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 		r[B_HEAD].x += 0.18 * dribble * mw
 		r[B_UARM_L].z += 0.15 * dribble * mw
 		r[B_UARM_R].z -= 0.15 * dribble * mw
+	if hazir > 0.01 and stance == ST_NONE and (a == "run" or a == "pass"):
+		var hw := hazir * (1.0 - 0.75 * mw)
+		r[B_THIGH_L] += Vector3(-0.24, 0.0, 0.07) * hw
+		r[B_THIGH_R] += Vector3(-0.24, 0.0, -0.07) * hw
+		r[B_SHIN_L].x += 0.46 * hw
+		r[B_SHIN_R].x += 0.46 * hw
+		r[B_SPINE].x += 0.17 * hw
+		r[B_HEAD].x -= 0.13 * hw
+		r[B_UARM_L] += Vector3(-0.1, 0.0, 0.2) * hw
+		r[B_UARM_R] += Vector3(-0.1, 0.0, -0.2) * hw
+		r[B_FARM_L].x -= 0.4 * hw
+		r[B_FARM_R].x -= 0.4 * hw
+		# koşarken dirsekler gövdeden açık, gövde hızla öne
+		var kw := hazir * mw
+		r[B_UARM_L].z += (0.1 + 0.08 * run) * kw
+		r[B_UARM_R].z -= (0.1 + 0.08 * run) * kw
+		r[B_SPINE].x += 0.05 * run * kw
+	if a == "run" and omuz.length_squared() > 0.0004:
+		_omuz_pose(r)
 	if shield > 0.01 and a == "run":
 		_shield_pose(r, shield)
 	# --- Duruşlar
@@ -1200,6 +1233,29 @@ func _shield_pose(r: PackedVector3Array, w: float) -> void:
 	r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(0.1 if right else -0.35, 0.0, -1.05), w)
 	r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.55, 0.0, 0.0), w)
 	r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.55, 0.0, 0.0), w)
+
+## 3.36 Omuz omuza: gövde rakibe yaslanır, rakip tarafındaki kol ona dayanır, öbür kol denge için açılır, dizler kırılır.
+func _omuz_pose(r: PackedVector3Array) -> void:
+	var w := minf(omuz.length(), 1.0)
+	var yn := clampf(omuz.x, -1.0, 1.0)
+	var on := clampf(omuz.y, -1.0, 1.0)
+	r[B_ROOT].z -= 0.24 * yn
+	r[B_ROOT].x += 0.14 * on
+	r[B_SPINE] += Vector3(0.16 * w, 0.0, -0.1 * yn)
+	r[B_HEAD].x -= 0.1 * w
+	for T in [B_THIGH_L, B_THIGH_R]:
+		r[T].x -= 0.16 * w
+		r[T].z += (0.09 if T == B_THIGH_L else -0.09) * w
+		r[T + 1].x += 0.3 * w
+	# yakın kol: dirsek kırık, önkol rakibin gövdesinde; uzak kol: açık
+	var sol := yn >= 0.0
+	var yak := B_UARM_L if sol else B_UARM_R
+	var uzk := B_UARM_R if sol else B_UARM_L
+	var ys := 1.0 if sol else -1.0
+	r[yak] = r[yak].lerp(Vector3(-0.35 - 0.3 * maxf(on, 0.0) + 0.5 * maxf(-on, 0.0), 0.0, 0.72 * ys), w * 0.9)
+	r[yak + 1] = r[yak + 1].lerp(Vector3(-1.0, 0.0, 0.0), w * 0.9)
+	r[uzk] = r[uzk].lerp(Vector3(r[uzk].x * 0.6 - 0.1, 0.0, -0.95 * ys), w * 0.75)
+	r[uzk + 1] = r[uzk + 1].lerp(Vector3(-0.6, 0.0, 0.0), w * 0.75)
 
 ## 3.8 Koşuda ayak kilidi: kayıttaki (CMU) koşuda ayak yarım devir yerde kalıyor ve geriye yavaş süpürüyordu; hızlı koşuda
 ## ayak yerde kayıyordu. Basış penceresi hızla kısalır; pencerede bacak kalçadan döndürülerek ayak bileği yere göre sabit

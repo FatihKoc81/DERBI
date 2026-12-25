@@ -539,6 +539,9 @@ func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = n
 	ball.position = Vector3(pos.x, Ball.R, pos.z)
 	ball.vel = Vector3.ZERO
 	ball.spin = Vector3.ZERO
+	ball.sifirla()
+	haz.clear()
+	drib_owner = null
 	if taker == null:
 		if kind == "goal_kick":
 			taker = keeper_of(team)
@@ -648,6 +651,7 @@ func _restart_update(delta: float) -> void:
 	if restart_kind == "throw_in":
 		ball.position = taker.position + taker.forward() * 0.1 + Vector3(0, 2.0, 0)
 	ball.vel = Vector3.ZERO
+	ball.sifirla()
 	var wait := 1.6 if restart_kind == "penalty" else (1.2 if restart_kind == "corner" else 0.7)
 	if restart_kind == "penalty" and human_team >= 0 and taker.team != human_team:
 		var st2 := _stick()
@@ -853,7 +857,9 @@ func _human_update(delta: float) -> void:
 	if p.stamina < 1.0 or sprint:
 		p.stamina = clampf(p.stamina + (-0.05 if sprint and desire.length() > 0.3 else 0.05) * delta, 0.0, 1.0)
 	# Eylemler
-	if have:
+	if have and not haz.is_empty() and haz.p == p:
+		charging = ""
+	elif have:
 		slide_wait = -1.0
 		var r2 := Input.is_action_just_pressed("skill")
 		if not r2 and Input.is_action_pressed("skill") and p.skill_cd <= 0.0 and p.skill_dur <= 0.0:
@@ -865,8 +871,14 @@ func _human_update(delta: float) -> void:
 			p.shield_t = 0.12
 			p.evade_t = maxf(p.evade_t, 0.12)
 			r2 = r2 and p.phase_s > 0.9
-		if r2 and p.skill_cd <= 0.0 and charging == "" and not p.busy():
-			_skill_move(p, stick)
+		# 3.35: top ayaktan açıksa çalım, ayak topa yetişince başlar (en çok 0.45 sn bekler)
+		if r2:
+			p.skill_ist = 0.45
+		if p.skill_ist > 0.0:
+			p.skill_ist -= delta
+			if p.skill_cd <= 0.0 and charging == "" and not p.busy() and _top_ayakta(p):
+				p.skill_ist = 0.0
+				_skill_move(p, stick)
 		if Input.is_action_just_pressed("shoot"):
 			charging = "shoot"; charge = 0.0
 		elif Input.is_action_just_pressed("lob"):
@@ -1054,7 +1066,7 @@ func _choose_pass(p: Footballer, aim: Vector3, kind: String, strict: bool, ch: f
 
 ## Yerde yuvarlanan topun yavaşlaması (Ball.step ile aynı model: sürtünme + hava direnci).
 func _roll_decel(f: float) -> float:
-	return (1.75 if Ball.wet else 2.4) + f * 0.06 + 0.0105 * f * f
+	return Ball.surt(f) + 0.0105 * f * f
 
 ## Yuvarlanma tablosu: hızdan durmaya kalan yol S(v) ve süre T(v) (0.1 m/s adım). Pas planı kare başına
 ## yüzlerce kez sorduğu için adım adım entegrasyon yerine tablodan okunur (telefonda takılmayı önler).
@@ -1246,7 +1258,7 @@ func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dic
 			var v0 := 0.0
 			var tb := INF
 			var e0 := clampf(5.2 + 2.5 * bdir.dot(rd), 4.0, 8.0)
-			for end in [e0, e0 + 3.0, e0 + 6.0]:
+			for end in [e0, e0 + 1.5, e0 + 3.0, e0 + 4.5, e0 + 6.0, e0 + 8.0]:
 				var r := _roll_solve(dd, end)
 				var cv := r.x
 				var ct := r.y
@@ -1269,7 +1281,7 @@ func _plan_through(p: Footballer, q: Footballer, ch: float, aim: Vector3) -> Dic
 			if sc <= bs:
 				continue          # koridor riski yalnız düşürür: bu nokta en iyiyi geçemez
 			var lane := _pass_risk_v(op, om, og, from, pt, v0, tb, false)
-			sc -= lane * 2.2
+			sc -= lane * 3.4
 			if sc > bs:
 				bs = sc
 				best = {"point": pt, "v0": v0, "t": tb, "tr": tr, "margin": opp - arrive, "kind": "through_ball", "lane": lane}
@@ -1405,6 +1417,39 @@ func _human_shoot(ch: float) -> void:
 	_shoot(p, clampf(ch / 1.0, 0.15, 1.2), stick, finesse, 1.0)
 
 # ---------------------------------------------------------------- vuruşlar
+## 3.35 vuruş hazırlığı: oyuncu topu yalnız bakabildiği yöne vurur. Hedef yanında ya da arkasındaysa önce topla birlikte döner
+## (en çok 0.16 sn insan, 0.32 sn YZ), sonra vurur. Eskiden pasların yarısı oyuncunun bakmadığı yöne, gövdesinin içinden çıkıyordu.
+var haz := {}             # {p, dir, t, cb}
+var haz_calis := false
+func _hazirla(p: Footballer, dir: Vector3, cb: Callable) -> bool:
+	if haz_calis or state != "play" or shootout or state_t < 0.25 or holder != p or p.role == "GK" and keeper_hold > 0.0:
+		return false
+	if ball.position.y > 0.5 or p.busy() or dir.length() < 0.1:
+		return false
+	var dn := flat(dir).normalized()
+	if absf(p.forward().signed_angle_to(dn, Vector3.UP)) < deg_to_rad(52.0) and flat(ball.position - p.position).dot(dn) > -0.05:
+		return false
+	haz = {"p": p, "dir": dn, "t": 0.0, "cb": cb, "en": 0.16 if p == controlled else 0.32}
+	return true
+
+func _haz_adim(delta: float) -> void:
+	if haz.is_empty():
+		return
+	var p: Footballer = haz.p
+	if holder != p or state != "play" or p.busy():
+		haz.clear()
+		return
+	haz.t += delta
+	p.turn_toward(haz.dir, 15.0 if p == controlled else 11.0, delta)
+	p.vel = p.vel.move_toward(haz.dir * minf(flat(p.vel).length(), 2.6), 22.0 * delta)
+	var hazir := absf(p.forward().signed_angle_to(haz.dir, Vector3.UP)) < deg_to_rad(38.0) and flat(ball.position - p.position).dot(haz.dir) > 0.1
+	if hazir or haz.t >= float(haz.en):
+		var cb: Callable = haz.cb
+		haz.clear()
+		haz_calis = true
+		cb.call()
+		haz_calis = false
+
 func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> void:
 	var in_hands := p.role == "GK" and holder == p and ball.position.y > 0.6
 	if holder == p and not in_hands:
@@ -1421,6 +1466,10 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 	ball.spin = spin
 	ball.struck(v, spin)
 	ball.hop = 0.0
+	if p.anim != "throw" and air_kind == "":
+		# 3.35: ayak topa değene dek (vuruş hareketinin ilk ~0.05 sn'si) top ayakla gider, sonra çıkar
+		ball.tut = 0.05
+		ball.tut_v = flat(p.vel)
 	if ball.position.y < 0.4:
 		_su_dokunus(ball.position, flat(v).limit_length(9.0), 5 if kind == "pass" else 12, 2.2 if kind == "pass" else 3.2)
 	ball.position.y = maxf(ball.position.y, Ball.R + 0.01)
@@ -1457,6 +1506,8 @@ func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {})
 	if plan.is_empty():
 		plan = _plan_pass(p, q, kind, ch)
 	var tgt: Vector3 = plan.point
+	if _hazirla(p, flat(tgt - p.position), _pass_to.bind(p, q, kind, ch)):
+		return
 	var acc_err: float = (1.05 - p.stat("passing")) * 0.6 + (0.0 if p.team == human_team else float(diff.pass_err))
 	var to := flat(tgt - ball.position)
 	var d := to.length()
@@ -1580,6 +1631,8 @@ func _check_offside(passer: Footballer, q: Footballer) -> Footballer:
 
 func _cross(p: Footballer, stick: Vector3) -> void:
 	var g := opp_goal(p.team)
+	if _hazirla(p, flat(g - Vector3(dir_of(p.team) * 9.0, 0, 0) - p.position), _cross.bind(p, stick)):
+		return
 	var box_target := Vector3(g.x - dir_of(p.team) * rng.randf_range(6.0, 11.0), 0, rng.randf_range(-4.0, 4.0))
 	var best: Footballer = null
 	var bs := -INF
@@ -1629,6 +1682,8 @@ func _cross(p: Footballer, stick: Vector3) -> void:
 
 func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mul: float) -> void:
 	var g := opp_goal(p.team)
+	if air_kind == "" and _hazirla(p, flat(g - p.position), _shoot.bind(p, power, stick, finesse, human_mul)):
+		return
 	var d: float = dist2d(p.position, g)
 	var aim_z: float
 	if stick.length() > 0.3:
@@ -1836,6 +1891,8 @@ func _ai_clear(p: Footballer) -> void:
 	var side := signf(p.position.z) if absf(p.position.z) > 4.0 else (1.0 if rng.randf() < 0.5 else -1.0)
 	var tgt := Vector3(p.position.x + d * rng.randf_range(26.0, 48.0), 0, side * rng.randf_range(12.0, 40.0))
 	var to := flat(tgt - ball.position)
+	if _hazirla(p, to, _ai_clear.bind(p)):
+		return
 	var dist := to.length()
 	var ang := deg_to_rad(rng.randf_range(30.0, 42.0))
 	var sp := sqrt(9.81 * dist / sin(2.0 * ang)) * (1.05 + dist * 0.0016) * rng.randf_range(0.92, 1.12)
@@ -2385,6 +2442,7 @@ func _gain(p: Footballer) -> void:
 	elif last_touch != null and last_touch.team != p.team:
 		p.assist_from = null
 	holder = p
+	drib_owner = null   # yeni sahiplik: ilk kontrol baştan yapılır, eski sürüşün hızı kalmaz
 	last_touch = p
 	pass_target = null
 	shot_live = false
@@ -2819,11 +2877,11 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 		if to2.length() < 6.0 and to2.normalized().dot(want) > 0.5:
 			space = false
 	var sprint := (space or pressure > 3.5) and p.stamina > 0.25
-	if pressure < 2.4 and p.skill_cd <= 0.0 and p.role != "GK" and rng.randf() < delta * (0.4 + p.skill_stars * 0.35):
+	if pressure < 2.4 and p.skill_cd <= 0.0 and _top_ayakta(p) and p.role != "GK" and rng.randf() < delta * (0.4 + p.skill_stars * 0.35):
 		_skill_move(p, want.rotated(Vector3.UP, rng.randf_range(-1.2, 1.2)))
 	_accel(p, want.normalized() * max_speed(p, sprint), delta, true)
 	p.stamina = clampf(p.stamina + (-0.05 if sprint else 0.03) * delta, 0.0, 1.0)
-	if p.think_t > 0.0 or state != "play":
+	if p.think_t > 0.0 or state != "play" or not haz.is_empty():
 		return
 	p.think_t = react + rng.randf_range(0.0, 0.25)
 	# Kendi ceza sahası önünde baskı altındaysa topu uzağa (çoğu zaman kenara) gönder
@@ -3085,6 +3143,11 @@ func _move_to(p: Footballer, target: Vector3, sprint: bool, delta: float, keeper
 	p.stamina = clampf(p.stamina + (-0.05 if sprint else 0.035) * delta, 0.0, 1.0)
 
 func _accel(p: Footballer, target_v: Vector3, delta: float, with_ball: bool) -> void:
+	if with_ball:
+		if not haz.is_empty() and haz.p == p:
+			return          # vuruşa dönüyor (bkz. _haz_adim)
+		p.iste = target_v
+		target_v = _topa_kos(p, target_v)
 	if with_ball and p.skill_dur > 0.0 and p.in_skill():
 		# çalım: önce aldatma evresi (kısa yavaşlama, gövde öbür yana), sonra çıkış yönüne patlama
 		var k := 1.0 - p.skill_dur / maxf(p.skill_len, 0.05)
@@ -3150,8 +3213,8 @@ func _ball_update(delta: float) -> void:
 			return
 		p.drib_tgt = 1.0
 		_dribble(p, delta)
-		p.set_ball_local(ball.position)
 		ball.roll_visual(delta)
+		p.set_ball_local(ball.position + ball.goz)
 		if ball.bounced > 0.7:
 			_su_carpma(ball.position, flat(ball.vel), ball.bounced)
 		ball.bounced = 0.0
@@ -3228,7 +3291,6 @@ func _ball_update(delta: float) -> void:
 			if recv and _heavy_touch(p, sp, ctrl):
 				return
 			if sp < 13.0 + ctrl * 8.0 or p == pass_target or rng.randf() < ctrl * 0.4:
-				ball.position = Vector3(p.position.x, ball.position.y, p.position.z) + flat(ball.position - p.position).limit_length(0.6)
 				_gain(p)
 				sfx.play("soft", -14)
 				return
@@ -3272,25 +3334,70 @@ func _aerial_duel(p: Footballer) -> bool:
 	p.play("header")
 	return true
 
-## 3.4: dokunuşlu top sürme. Top artık ayağa yapışık değil: koşarken oyuncu topa dokunur, top kendi hızıyla
-## önde yuvarlanıp yavaşlar, oyuncu yetişince yeniden dokunur (yönü yalnız dokunuşta değişir). Yön değiştirirken
-## top erişimdeyse hemen dokunulur (kontrol gecikmez). Yavaşken/dururken top ayakta kalır (eski yakın kontrol).
+## 3.4 / 3.35: dokunuşlu top sürme. Top ayağa yapışık değildir: ayak dokunur, top kendi hızıyla DÜZ yuvarlanıp yavaşlar, oyuncu
+## yetişince yeniden dokunur; yönü yalnız dokunuşta değişir. Dönüşte top oyuncunun gitmek istediği yöne (p.iste) çıkarılır ve oyuncu
+## ona koşar (3.35; eskiden top oyuncunun çevresinde ip bağlıymış gibi dönüyordu). Yavaşken top yerde durur, gerekince tabanla çekilir.
 var drib_bv := Vector3.ZERO
 var drib_owner: Footballer = null
 var drib_force := false
 var drib_touches := 0
 var drib_cd := 0.0
 var drib_side := 1.0
+var drib_hazir := false            # ayak yaklaşan dokunuşa başladı
 const DRIB_DECEL := 5.5
+const DRIB_ERIM := 0.8            # ayağın yetiştiği en uzak yer (m)
+
+## Topu hedefe götürür; oyuncuya göre hızı sınırlıdır (bir karede yer değiştirmez)
+func _top_gotur(p: Footballer, tg: Vector3, k: float, vmax: float, delta: float) -> void:
+	var pb := ball.position
+	var adim := pb.lerp(tg, 1.0 - exp(-k * delta)) - pb
+	var tasi := p.vel * delta
+	ball.position = pb + tasi + (adim - tasi).limit_length(vmax * delta)
+	ball.position.y = tg.y
+	ball.vel = flat(ball.position - pb) / maxf(delta, 0.001)
+
+## 3.35 (sahip: "Top ayağından açılmış, direk dönmesin, önce topu kontrol etsin sonra dönsün"): top ayaktan uzaktayken oyuncu yeni
+## yöne dönmez; önce topa koşar, ayağı değince topu yeni yöne çıkarır ve ancak o zaman kendisi döner.
+func _top_ayakta(p: Footballer) -> bool:
+	return dist2d(ball.position, p.position) < 0.85
+
+func _topa_kos(p: Footballer, target_v: Vector3) -> Vector3:
+	if holder != p or p.role == "GK" and keeper_hold > 0.0 or p.skill_dur > 0.0 or p.shield_t > 0.0 or drib_owner != p:
+		return target_v
+	var rel := flat(ball.position + drib_bv * 0.1 - p.position)
+	var uz := rel.length()
+	if uz < 0.3:
+		return target_v
+	var tl := target_v.length()
+	var sp := flat(p.vel).length()
+	if tl < 0.6:
+		# durmak istiyor: top açıksa önce ona yetişir
+		return rel / uz * clampf((uz - 0.45) * 5.0, 0.0, maxf(sp, 2.5)) if uz > 0.8 else target_v
+	var a := rel.signed_angle_to(target_v, Vector3.UP)
+	if absf(a) < deg_to_rad(16.0) and p.skill_ist <= 0.0:
+		return target_v
+	# top ayağa ne kadar yakınsa istenen yöne o kadar dönebilir; uzaksa doğrudan topa
+	var serbest := deg_to_rad(16.0) * clampf((1.0 - uz) / 0.5, 0.0, 1.0)
+	var yon := (rel / uz).rotated(Vector3.UP, signf(a) * serbest)
+	# topa yetişecek hız: topun hızının biraz üstü, yaklaşınca keser
+	var hiz := clampf(drib_bv.dot(rel / uz) + (uz - 0.4) * 9.0, 2.2, max_speed(p, true) * 1.1)
+	return yon * hiz
+
 func _dribble(p: Footballer, delta: float) -> void:
 	var spd := flat(p.vel).length()
 	var fwd := p.forward()
 	if drib_owner != p:
+		# ilk kontrol: ayak topu yumuşatır, top ayağın önünde söner; hemen ardından ilk dokunuş gelir
 		drib_owner = p
-		drib_bv = flat(ball.vel).limit_length(spd + 1.0)
+		var on := p.position + (p.iste.normalized() if p.iste.length() > 0.8 else fwd) * 0.5
+		drib_bv = p.vel + (flat(on - ball.position) / 0.24).limit_length(3.6) + flat(ball.vel).limit_length(12.0) * 0.06
 		drib_force = true
+		drib_hazir = false
+		drib_cd = 0.16
+		p.drib_touch(1.0 if flat(ball.position - p.position).dot(fwd.cross(Vector3.UP)) > 0.0 else -1.0)
 	# insan pas/şut tuşunu basılı tutarken (bacak kurulurken) topu ayağının önüne alır: vuruş topa değer
-	var setting := p == controlled and charging != ""
+	var haz_p: bool = not haz.is_empty() and haz.p == p
+	var setting := p == controlled and charging != "" or haz_p
 	if p.skill_dur > 0.0 and p.in_skill() and not setting:
 		# 3.31: top çalımın kendi yolunu izler (`_skill_ball`), ayak ona değer; eskiden sabit bir noktaya yapışıktı
 		var k := 1.0 - p.skill_dur / maxf(p.skill_len, 0.05)
@@ -3301,9 +3408,7 @@ func _dribble(p: Footballer, delta: float) -> void:
 		if k > 0.72 and p.anim != "rainbow":
 			tg = tg.lerp(p.position + p.skill_v.normalized() * 0.55 + p.vel * 0.03, smoothstep(0.72, 1.0, k))
 		tg.y = Ball.R + o.y
-		var pb := ball.position
-		ball.position = ball.position.lerp(tg, 1.0 - exp(-26.0 * delta))
-		ball.vel = flat(ball.position - pb) / maxf(delta, 0.001)
+		_top_gotur(p, tg, 26.0, 7.5, delta)
 		drib_bv = p.vel
 		drib_force = true
 		return
@@ -3314,62 +3419,87 @@ func _dribble(p: Footballer, delta: float) -> void:
 		var lft := Vector3.UP.cross(away)
 		var tg := p.position + away * 0.42 + lft * sin(p.phase_s * 5.2) * 0.2 + p.vel * 0.03
 		tg.y = Ball.R
-		var pb := ball.position
-		ball.position = ball.position.lerp(tg, 1.0 - exp(-15.0 * delta))
-		ball.vel = flat(ball.position - pb) / maxf(delta, 0.001)
+		_top_gotur(p, tg, 15.0, 5.0, delta)
 		drib_bv = p.vel
 		drib_force = true
 		return
-	if spd < 1.6 or setting or p.busy() and not p.in_skill():
-		# yakın kontrol: top ayağın önünde
-		var tgt := p.position + fwd * (0.42 + spd * 0.04) + p.vel * (0.02 if not setting else 0.06)
+	if setting or p.busy() and not p.in_skill():
+		# vuruşa hazırlanırken top ayağın önüne alınır
+		var on: Vector3 = haz.dir if haz_p else fwd
+		var tgt := p.position + on * (0.44 + spd * 0.03) + p.vel * 0.05
 		tgt.y = Ball.R
-		ball.position = ball.position.lerp(tgt, 1.0 - exp(-(14.0 if not setting else 9.0) * delta))
-		ball.vel = p.vel
+		_top_gotur(p, tgt, 16.0 if haz_p else 9.0, 6.5 if haz_p else 4.0, delta)
 		drib_bv = p.vel
+		drib_force = true
 		return
-	var dirv := flat(p.vel).normalized()
-	var rel := flat(ball.position - p.position)
-	var ahead := rel.dot(dirv)
-	var lat := absf(rel.dot(dirv.cross(Vector3.UP)))
-	var human := p.team == human_team
-	# hedeflenen en büyük öne gidiş (dokunuş sonrası top ile oyuncu arası)
-	var lead := clampf(0.18 + spd * (0.035 if human else 0.045), 0.25, 0.55)
-	var touch_at := 0.36 + spd * 0.02
-	var bdir := drib_bv.normalized() if drib_bv.length() > 0.3 else dirv
 	drib_cd -= delta
-	var off_dir := bdir.dot(dirv) < cos(deg_to_rad(28.0 if human else 34.0))
-	var reach := ahead > -0.2 and ahead < 1.5 and lat < 0.9
-	var touch := drib_force and reach or drib_cd <= 0.0 and (ahead < touch_at or lat > 0.7 or (off_dir and reach))
-	if ahead > 2.6 or lat > 1.4 or ahead < -0.6:
-		# top kaçtı (ani duruş/dönüş): oyuncu topa uzanır (güvenlik sınırı)
-		touch = true
-		var gt := p.position + dirv * touch_at
-		ball.position = ball.position.lerp(gt, 1.0 - exp(-9.0 * delta))
-		ball.position.y = Ball.R
-		rel = flat(ball.position - p.position)
-		ahead = rel.dot(dirv)
+	var human := p.team == human_team
+	var rel := flat(ball.position - p.position)
+	var uz := rel.length()
+	var dirv := flat(p.vel).normalized() if spd > 0.4 else fwd
+	var want := p.iste.normalized() if p.iste.length() > 0.6 else dirv
+	var bsp := drib_bv.length()
+	var touch := false
+	var aim := Vector3.ZERO
+	var T := 0.3
+	if spd < 1.6 and p.iste.length() < 1.6:
+		# yakın kontrol: top yerde durur; oyuncu dönünce ya da top uzaklaşınca tabanla/iç ayakla kısa bir çekiş
+		var ac := absf(rel.signed_angle_to(want, Vector3.UP)) if uz > 0.05 else PI
+		if drib_cd <= 0.0 and (uz > 0.72 or uz < 0.26 or ac > deg_to_rad(48.0) or drib_force):
+			touch = true
+			var yon := want
+			if ac > deg_to_rad(115.0):
+				# arkada kalan top gövdenin yanından dolaşır, içinden geçmez
+				yon = want.rotated(Vector3.UP, signf(want.signed_angle_to(rel, Vector3.UP)) * deg_to_rad(70.0))
+			T = 0.24
+			aim = p.position + p.vel * T + yon * 0.46
+			drib_cd = 0.26
+	else:
+		var ahead := rel.dot(dirv)
+		var lat := absf(rel.dot(dirv.cross(Vector3.UP)))
+		# dokunuş sonrası topun oyuncunun önüne açıldığı yol: yürürken kısa, deparda uzun
+		var lead := clampf(0.14 + spd * (0.036 if human else 0.055), 0.22, 0.42 if human else 0.6)
+		var touch_at := 0.36 + spd * 0.02
+		var bdir := drib_bv.normalized() if bsp > 0.3 else dirv
+		var yakin := uz < DRIB_ERIM and ahead > -0.35
+		var don := absf(bdir.signed_angle_to(want, Vector3.UP))
+		var kapan := spd - drib_bv.dot(dirv)              # topa yetişme hızı
+		if not drib_hazir and drib_cd <= 0.08 and kapan > 0.2 and (ahead - touch_at) / kapan < 0.12 and uz < 1.4:
+			# ayak dokunuştan önce topa uzanır
+			drib_hazir = true
+			p.drib_touch(1.0 if rel.dot(dirv.cross(Vector3.UP)) > 0.0 else -1.0)
+		touch = drib_force and yakin and drib_cd <= 0.0 or drib_cd <= 0.0 and (ahead < touch_at and yakin or don > deg_to_rad(24.0) and yakin)
+		if uz > 2.6 or ahead < -0.7 or lat > 1.5:
+			# top kaçtı (ani duruş/dönüş): oyuncu topa uzanır (güvenlik sınırı)
+			_top_gotur(p, p.position + want * touch_at + Vector3(0, Ball.R, 0), 9.0, 7.0, delta)
+			drib_bv = ball.vel
+			return
+		if touch:
+			var rv := sqrt(2.0 * DRIB_DECEL * lead)
+			T = 2.0 * rv / DRIB_DECEL
+			# bir dokunuşta top en çok ~100° döner; oyuncunun yayı da hesaba katılır
+			var ang := dirv.signed_angle_to(want, Vector3.UP)
+			var yon := dirv.rotated(Vector3.UP, clampf(ang, -1.75, 1.75))
+			var kes := clampf(absf(ang) / 1.75, 0.0, 1.0)
+			T *= lerpf(1.0, 0.7, kes)
+			aim = p.position + (p.vel * 0.5 + yon * spd * 0.5) * T * lerpf(1.0, 0.72, kes) + yon * touch_at
+			drib_side = -drib_side
+			aim += yon.cross(Vector3.UP) * drib_side * 0.045
+			drib_cd = 0.27 if human else 0.3
 	if touch:
 		drib_force = false
 		drib_touches += 1
-		drib_cd = 0.2 if human else 0.26
-		# top, oyuncunun yarım dokunuş döngüsü sonraki yolunun önüne gönderilir (yan sapma kendiliğinden düzelir)
-		var rv := sqrt(2.0 * DRIB_DECEL * lead)
-		var T := 2.0 * rv / DRIB_DECEL
-		var aim := p.position + p.vel * T + dirv * touch_at
-		# dokunuşlar sağ-sol ayak değişir; 3.33: top düz ve yerden yuvarlanır (zikzak ve sekme kaldırıldı)
-		var cur_lat := rel.dot(dirv.cross(Vector3.UP))
-		p.drib_touch(1.0 if cur_lat > 0.02 else (-1.0 if cur_lat < -0.02 else drib_side))
-		drib_side = -drib_side
-		aim += dirv.cross(Vector3.UP) * drib_side * 0.045
+		if not drib_hazir:
+			p.drib_touch(1.0 if rel.dot(fwd.cross(Vector3.UP)) > 0.0 else -1.0)
+		drib_hazir = false
 		var to := flat(aim - ball.position)
 		var u := to.length() / T + DRIB_DECEL * T * 0.5
-		drib_bv = to.normalized() * clampf(u, spd * 0.6, spd + rv * 1.6)
+		drib_bv = to.normalized() * clampf(u, 0.3, maxf(spd + 4.2, 3.0))
 		_su_dokunus(ball.position, drib_bv, 2, 0.9)
 	ball.position += drib_bv * delta
 	ball.position.y = Ball.R
-	drib_bv = drib_bv.move_toward(Vector3.ZERO, DRIB_DECEL * delta)
 	ball.vel = drib_bv
+	drib_bv = drib_bv.move_toward(Vector3.ZERO, DRIB_DECEL * delta)
 
 ## İlk kontrol: çok sert gelen top (oyuncunun kontrol yeteneğine ve baskıya göre) ayaktan biraz sekebilir;
 ## alıcı topu kovalamaya devam eder. Planlı paslar yumuşak vardığı için çoğu temiz kontrol edilir.
@@ -3599,6 +3729,7 @@ func _interp_apply() -> void:
 	if ball and ball.position == _ip_ball_cur and _ip_ball_prev.distance_to(_ip_ball_cur) < 3.0:
 		ball.position = _ip_ball_prev.lerp(_ip_ball_cur, f)
 		_ip_ball_vis = ball.position
+		ball.goster(f)
 	for p in _ip_bodies():
 		if p.position == p.ip_cur and p.ip_prev.distance_to(p.ip_cur) < 1.5:
 			p.position = p.ip_prev.lerp(p.ip_cur, f)
@@ -3632,11 +3763,16 @@ func _cull_poses() -> void:
 ## yeniden kurulmaz. Değişiklik oyun durduğunda (taç, korner, gol) yapılır ki göze çarpmasın.
 ## 3.34: yayın kamerasında yakın kenarın panoları, kulübesi ve seyircisi görüntüyü kapatmasın (ve işlenmesin)
 var _yakin_gor := true
+const YAKIN_KES := 28.5
 func _yakin_tribun() -> void:
-	var on := not (cam_mode == 0 and state in ["play", "restart"] and camera.position.z > HZ - 10.0 and absf(camera.rotation.y) < 0.01)
+	# oyunun durumuna değil kameranın duruşuna bakılır: top taca/kornere çıkınca ("out") tribün geri gelip ekranı karartıyordu
+	var on := not (cam_mode == 0 and camera.position.z > HZ - 10.0 and absf(camera.rotation.y) < 0.01 and absf(camera.rotation.x + deg_to_rad(19.7)) < 0.01)
 	if on != _yakin_gor:
 		_yakin_gor = on
 		Stadium.yakin_goster(stadium_st, on)
+	# 3.35: taç çizgisinde kamera yakın tribünün içine kadar geriler; koltuk ve basamaklar tek ağ olduğundan yakın kesme düzlemi
+	# ekranın altındaki çimin (30 m) hemen önüne alınır (eskiden korner ve taçta ekran ~0.8 sn kararıyordu)
+	camera.near = 0.08 if on else YAKIN_KES * camera.position.y / 15.7
 
 var _hiz_oz := 0
 var _hiz_ist := 0
@@ -3771,6 +3907,7 @@ func _physics_step(delta: float) -> void:
 	if human_team >= 0:
 		_human_update(delta)
 	_ai_update(delta)
+	_haz_adim(delta)
 	_move_all(delta)
 	_ball_update(delta)
 	_advantage_update(delta)
@@ -4204,7 +4341,7 @@ func _record(delta: float) -> void:
 	if rec_t < 1.0 / 30.0:
 		return
 	rec_t = 0.0
-	var fr := {"ball": ball.position, "p": []}
+	var fr := {"ball": ball.gorunen(), "p": []}
 	for p in players:
 		fr.p.append([p.position, p.facing, p.pose_state()])
 	replay_buf.append(fr)
@@ -4248,6 +4385,7 @@ func _replay_step(delta: float) -> void:
 	var a: Dictionary = replay_buf[i]
 	var b: Dictionary = replay_buf[i + 1]
 	ball.position = a.ball.lerp(b.ball, f)
+	ball.sifirla_yer()
 	ball.roll_visual(delta * 0.6)
 	var rep_near: Footballer = null
 	var rnd := 1.4

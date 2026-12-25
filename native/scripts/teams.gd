@@ -132,6 +132,34 @@ static func kit_for(i: int, away: bool) -> Dictionary:
 	t["kit_away"] = away
 	return t
 
+## 3.36 forma seçimi: 0 iç saha, 1 deplasman, 2 üçüncü (kulübün iki formasına da en uzak düz renk, kendi kesiğiyle)
+const FORMA_ADI := ["İç saha", "Deplasman", "Üçüncü"]
+static func forma(i: int, n: int) -> Dictionary:
+	if n < 2:
+		return kit_for(i, n == 1)
+	var h := kit_for(i, false)
+	var a := kit_for(i, true)
+	var best := Color.WHITE
+	var bs := -INF
+	for c: Color in [Color(0.93, 0.93, 0.9), Color(0.08, 0.09, 0.12), Color(0.98, 0.72, 0.1), Color(0.55, 0.12, 0.42), Color(0.1, 0.5, 0.42), Color(0.42, 0.66, 0.92), Color(0.9, 0.36, 0.2)]:
+		var d := minf(color_dist(c, kit_look(h)), color_dist(c, kit_look(a))) + 0.02 * float((i * 3 + int(c.h * 9.0)) % 5)
+		if d > bs:
+			bs = d
+			best = c
+	var t := a.duplicate()
+	t.shirt = best
+	t.shirt2 = best.darkened(0.16) if best.v > 0.4 else best.lightened(0.14)
+	t.pattern = 1
+	t.trim = h.shirt if color_dist(best, h.shirt) > 0.4 else (h.shirt2 as Color)
+	t.shorts = best
+	t.socks = best
+	t["kit_third"] = true
+	return t
+
+## Seçilen iki forma birbirine karışır mı (sahada takımlar ayırt edilemez)
+static func forma_karisir(a: Dictionary, b: Dictionary) -> bool:
+	return kit_distance(a, b) < 0.55
+
 static func color_dist(a: Color, b: Color) -> float:
 	return Vector3(a.r - b.r, a.g - b.g, a.b - b.b).length() + absf(a.v - b.v) * 0.5
 

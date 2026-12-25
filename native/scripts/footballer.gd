@@ -204,8 +204,8 @@ void fragment(){
 		_ring_mat.shader = sh
 	return _ring_mat
 
-func set_controlled(on: bool) -> void:
-	ring.visible = on      # 3.34: baş üstü işaret arayüzde (MatchHud._update_tag)
+func set_controlled(_on: bool) -> void:
+	ring.visible = false      # 3.36: yerde halka yok; baş üstündeki üçgen yeter (MatchHud._update_tag)
 
 func set_call(on: bool) -> void:
 	if on and call_lbl == null:
@@ -306,6 +306,11 @@ func tick(delta: float) -> void:
 	_prev_facing = facing
 	_prev_speed = spd
 	model.dribble = move_toward(model.dribble, drib_tgt, delta * 5.0)
+	model.omuz = model.omuz.lerp(temas, 1.0 - exp(-(11.0 if temas != Vector2.ZERO else 6.0) * delta))
+	model.hazir = move_toward(model.hazir, hazir, delta * 3.0)
+	temas_t = temas_t + delta if temas != Vector2.ZERO else maxf(0.0, temas_t - delta * 2.0)
+	temas = Vector2.ZERO
+	saril_t -= delta
 	model.touch_t += delta
 	model.gk_ready = move_toward(model.gk_ready, gk_tgt if anim == "run" else 0.0, delta * 3.0)
 	drib_tgt = 0.0
@@ -332,6 +337,11 @@ func tick(delta: float) -> void:
 	_pose_dirty = true
 
 var _pose_dirty := false
+var temas := Vector2.ZERO      # 3.36: bu adımdaki temas (Match._temas yazar), modele yumuşayarak geçer
+var temas_t := 0.0             # kesintisiz omuz teması süresi
+var hazir := 0.0
+var saril := Vector3.INF       # savunmacının mücadeleye girdiği taraf (Match)
+var saril_t := 0.0
 ## Görsel ara değerleme (Match yönetir): son iki fizik adımındaki konum
 var ip_prev := Vector3.ZERO
 var ip_cur := Vector3.ZERO
@@ -355,11 +365,12 @@ func _apply() -> void:
 	model.pose(model_anim(), anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean, _lv, _look, stance)
 
 func pose_state() -> Array:
-	return [model_anim(), anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean, _lv, _look, stance]
+	return [model_anim(), anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean, _lv, _look, stance, model.omuz]
 
 ## Tekrar: iki kayıt arasında evre ve eğilmeyi yumuşatarak çizer.
 func apply_state(a: Array, b: Array, f: float) -> void:
 	var ph := lerpf(a[2], b[2], f)
+	model.omuz = (a[9] as Vector2).lerp(b[9], f)
 	var t: float = a[1] + (float(b[1]) - float(a[1])) * f if a[0] == b[0] else float(a[1])
 	model.pose(a[0], t, ph, lerpf(a[3], b[3], f), a[4], (a[5] as Vector2).lerp(b[5], f), (a[6] as Vector2).lerp(b[6], f),
 		(a[7] as Vector2).lerp(b[7], f), a[8])
