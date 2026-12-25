@@ -65,7 +65,14 @@ jobs:
           aapt="$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)"
           "$signer" verify --print-certs DERBI-Android.apk | tee cert.txt
           grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" cert.txt
-          "$aapt" dump badging DERBI-Android.apk > package.txt
+          # Godot export manifests can trigger a legacy aapt integer-attribute
+          # diagnostic after the package and label have been decoded. Prefer aapt2.
+          aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -1)"
+          if ! "$aapt2" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+            if ! "$aapt" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+              grep -F "failed to read attribute 'android:required': attribute is not an integer value" badging-error.txt
+            fi
+          fi
           CODE="$(grep '^version/code=' native/export_presets.cfg | head -1 | cut -d= -f2)"
           VER="$(grep '^version/name=' native/export_presets.cfg | head -1 | cut -d= -f2 | tr -d '"')"
           test "$CODE" -ge 73
