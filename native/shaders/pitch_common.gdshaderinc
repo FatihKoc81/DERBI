@@ -21,9 +21,9 @@ vec3 cim_rengi(vec2 p, out float L, out vec4 na, out vec4 nb) {
 	float f = abs(fract(u * 0.5 + 0.25) - 0.5) * 2.0;
 	float w = 0.03 + fwidth(u) * 0.8;
 	float s = smoothstep(0.5 - w, 0.5 + w, f);
-	float uz = smoothstep(16.0, -30.0, p.y);
-	vec3 col = mix(koyu, acik, mix(0.5, s, mix(0.88, 0.45, uz)));
-	col *= mix(1.03, 0.93, uz);
+	float uz = smoothstep(14.0, -26.0, p.y);
+	vec3 col = mix(koyu, acik, mix(0.5, s, mix(0.92, 0.3, uz)));
+	col *= mix(1.05, 0.86, uz);
 	float yakin = 1.0 - smoothstep(0.012, 0.09, aa);
 	col *= 1.0 + (na.r - 0.5) * 0.2 + (na.g - 0.5) * 0.1 + (nb.g - 0.5) * 0.12 + ((nb.b - 0.5) * 0.16 + (nb.a - 0.5) * 0.12) * (0.35 + 0.65 * yakin);
 	if (yakin > 0.0) {

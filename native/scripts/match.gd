@@ -140,6 +140,8 @@ func _ready() -> void:
 	PlayerModel.golge_ac = true
 	stadium_st = Stadium.build(self, GS.quality)
 	Stadium.saha_renk(PlayerModel.golge_mat())
+	PlayerModel.golge_mat().set_shader_parameter("koyuluk", [0.5, 0.54, 0.6][clampi(GS.time_of_day, 0, 2)])
+	PlayerModel.golge_mat().set_shader_parameter("boy", [1.0, 1.0, 0.6][clampi(GS.time_of_day, 0, 2)])
 	var gy: Vector3 = stadium_st.sun.global_basis.z
 	Ball.gunes = -Vector2(gy.x, gy.z) / maxf(gy.y, 0.2)
 	Stadium.fan_colors = []
@@ -2829,14 +2831,14 @@ func _support_run(p: Footballer, base: Vector3, rank: int, delta: float) -> Vect
 		return spot
 	var t := base
 	var wide := absf(p.slot.y) >= 17.0 and p.role != "DEF"
-	# 3) Koşu başlat: top sahibi rahat ve ileri bakabiliyor, oyuncu çizgide (ofsaytta değil), arkada alan var
+	# 3) Koşu başlat (3.36: karşılayan rakip artık 1.7 m'de durduğu için sınır 1.2 m; kanat koşusu daha sık): top sahibi rahat ve ileri bakabiliyor, oyuncu çizgide (ofsaytta değil), arkada alan var
 	if p.run_cd <= 0.0 and p.role != "DEF" and (p.role == "FWD" or wide or p.slot.x > -12.0):
 		var room := line < 42.0 and line > bx + 4.0
 		var ready := prx <= line + 0.2 and prx > line - (18.0 if p.role == "FWD" else 10.0)
-		var calm := _nearest_opp_dist(holder) > 1.7 and holder.role != "GK" and bx > -25.0
+		var calm := _nearest_opp_dist(holder) > 1.2 and  holder.role != "GK" and bx > -25.0
 		var att_k := tac(p.team, "katilim")
-		var rate := (1.2 if p.role == "FWD" else 0.35) * (1.4 if styles[p.team] == "counter" else 1.0) * (1.0 + 0.6 * att_k)
-		if room and ready and calm and _runners(p.team) < (3 if att_k > 0.4 else 2) and rng.randf() < rate * delta:
+		var rate := (1.4 if p.role == "FWD" else (0.6 if wide else 0.35)) * (1.4 if styles[p.team] == "counter" else 1.0) * (1.0 + 0.6 * att_k)
+		if room and ready and calm and _runners(p.team) < 3 and rng.randf() < rate * delta:
 			p.run_t = rng.randf_range(2.0, 2.8)
 			var gx := minf(line + rng.randf_range(9.0, 15.0), 45.0)
 			var gz: float
@@ -2996,14 +2998,14 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 			_pass_to(p, bp.q, "pass_ball", 0.4, bp.plan)
 			return
 	if dist_g < 36.0 and angle_ok:
-		var shoot_p := 0.22 + (36.0 - dist_g) * 0.05
+		var shoot_p := 0.31 + (36.0 - dist_g) * 0.052      # 3.36: karşılayan savunmacı şutu azaltmıştı
 		if dist_g > 24.0:
 			shoot_p *= 0.45   # 3.19: YZ uzaktan daha seçici şut atar (önceden şutların yarısı 25 m+ idi)
 		if _lane_safety(p.position, g, 1 - p.team) < 0.4:
 			shoot_p *= 0.6
 		# 3.29: önü boş ve baskı yoksa ceza sahası dışından şut yerine topu içeri sürer
 		if dist_g > 17.0 and space and pressure > 3.0:
-			shoot_p *= 0.3
+			shoot_p *= 0.4
 		if rng.randf() < shoot_p:
 			_ai_shoot(p, clampf(0.5 + dist_g * 0.022, 0.55, 0.98))
 			return

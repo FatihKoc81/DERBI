@@ -5,9 +5,10 @@ render_mode unshaded, shadows_disabled, cull_disabled;
 #include "res://shaders/pitch_common.gdshaderinc"
 global uniform vec4 sun_g;
 uniform float koyuluk = 0.5;
+uniform float boy = 1.0;                                  // gece projektör ışığı tepeden gelir: kısa ve açık gölge
 void vertex() {
 	vec4 w = MODEL_MATRIX * vec4(VERTEX, 1.0);
-	w.xz -= sun_g.xz / max(sun_g.y, 0.25) * max(w.y, 0.0);
+	w.xz -= sun_g.xz / max(sun_g.y, 0.25) * max(w.y, 0.0) * boy;
 	w.y = 0.012;
 	wp = w.xyz;
 	vec4 v = VIEW_MATRIX * w;

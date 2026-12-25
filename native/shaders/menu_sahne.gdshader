@@ -28,6 +28,7 @@ void fragment(){
 		float b = smoothstep(0.0, 0.03, x) * (1.0 - smoothstep(0.95, 0.98, x));
 		col = mix(col, vec3(0.05, 0.35, 0.34) + 0.25 * smoothstep(-2.0, 2.5, u.y), b * 0.4);
 	}
+	if (!OUTPUT_IS_SRGB){ col = pow(col, vec3(2.1)); a = 0.955; }      // telefonda (Mobile) renkler doğrusal uzayda
 	ALBEDO = col;
-	ALPHA = max(a, clamp(sis, 0.0, 0.9));
+	ALPHA = max(a, clamp(sis, 0.0, 0.93));
 }

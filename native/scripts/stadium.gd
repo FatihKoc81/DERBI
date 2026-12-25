@@ -728,6 +728,20 @@ static func _boards(root: Node3D, out: Dictionary) -> void:
 		if i == 1:
 			out.yakin.append(x)
 			out.yakin.append(y)
+	# kale yanlarında çimde yatan reklam halıları (yayın kamerasından düz okunur)
+	for r in 2:
+		var hg := Geo.new()
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				var zc: float = sz * (10.6 if r == 0 else 15.2)
+				var xa: float = sx * (HX + 0.9)
+				var xb: float = sx * (HX + 2.0)
+				var w := 2.15
+				# sağ kalede yazı uzaktan yakına, solda yakından uzağa akar
+				hg.quad(Vector3(xa, 0.02, zc - sx * w), Vector3(xa, 0.02, zc + sx * w), Vector3(xb, 0.09, zc + sx * w), Vector3(xb, 0.09, zc - sx * w), Vector3.UP, 0.0, 0.25, 1.0, 0.0)
+		var hm := _pano_mat(4.0 if r == 0 else 1.0)
+		hm.render_priority = 1
+		hg.instance(root, hm)
 	out["boards"] = [on]
 	out["pano"] = on
 

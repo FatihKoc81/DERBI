@@ -51,5 +51,6 @@ void fragment() {
 	vec3 base = mix(vec3(dot(tint, vec3(0.33))), tint, 0.78) * (0.8 + 0.28 * r2);
 	vec3 hair = r2 < 0.55 ? vec3(0.06, 0.045, 0.035) : (r2 < 0.85 ? vec3(0.22, 0.14, 0.08) : vec3(0.55, 0.42, 0.24));
 	vec3 col = base * t.g + (sirt > 0.5 ? hair : skin) * t.b + hair * clamp(1.0 - t.g - t.b, 0.0, 1.0);
+	if (!OUTPUT_IS_SRGB) col = mix(col, col * col * 1.25, 0.55);        // telefonda (doğrusal renk) kalabalık solgun durmasın
 	ALBEDO = col * t.r * gol;
 }

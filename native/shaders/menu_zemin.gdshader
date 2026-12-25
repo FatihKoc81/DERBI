@@ -16,6 +16,8 @@ void fragment(){
 		vec2 q = p - vec2(i == 0 ? -1.62 : 1.62, 1.3);
 		g = max(g, exp(-dot(q * vec2(2.6, 4.5), q * vec2(2.6, 4.5))));
 	}
-	ALBEDO = col * (1.0 - 0.75 * g);
-	ALPHA = 0.86;
+	col *= 1.0 - 0.75 * g;
+	if (!OUTPUT_IS_SRGB){ col = pow(col, vec3(2.1)); }
+	ALBEDO = col;
+	ALPHA = OUTPUT_IS_SRGB ? 0.86 : 0.93;
 }

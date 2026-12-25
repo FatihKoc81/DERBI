@@ -109,6 +109,8 @@ func yakin(on: bool, isin := false, uzak := false) -> void:
 		uzak_mi = uzak
 		uzak_inst.visible = uzak and not yakin_mi
 		mesh_inst.visible = not uzak and not yakin_mi
+		for m in uzak_sac:
+			m.visible = _sac_gor()
 	if near_inst != null and isin != _isin:
 		# açılışta kamera oyunculara bakmasa da ayrıntılı takım çizim sırasına girsin (gölgelendirici önceden derlenir)
 		_isin = isin
@@ -124,7 +126,12 @@ func yakin(on: bool, isin := false, uzak := false) -> void:
 	for m in yakin_sac:
 		m.visible = on
 	for m in uzak_sac:
-		m.visible = not on
+		m.visible = _sac_gor()
+
+## Yayın uzaklığında baş ~8 piksel: saçın rengi gövde ağında boyalı, ayrı saç ağı yalnız kabarık saçta çizilir
+var _kabarik := false
+func _sac_gor() -> bool:
+	return not yakin_mi and (not uzak_mi or _kabarik)
 # 3.32: yakın çekimde 15 ayrı kafa (tools/players/yuz): ten tonuna göre aday kafalar
 const KAFA := [[0, 1, 2, 3, 4, 8, 9], [0, 1, 2, 3, 4, 5, 8, 9], [5, 6, 7, 3, 4, 13], [6, 7, 13, 12, 5], [10, 11, 12, 13, 14], [10, 11, 12, 14]]
 const IRIS := [Color(0.115, 0.05, 0.022), Color(0.17, 0.082, 0.032), Color(0.075, 0.032, 0.016), Color(0.20, 0.13, 0.05), Color(0.13, 0.15, 0.075), Color(0.12, 0.20, 0.27)]
@@ -380,6 +387,7 @@ static func sac_bicim(look: Dictionary) -> int:
 
 func _sac(look: Dictionary, lod: int, shadows: bool) -> void:
 	var b := sac_bicim(look)
+	_kabarik = b in [3, 4]
 	if b == -2:
 		return
 	var h := absi(hash("sacu%d" % int(look.get("face", 0))))
