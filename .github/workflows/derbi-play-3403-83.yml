@@ -1,0 +1,166 @@
+name: DERBI Play 3.40.3 approved AAB only
+on:
+  push:
+    branches: ["candidate/play-3403-83"]
+    paths: [".github/workflows/derbi-play-3403-83.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  play-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Bind Play candidate to exact approved green Test83 product, no Play upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/DERBI
+          parent=e63efaf51e415113655e1c8de6ec0cc28bee39dd
+          test "$(git rev-parse HEAD^)" = "$parent"
+          test "$(gh api repos/$repo/actions/runs/51962174420 --jq .head_sha)" = "$parent"
+          test "$(gh api repos/$repo/actions/runs/51962174420 --jq .conclusion)" = success
+          for job in build regression native-upgrade; do
+            test "$(gh api repos/$repo/actions/runs/51962174420/jobs | jq -r --arg job "$job" '.jobs[]|select(.name==$job)|.conclusion')" = success
+          done
+          test "$(git diff --name-only "$parent" HEAD | sort | paste -sd, -)" = ".github/workflows/derbi-play-3403-83.yml,native/export_presets.cfg"
+          git show "$parent:native/export_presets.cfg" > "$RUNNER_TEMP/test83.cfg"
+          python - <<'PY'
+          from pathlib import Path
+          import os
+          old=Path(os.environ["RUNNER_TEMP"]+"/test83.cfg").read_text()
+          new=Path("native/export_presets.cfg").read_text()
+          assert old.count('version/code=80\nversion/name="3.40.0"')==1
+          assert new==old.replace('version/code=80\nversion/name="3.40.0"','version/code=83\nversion/name="3.40.3"')
+          PY
+          test "$(git hash-object native/build_android_aab.sh)" = f9a86f75bed651aa6d4af882ff39e681f119d73d
+          test "$(git hash-object native/scripts/ligler.gd)" = 763053e56fb847e9d83696dc680e15b22373f59a
+      - name: Install Godot 4.5.1
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+      - name: Validate game and menu
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path native --quit
+          timeout 900 godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd 2>&1 | tee validate.log
+          grep -F "VALIDATION PASSED" validate.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' validate.log
+          timeout 180 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_duo.gd 2>&1 | tee duo.log
+          grep -F "DUAL GAMEPAD VALIDATION OK" duo.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' duo.log
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 platforms;android-35 build-tools;35.0.0"
+      - name: Export AAB using only existing enrolled Play signer
+        env:
+          DERBI_UPLOAD_KEYSTORE_B64: ${{ secrets.DERBI_UPLOAD_KEYSTORE_B64 }}
+          DERBI_UPLOAD_KEY_PASSWORD: ${{ secrets.DERBI_UPLOAD_KEY_PASSWORD }}
+        run: GODOT_BIN=godot native/build_android_aab.sh
+      - name: Independently validate bundle exact identity, upload signer, and Play permissions
+        run: |
+          set -euo pipefail
+          AAB=DERBI-Play.aab
+          BT="$RUNNER_TEMP/bundletool.jar"
+          java -jar "$BT" validate --bundle="$AAB"
+          java -jar "$BT" dump manifest --bundle="$AAB" > manifest.xml
+          grep -F 'package="com.derbi.mobile"' manifest.xml
+          grep -F 'android:versionCode="83"' manifest.xml
+          grep -F 'android:versionName="3.40.3"' manifest.xml
+          grep -F 'android:targetSdkVersion="36"' manifest.xml
+          ! grep -F 'REQUEST_INSTALL_PACKAGES' manifest.xml
+          ! grep -F 'android:debuggable="true"' manifest.xml
+          keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$AAB" | grep -F '1D:68:1D:D3:80:B1:CE:0E:BD:33:7A:57:39:96:45:FE:F3:93:71:64:4C:53:33:7E:91:5C:E6:1D:D1:E3:A8:77'
+          mv "$AAB" DERBI-3.40.3-Play83.aab
+          sha256sum DERBI-3.40.3-Play83.aab | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-3.40.3-Play83-SIGNED
+          path: |
+            DERBI-3.40.3-Play83.aab
+            SHA256SUMS
+            manifest.xml
+            validate.log
+            duo.log
+          retention-days: 7
+          if-no-files-found: error
+
+  native-play-smoke:
+    needs: play-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-3.40.3-Play83-SIGNED
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate AAB and create ephemeral emulator-only universal APK
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle=DERBI-3.40.3-Play83.aab
+          keytool -genkeypair -keystore "$RUNNER_TEMP/emulator.jks" -alias emulator -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Offline emulator fixture' -storepass android -keypass android
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=DERBI-3.40.3-Play83.aab --output="$RUNNER_TEMP/play83.apks" --mode=universal --ks="$RUNNER_TEMP/emulator.jks" --ks-key-alias=emulator --ks-pass=pass:android --key-pass=pass:android
+          unzip -p "$RUNNER_TEMP/play83.apks" universal.apk > "$RUNNER_TEMP/play83-fixture.apk"
+      - name: Enable emulator KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Write exact Play-payload offline launch smoke
+        run: |
+          cat > "$RUNNER_TEMP/play83-smoke.sh" <<'SMOKE'
+          set -euo pipefail
+          adb shell cmd connectivity airplane-mode enable || true
+          adb shell svc wifi disable || true
+          adb shell svc data disable || true
+          adb install "$RUNNER_TEMP/play83-fixture.apk"
+          pkg=com.derbi.mobile
+          adb shell dumpsys package "$pkg" > play83-package.log
+          grep -F 'versionCode=83' play83-package.log
+          adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
+          sleep 25
+          pid="$(adb shell pidof "$pkg" | tr -d '\r')"
+          test -n "$pid"
+          adb shell dumpsys activity activities | grep -E "ResumedActivity.*$pkg|mResumedActivity.*$pkg"
+          adb exec-out screencap -p > play83-native.png
+          adb logcat --pid="$pid" -d > play83-native.log
+          ! grep -E 'FATAL EXCEPTION|SCRIPT ERROR|Parse Error' play83-native.log
+          echo "PLAY83 EXACT AAB PAYLOAD OFFLINE LAUNCH PASS (ephemeral emulator signer only)"
+          SMOKE
+      - name: Launch exact Play payload without account or network
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash "$RUNNER_TEMP/play83-smoke.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Play83-native-evidence
+          path: |
+            play83-package.log
+            play83-native.png
+            play83-native.log
+          if-no-files-found: warn
+          retention-days: 7
