@@ -281,6 +281,7 @@ func _lig_testi(gs: Node) -> bool:
 	return true
 
 func _run() -> void:
+	seed(20261226)   # deterministic regression, live matches still randomized
 	var gs = root.get_node("GameState")
 	gs.demo = true
 	var menu: Node = (load("res://scenes/MainMenu.tscn") as PackedScene).instantiate()
@@ -459,6 +460,7 @@ func _run() -> void:
 	gs.quality = 0
 	var m: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(m)
+	m.rng.seed = 20261226
 	await physics_frame
 	m.time_rate = m.HALF_GAME / HALF_REAL
 	var states := {}
@@ -525,6 +527,7 @@ func _run() -> void:
 	gs.match_kind = "cup"
 	var c: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(c)
+	c.rng.seed = 20261227
 	for i in 5:
 		await physics_frame
 	c._begin_restart("free_kick", 0, Vector3(c.dir_of(0) * (c.HX - 22.0), 0, 4.0))
@@ -587,6 +590,7 @@ func _run() -> void:
 	# Penaltı atışları (doğrudan)
 	var so: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(so)
+	so.rng.seed = 20261228
 	for i in 400:
 		await physics_frame
 		if so.state == "play":
@@ -611,6 +615,7 @@ func _run() -> void:
 	gs.match_kind = "penalties"
 	var pm: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(pm)
+	pm.rng.seed = 20261229
 	var pf := 0
 	var pstates := {}
 	while pm.state != "fulltime" and pf < 60 * 240:
@@ -631,6 +636,7 @@ func _run() -> void:
 	gs.human_side = 1
 	var aw: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(aw)
+	aw.rng.seed = 20261230
 	for i in 5:
 		await physics_frame
 	if aw.human_team != 1 or aw.controlled == null or aw.controlled.team != 1:
@@ -646,6 +652,7 @@ func _run() -> void:
 	gs.demo = false
 	var h: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(h)
+	h.rng.seed = 20261231
 	for i in 5:
 		await physics_frame
 	if h.controlled == null:
@@ -1348,6 +1355,7 @@ func _run() -> void:
 	gs.demo = false
 	var pm2: Node = (load("res://scenes/Match.tscn") as PackedScene).instantiate()
 	root.add_child(pm2)
+	pm2.rng.seed = 20270101
 	for i in 5:
 		await physics_frame
 	var ht: int = pm2.human_team
