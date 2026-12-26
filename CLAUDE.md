@@ -374,6 +374,13 @@
   bulunur (`Competition.esle`). Lig = kulübün ligi (≤12 kulüpte çift devre), kupa = ülkenin en güçlü 16'sı ya da 8'i. `Teams.ad_buyuk` (i → İ yalnız TR/AZ).
   Çizim: `shoe_top` (krampon/tozluk sınırı), `sleeve_k` (omuz dikişi), `kit_uv` (desen açısı pikselde). validate: `TAKIM SEÇİMİ OK`, `LİGLER OK`.
   Sezon değişince yalnız `ligler.gd` listeleri güncellenir.
+- 3.39.0 (code 79; sahip 2026-12-26: "Yüzleri ve elleri düzelt"): yüzün teni artık elle boyanmıyor; CC0 MakeHuman fotoğraf dokuları yüzün
+  açılımına taşınır (`yuz/boya.py`: `yuz_a` açık ten + dudak maskesi, `yuz_d` koyu ten + kabartma, ikisi de ortalamaya bölünmüş; `ayar`
+  karşıtlık/doygunluk/parlaklık/kaş). Sakal ve kirli sakal döşenen kıl dokusundan (`kil.png`, sıkıştırmasız), kaş 1024 (sıkıştırmasız),
+  saç çizgisi/favori/kulak çevresi (`sac.py`, `scalp_mask`) düzeldi, tek başına bıyık kalktı. Eller: `tools/players/el.py` parmakları
+  gevşek ele çevirir ve 6 parmak kemiğine (18..23) ağırlıklandırır; `el_sik(Vector2)` 1 yumruk, 0 gevşek, -0.35 gergin; `B_COUNT` hâlâ 18
+  (poz kodu parmakları görmez), yalnız `yakin_mi` iken yazılır. `_el_yon(sol, parmak yönü, avuç yönü)` eli bele/kola/göğse oturtur.
+  GL (yerel) çizicide ten telefondakinden parlak görünür: ten ayarı CI'daki vulkan çekimiyle yapılır. validate: `ELLER OK`.
 - 3.38.0 (code 78; 76 ve 77 `candidate/permanent-test-76`, `candidate/play-337-77` dallarında; sahip 2026-12-25: "Derbi işine de devam et", önceki soru: oyuncuların yüzleri ve hareketleri):
   **Gövde** (`tools/players/beden.py`, son adım): omuz çizgisi boyundan iner (eskiden askı gibi düzdü), önkol/bilek/diz insan ölçüsünde, boyun ince, göğüs-sırt biçimi, tene oturan fitilli yaka bandı. CUSTOM0 değişmez, forma bölgeleri aynı kalır; `boyun(R)` kafa ağlarında (`yuz/kafa.py`) ve gövdede aynı kaymayı verir, dikiş açılmaz.
   **Kumaş** (`tools/players/kumas.py` → `kumas.png`): yerine göre çizilmiş kıvrımlar (koltuk altı, bel, kasık), `kumas()` (player_common), `kum_yon` oyuncudan oyuncuya aynalar. `krampon()`: taban, bağcık, yan çizgi. Arma/numara açısı pikselde (`kit_uv`), yan dikişte çizgi olmaz.

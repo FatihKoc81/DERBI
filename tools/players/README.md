@@ -62,3 +62,12 @@ SRC=/tmp/m38 godot --headless --path native --script res://scripts/_import_playe
 godot --headless --path native --script res://scripts/_lod_uret.gd                       # yayın uzaklığı
 python3 tools/players/kumas.py native/assets/players/tex                                 # kıvrımlar
 ```
+
+## 3.39.0: fotoğraf ten ve eller
+
+```
+MOUT=/tmp/mout python3 tools/players/yuz/boya.py native/assets/players/tex               # yuz_a, yuz_b, yuz_d, kil, kas
+MOUT=/tmp/mout python3 tools/players/yuz/sac.py /tmp/m39
+python3 tools/players/beden.py /tmp/m37 /tmp/m39 && python3 tools/players/el.py /tmp/m39      # el.py ikinci kez uygulanmaz
+SRC=/tmp/m39 godot --headless --path native --script res://scripts/_import_players.gd && godot --headless --path native --script res://scripts/_lod_uret.gd
+```

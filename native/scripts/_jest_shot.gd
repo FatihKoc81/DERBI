@@ -37,6 +37,7 @@ func _run() -> void:
 		var d: Dictionary = sq[(k + 1) % sq.size()]
 		var md := PlayerModel.new()
 		m.add_child(md)
+		md._seed = 1.3 + k * 0.9
 		md.build(d.look, m.team_data[0], 0)
 		md.position = Vector3(2.0, 0, 6.0)
 		md.yakin(true)
@@ -51,7 +52,7 @@ func _run() -> void:
 			md.rotation.y = 0.15 if y == 0 else 1.15
 			var hy := 0.95 if OS.get_environment("EL") == "" else float(OS.get_environment("EL"))      # EL=1.2: ellerin yüksekliği, yakın
 			m.camera.look_at_from_position(md.position + Vector3(0, hy + 0.1, 5.4), md.position + Vector3(0, hy, 0))
-			for i in 3:
+			for i in int(OS.get_environment("BEKLE")) if OS.get_environment("BEKLE") != "" else 3:
 				await process_frame
 			var im := root.get_viewport().get_texture().get_image()
 			im.convert(Image.FORMAT_RGB8)

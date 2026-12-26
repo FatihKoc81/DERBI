@@ -922,11 +922,28 @@ func _run() -> void:
 	var dm := PlayerModel.new()
 	root.add_child(dm)
 	dm.build({"skin": 1, "face": 3}, {}, 0, false)
+	# 3.39 eller: ağların hepsi parmak kemiklerine bağlı, yumrukta parmak ucu avuca yaklaşıyor
+	for v in 6:
+		for lv in 3:
+			var ba: PackedInt32Array = (load("res://assets/players/body_%d_%d.res" % [v, lv]) as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_BONES]
+			for eb in range(PlayerModel.B_COUNT, PlayerModel.B_COUNT + 6):
+				if not ba.has(eb):
+					_fail(["El: gövde %d ayrıntı %d parmak kemiği %d kullanılmıyor" % [v, lv, eb]])
+					return
+	var uc := Vector3(0.10, 0.752, -0.02) - PlayerModel.global_rest(19)
+	var ac0 := dm.skel.get_bone_global_pose(PlayerModel.B_HAND_L).affine_inverse() * (dm.skel.get_bone_global_pose(19) * uc)
+	dm.el_sik(Vector2(1, 1))
+	var ac1 := dm.skel.get_bone_global_pose(PlayerModel.B_HAND_L).affine_inverse() * (dm.skel.get_bone_global_pose(19) * uc)
+	if ac1.y < ac0.y + 0.03 or ac1.length() > ac0.length() - 0.03:
+		_fail(["El: yumruk kapanmıyor (%s -> %s)" % [ac0, ac1]])
+		return
+	print("ELLER OK: yumrukta parmak ucu %.0f mm bileğe yaklaşıyor" % ((ac0.length() - ac1.length()) * 1000.0))
+	dm.yakin(true)
 	for jn in range(1, 16):
 		dm.jest = Vector2(jn, 1.0)
 		for jt in 4:
 			dm.pose("run", jt * 0.7, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
-			for bi in PlayerModel.B_COUNT:
+			for bi in PlayerModel.B_COUNT + 6:
 				var bq := dm.skel.get_bone_pose_rotation(bi)
 				if not (is_finite(bq.x) and is_finite(bq.w) and bq.is_normalized()):
 					_fail(["Duruş %d bozuk kemik üretiyor (%d)" % [jn, bi]])
