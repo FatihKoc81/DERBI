@@ -14,6 +14,7 @@ uniform vec4 kas_sec = vec4(1.0, 0.0, 0.0, 0.0);
 uniform vec4 sakal = vec4(0.0, 0.0, 0.35, 0.0);        // yoğunluk, biçim (0 tam, 1 top sakal, 2 ince çerçeve, 3 bıyık), kirli sakal, boş
 uniform vec3 iris_c = vec3(0.16, 0.07, 0.03);
 uniform float solma = 0.0;
+uniform vec4 ayar = vec4(1.25, 1.35, 1.08, 0.60);        // ten fotoğrafı: karşıtlık, doygunluk, parlaklık; kaşın dolgunluk eşiği
 uniform float cil = 0.0;
 uniform float ben = 0.0;
 uniform float yas = 0.5;                                 // 0 genç, 1 olgun: kırışık ve kabartma
@@ -87,6 +88,8 @@ void fragment() {
 		vec4 b = texture(yuz_b, UV);
 		float kab = dk.a;
 		vec3 ton = mix(dk.rgb, a.rgb, smoothstep(0.0, 0.75, acik)) * 2.0;
+		ton = pow(max(ton, vec3(0.01)), vec3(ayar.x));
+		ton = max(mix(vec3(dot(ton, vec3(0.3, 0.59, 0.11))), ton, ayar.y), vec3(0.02)) * ayar.z;
 		col = skin_c * mix(vec3(1.0), ton, mix(0.85, 1.0, acik));
 		// çil, ben
 		if (cil > 0.0) {
@@ -126,9 +129,9 @@ void fragment() {
 		vec2 kq = vec2((ax - 0.006) / 0.060, ((1.716 - rp.y) / 0.036 - 0.55) * 1.15 + 0.55);      // 3.38: kaş inceldi
 		kq.y -= 0.075 * (1.0 - smoothstep(0.0, 0.62, kq.x)) - 0.03;      // iç uç aşağı: üzgün değil, kararlı bakış
 		float ks = dot(texture(kas_tex, clamp(kq, vec2(0.0), vec2(1.0))), kas_sec) * step(0.08, rp.z);
-		vec3 kc = hair_c * 0.75 + skin_c * 0.06;
+		vec3 kc = hair_c * 0.6 + skin_c * 0.03;
 		col = mix(col, col * 0.62 + kc * 0.2, smoothstep(0.0, 0.5, textureLod(kas_tex, clamp(kq, vec2(0.0), vec2(1.0)), 4.0).r * 0.0 + dot(textureLod(kas_tex, clamp(kq, vec2(0.0), vec2(1.0)), 4.0), kas_sec) * step(0.08, rp.z)) * 0.8);
-		col = mix(col, kc, smoothstep(0.10, 0.95, ks) * 0.88);
+		col = mix(col, kc, smoothstep(0.03, ayar.w, ks) * 0.92);
 		// ağız içi: dudakların arkasındaki yüz (ağ üretilirken işaretlenir)
 		// ağız açılınca köşelerde gerilen dudak arası kesilir: arkasındaki dişler ve ağız içi görünür
 		float ara = abs(rp.y - (1.6106 - 3.0 * ax * ax));

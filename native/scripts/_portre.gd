@@ -41,6 +41,9 @@ func _run() -> void:
 		md.near_cam = true
 		md.yakin(true)
 		md.pose("run", k * 0.7, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
+		if _e("AYAR", "") != "":
+			var ay := _e("AYAR", "").split_floats(",")
+			md.face_mat.set_shader_parameter("ayar", Vector4(ay[0], ay[1], ay[2], ay[3]))
 		if _e("EXPR", "") != "":
 			var ea := _e("EXPR", "").split_floats(",")
 			md.face_mat.set_shader_parameter("face_e", Vector4(ea[0], ea[1], ea[2], ea[3]))
@@ -49,7 +52,7 @@ func _run() -> void:
 		m.camera.fov = float(_e("FOV", "22"))
 		m.camera.look_at_from_position(md.position + Vector3(0, 1.67 * h, uz * (-1.0 if _e("TERS", "0") == "1" else 1.0)), md.position + Vector3(0, 1.655 * h, 0))
 		print("SURE kur ", Time.get_ticks_msec())
-		for i in 3:
+		for i in int(_e("BEKLE", "3")):
 			await process_frame
 		var im := root.get_viewport().get_texture().get_image()
 		im.convert(Image.FORMAT_RGB8)
