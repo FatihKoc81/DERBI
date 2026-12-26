@@ -206,8 +206,8 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 		var kl: Array = KAFA[clampi(int(look.get("skin", 1)), 0, 5)]
 		face_mat = _mat("res://shaders/player_face.gdshader")
 		face_inst = _part(_res("res://assets/players/kafa_%d.res" % kl[absi(int(look.get("face", 0)) / 7) % kl.size()]), shadows, face_mat)
-		for tn in ["yuz_a", "yuz_b"]:
-			face_mat.set_shader_parameter(tn, _res("res://assets/players/tex/%s.png" % tn))
+		for tn in ["yuz_a", "yuz_b", "yuz_d", "kil"]:
+			face_mat.set_shader_parameter(tn if tn != "kil" else "kil_tex", _res("res://assets/players/tex/%s.png" % tn))
 		face_mat.set_shader_parameter("kas_tex", _res("res://assets/players/tex/kas.png"))
 		face_mat.set_shader_parameter("eye_tex", _res("res://assets/players/tex/eye_brown.png"))
 		near_inst.visible = false
@@ -273,8 +273,8 @@ func set_look(l: Dictionary) -> void:
 		ks[kr.randi() % 4] = 1.0
 		face_mat.set_shader_parameter("kas_sec", ks)
 		# tam sakal, top sakal, ince çerçeve, bıyık; sakalsızda kirli sakal kişiye göre değişir
-		var bicim: int = [0, 0, 0, 1, 1, 2, 3][kr.randi() % 7] if brd > 0.0 else 0
-		face_mat.set_shader_parameter("sakal", Vector4([0.0, 0.74, 1.0][0 if brd <= 0.0 else (1 if brd < 0.6 else 2)], bicim, kr.randf_range(0.15, 0.9), 0.0))
+		var bicim: int = [0, 0, 0, 1, 1, 2, 0][kr.randi() % 7] if brd > 0.0 else 0
+		face_mat.set_shader_parameter("sakal", Vector4([0.0, 0.66, 0.92][0 if brd <= 0.0 else (1 if brd < 0.6 else 2)], bicim, kr.randf_range(0.15, 0.9), 0.0))
 		var ir: Array = [0, 1, 2, 0, 1, 3] if sk >= 2 else [0, 1, 3, 4, 5, 1]
 		if sk >= 4:
 			ir = [2, 2, 0]

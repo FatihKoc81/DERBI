@@ -50,7 +50,7 @@ FM=ss(line+.05,line-.03,PC[:,1])*ss(1.525,1.565,PC[:,1]+(PC[:,2]-.09)*.2)*ss(-.0
 # yaka hizasında bütün kafalar aynı: gövdeyle dikiş
 def head(mix,**m):
     P=PC+sum(w*(HP[i]-PC) for i,w in mix.items())*FM[:,None]
-    base=dict(jaw=-5.6,cheek=-2.0,eye=9,chin_w=-1.5,chin_len=-3.0,nose_w=-1.6,nose_proj=-1.0,kose=2.6,lip_fwd=-.8,face_w=1.0)       # MakeHuman kutu çenesi daralır, göz bir tık büyür
+    base=dict(jaw=-5.6,cheek=-3.6,eye=10,chin_w=-1.5,chin_len=-3.0,nose_w=-1.6,nose_proj=-1.0,kose=2.6,lip_fwd=-.8,face_w=-1.2)       # MakeHuman kutu çenesi daralır, göz bir tık büyür
     for k,v in m.items(): base[k]=base.get(k,0)+v
     P=morph(P,**base)
     P[GW]*=1; return P

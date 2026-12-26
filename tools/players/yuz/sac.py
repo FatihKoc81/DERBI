@@ -5,9 +5,9 @@ from PIL import Image, ImageDraw
 out=sys.argv[1]; TEXO=sys.argv[2] if len(sys.argv)>2 else TEX
 def hline(p):
     """Saç çizgisi yüksekliği (gölgelendiricideki scalp_mask ile aynı)"""
-    ax=np.abs(p[:,0]); z=p[:,2]; l=1.612+(1.733+.013*ss(.018,.05,ax)-1.612)*ss(.035,.112,z); sd=ss(.045,.066,ax)*ss(.03,.06,z)*(1-ss(.088,.098,z)); return l*(1-sd)+1.652*sd
+    ax=np.abs(p[:,0]); z=p[:,2]; l=1.612+(1.733+.013*ss(.018,.05,ax)-1.612)*ss(.035,.112,z); sd=ss(.045,.066,ax)*ss(.03,.06,z)*(1-ss(.086,.100,z)); return l*(1-sd)+1.656*sd
 def field(p):
-    h=p[:,1]-hline(p); ear=(np.abs(p[:,0])>.0715)&(p[:,1]<1.704)&(p[:,2]>.004)&(p[:,2]<.076); return np.where(ear,-.01,h)
+    h=p[:,1]-hline(p); ear=(np.abs(p[:,0])>.0725)&(p[:,1]<1.703)&(p[:,2]>.004)&(p[:,2]<.063); return np.where(ear,-.01,h)
 sk=(PT[T]==0).all(1); TS=T[sk]; Nn=normals(PC); F=field(PC); F[(HW<.6)]=-.02
 cen=PC[TS].mean(1); fs=F[TS].min(1); TS=TS[fs>-.004]; cen=PC[TS].mean(1)
 area=np.linalg.norm(np.cross(PC[TS[:,1]]-PC[TS[:,0]],PC[TS[:,2]]-PC[TS[:,0]]),axis=1)
@@ -71,15 +71,15 @@ def F_down(p):  # tepeden her yana
 def style(k,far):
     q=.19 if far else 1.; W=lambda a:(lambda p:np.full(len(p),a*(2.35 if far else 1.))); seg=3 if far else 5; r=[]
     if k==0:
-        P,N,R=roots(int(1150*q),lambda c:top(c)+.03*ss(1.695,1.72,c[:,1]),1); Q=grow(P,N,R,F_fwd,lambda p:.019+.013*top(p)+.006*ss(.09,.12,p[:,2]),lambda p:.40+.36*top(p),.10,W(.0072),seg,cv=.27); r=[Q]
+        P,N,R=roots(int(1500*q),lambda c:top(c)+.03*ss(1.695,1.72,c[:,1])+.5*ss(.085,.105,c[:,2]),1); Q=grow(P,N,R,F_fwd,lambda p:.018+.013*top(p)-.007*ss(.09,.115,p[:,2]),lambda p:.42+.36*top(p)+.55*ss(.085,.11,p[:,2]),.06,W(.0060),seg,cv=.27); r=[Q]
     elif k==1:
         P,N,R=roots(int(1250*q),lambda c:(.35+top(c))*ss(1.655,1.68,c[:,1]),2); Q=grow(P,N,R,F_side,lambda p:.016+.036*top(p),lambda p:.18+.65*top(p)*ss(.0,.10,p[:,2]),.05,W(.0095),seg,cv=.06); r=[Q]
     elif k==2:
         P,N,R=roots(int(1150*q),lambda c:top(c)+.04*ss(1.695,1.72,c[:,1]),3); Q=grow(P,N,R,F_back,lambda p:.018+.030*top(p)*(.55+.45*ss(.03,.11,p[:,2])),lambda p:.20+.85*top(p)*ss(.05,.12,p[:,2]),.04,W(.0090),seg,cv=.05); r=[Q]
     elif k==3:
-        P,N,R=roots(int(1500*q),lambda c:(.55+top(c))*ss(1.65,1.675,c[:,1]+.05*(c[:,2]<0)),4); Q=grow(P,N,R,F_down,lambda p:.022+.016*top(p),lambda p:np.full(len(p),2.2),.0,W(.0062),3 if far else 7,coil=.0032 if not far else 0,cv=.5); r=[Q]
+        P,N,R=roots(int(1500*q),lambda c:(.55+top(c))*ss(1.65,1.675,c[:,1]+.05*(c[:,2]<0))*(1-ss(1.712,1.700,c[:,1])*ss(.045,.055,c[:,2])),4); Q=grow(P,N,R,F_down,lambda p:.022+.016*top(p),lambda p:np.full(len(p),2.2),.0,W(.0062),3 if far else 7,coil=.0032 if not far else 0,cv=.5); r=[Q]
     elif k==4:
-        P,N,R=roots(int(1350*q),lambda c:.6+top(c),5); Q=grow(P,N,R,F_down,lambda p:.040+.030*top(p),lambda p:.12+.32*top(p),.12,W(.0092),3 if far else 6,cv=.14,mind=.003); r=[Q]
+        P,N,R=roots(int(1500*q),lambda c:.6+top(c),5); Q=grow(P,N,R,F_down,lambda p:.036+.026*top(p)-.016*ss(.085,.115,p[:,2]),lambda p:.14+.34*top(p)+.5*ss(.085,.11,p[:,2]),.10,W(.0092),3 if far else 6,cv=.14,mind=.003); r=[Q]
     return fin(join([cards(*x,tip=.7 if k==3 else .4) for x in r]))
 def sdir(P,N):
     d=F_down(P); d-=N*(d*N).sum(1,keepdims=True); return d/(np.linalg.norm(d,axis=1,keepdims=True)+1e-9)
@@ -87,7 +87,7 @@ def write3(p,m):
     dpm.write(p,m); b=bytearray(open(p,'rb').read()); b[:4]=b'DPM3'; open(p,'wb').write(bytes(b))
 def shell(layers,dec):
     """kısa saç kabuğu"""
-    I=TS if not dec else TS; I=I[F[I].max(1)>.0005]; u,i=np.unique(I.reshape(-1),return_inverse=True); P=PC[u]; N=Nn[u]; h=F[u]; t=ss(0,.030,h)*(1-.8*ss(.074,.100,P[:,2])*ss(.040,.058,np.abs(P[:,0]))*(1-ss(1.718,1.745,P[:,1]))); de=np.hypot(np.maximum(0,P[:,1]-1.704),np.maximum(0,np.maximum(.004-P[:,2],P[:,2]-.076))); t=np.where((np.abs(P[:,0])>.062)&(P[:,2]<.078),t*ss(0,.020,de),t); tp=ss(1.628,1.752,P[:,1]); ps=[]
+    I=TS if not dec else TS; I=I[F[I].max(1)>.0005]; u,i=np.unique(I.reshape(-1),return_inverse=True); P=PC[u]; N=Nn[u]; h=F[u]; t=ss(0,.030,h)*(1-.8*ss(.074,.100,P[:,2])*ss(.040,.058,np.abs(P[:,0]))*(1-ss(1.718,1.745,P[:,1]))); de=np.hypot(np.maximum(0,P[:,1]-1.703),np.maximum(0,np.maximum(.004-P[:,2],P[:,2]-.063))); t=np.where((np.abs(P[:,0])>.062)&(P[:,2]<.082),t*ss(0,.014,de),t); tp=ss(1.628,1.752,P[:,1]); ps=[]
     for l in range(layers):
         ps.append(dict(P=P,N=N,UV=proj(P),C=np.stack([np.full(len(P),7/16),np.full(len(P),(l+1)/layers),t,tp],1),R=np.concatenate([sdir(P,N),tp[:,None]],1),I=i.reshape(-1,3)))
     return fin(join(ps))
