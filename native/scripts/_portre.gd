@@ -25,9 +25,9 @@ func _run() -> void:
 			g.visible = false
 	var tk := int(_e("TAKIM", "0"))
 	var sq: Array = Teams.squad(tk)
-	var S := 480
+	var S := int(_e("S", "480"))
 	var N := int(_e("N", "12"))
-	var sheet := Image.create(S * 4, S * ((N + 3) / 4), false, Image.FORMAT_RGB8)
+	var sheet := Image.create(S * mini(N, 4), S * ((N + 3) / 4), false, Image.FORMAT_RGB8)
 	var uz := float(_e("UZAK", "0.95"))
 	print("SURE hazır ", Time.get_ticks_msec())
 	for k in N:

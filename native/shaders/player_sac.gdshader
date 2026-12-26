@@ -42,7 +42,7 @@ void fragment() {
 		col = hair_c * mix(0.6, 1.3, s.g) * mix(0.45, 1.05, kabuk > 1.5 ? t : 0.8);
 	} else {
 		vec3 s = texture(tutam_tex, UV).rgb;
-		float esik = mix(0.42, 0.22, smoothstep(0.0006, 0.004, fwidth(VERTEX.y)));
+		float esik = mix(0.30, 0.20, smoothstep(0.0006, 0.004, fwidth(VERTEX.y)));
 		if (s.r < esik) discard;
 		isik = s.g;
 		kay = s.b;
@@ -55,7 +55,7 @@ void fragment() {
 	col *= roof_tint_p(roof_shadow(wpos));
 	ALBEDO = col;
 	ROUGHNESS = 0.7;
-	SPECULAR = 0.06;
+	SPECULAR = 0.025;
 	AO = mix(0.55, 1.0, kabuk > 0.5 ? 0.6 + 0.4 * t : t);
 	AO_LIGHT_AFFECT = 0.35;
 	EMISSION = col * glow * 0.18;
@@ -74,5 +74,5 @@ void light() {
 	float p1 = pow(sqrt(max(1.0 - d1 * d1, 0.0)), mix(70.0, 120.0, wet));
 	float p2 = pow(sqrt(max(1.0 - d2 * d2, 0.0)), 26.0);
 	float g = smoothstep(-0.1, 0.35, ndl) * ATTENUATION;
-	SPECULAR_LIGHT += (vec3(0.006) * p1 * mix(1.0, 1.8, wet) + hair_c * 0.24 * p2) * g * LIGHT_COLOR;
+	SPECULAR_LIGHT += (vec3(0.0022) * p1 * mix(1.0, 1.8, wet) + hair_c * 0.24 * p2) * g * LIGHT_COLOR;
 }

@@ -34,6 +34,12 @@ const BONE_OFS := [
 	Vector3(0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.445, 0),
 	Vector3(-0.095, -0.07, 0), Vector3(0, -0.43, 0), Vector3(0, -0.445, 0),
 ]
+## 3.39 parmak kemikleri (tools/players/el.py ağırlıklarıyla): sol kök, orta, başparmak; sağ kök, orta, başparmak. Oyun pozlarının
+## dışında tutulur (B_COUNT aynı): el_sik() yalnız yakın çekimde ve değiştiğinde yazar, oyun kamerasında maliyeti yok.
+const EL_AD := ["parmak_l", "parmak2_l", "basp_l", "parmak_r", "parmak2_r", "basp_r"]
+const EL_ANA := [B_HAND_L, 18, B_HAND_L, B_HAND_R, 21, B_HAND_R]
+const EL_YER := [Vector3(0.1743, 0.8315, -0.0092), Vector3(0.1499, 0.7938, -0.0178), Vector3(0.1758, 0.8689, 0.0224)]
+const EL_EKS := [Vector3(-0.388, -0.197, 0.900), Vector3(-0.350, -0.419, 0.838), Vector3(0.517, -0.423, 0.743)]
 const L_THIGH := 0.43
 const L_SHIN := 0.445
 const LEG := 0.875
@@ -187,7 +193,12 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 		if BONE_PARENT[i] >= 0:
 			skel.set_bone_parent(i, BONE_PARENT[i])
 		skel.set_bone_rest(i, Transform3D(Basis(), BONE_OFS[i]))
+	for i in 6:
+		skel.add_bone(EL_AD[i])
+		skel.set_bone_parent(B_COUNT + i, EL_ANA[i])
+		skel.set_bone_rest(B_COUNT + i, Transform3D(Basis(), global_rest(B_COUNT + i) - global_rest(EL_ANA[i])))
 	skel.reset_bone_poses()
+	_el_k = Vector2.ZERO
 	add_child(skel)
 	variant = variant_for(look)
 	mats.clear()
@@ -206,8 +217,8 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 		var kl: Array = KAFA[clampi(int(look.get("skin", 1)), 0, 5)]
 		face_mat = _mat("res://shaders/player_face.gdshader")
 		face_inst = _part(_res("res://assets/players/kafa_%d.res" % kl[absi(int(look.get("face", 0)) / 7) % kl.size()]), shadows, face_mat)
-		for tn in ["yuz_a", "yuz_b"]:
-			face_mat.set_shader_parameter(tn, _res("res://assets/players/tex/%s.png" % tn))
+		for tn in ["yuz_a", "yuz_b", "yuz_d", "kil"]:
+			face_mat.set_shader_parameter(tn if tn != "kil" else "kil_tex", _res("res://assets/players/tex/%s.png" % tn))
 		face_mat.set_shader_parameter("kas_tex", _res("res://assets/players/tex/kas.png"))
 		face_mat.set_shader_parameter("eye_tex", _res("res://assets/players/tex/eye_brown.png"))
 		near_inst.visible = false
@@ -273,8 +284,8 @@ func set_look(l: Dictionary) -> void:
 		ks[kr.randi() % 4] = 1.0
 		face_mat.set_shader_parameter("kas_sec", ks)
 		# tam sakal, top sakal, ince çerçeve, bıyık; sakalsızda kirli sakal kişiye göre değişir
-		var bicim: int = [0, 0, 0, 1, 1, 2, 3][kr.randi() % 7] if brd > 0.0 else 0
-		face_mat.set_shader_parameter("sakal", Vector4([0.0, 0.74, 1.0][0 if brd <= 0.0 else (1 if brd < 0.6 else 2)], bicim, kr.randf_range(0.15, 0.9), 0.0))
+		var bicim: int = [0, 0, 0, 1, 1, 2, 0][kr.randi() % 7] if brd > 0.0 else 0
+		face_mat.set_shader_parameter("sakal", Vector4([0.0, 0.66, 0.92][0 if brd <= 0.0 else (1 if brd < 0.6 else 2)], bicim, kr.randf_range(0.15, 0.9), 0.0))
 		var ir: Array = [0, 1, 2, 0, 1, 3] if sk >= 2 else [0, 1, 3, 4, 5, 1]
 		if sk >= 4:
 			ir = [2, 2, 0]
@@ -483,6 +494,9 @@ func sp(k: String, v: Variant) -> void:
 		m.set_shader_parameter(k, v)
 
 static func global_rest(i: int) -> Vector3:
+	if i >= B_COUNT:
+		var y: Vector3 = EL_YER[(i - B_COUNT) % 3]
+		return y if i < B_COUNT + 3 else Vector3(-y.x, y.y, y.z)
 	var p := Vector3.ZERO
 	var b := i
 	while b >= 0:
@@ -493,7 +507,7 @@ static func global_rest(i: int) -> Vector3:
 static func get_skin() -> Skin:
 	if _skin == null:
 		_skin = Skin.new()
-		for i in B_COUNT:
+		for i in B_COUNT + 6:
 			_skin.add_bind(i, Transform3D(Basis(), -global_rest(i)))
 	return _skin
 
@@ -529,6 +543,42 @@ func _part(m: Mesh, shadows: bool, mt: Material) -> MeshInstance3D:
 	mi.skeleton = NodePath("..")
 	mi.material_override = mt
 	return mi
+
+## 3.39 parmaklar. k: 1 yumruk, 0 gevşek el (ağın kendi duruşu), -0.35 gergin açık el
+var _el_k := Vector2.ZERO
+func el_sik(k: Vector2) -> void:
+	if k.distance_squared_to(_el_k) < 0.0004:
+		return
+	_el_k = k
+	for e in 2:
+		var c: float = k[e]
+		for j in 3:
+			var x: Vector3 = EL_EKS[j].normalized()
+			if e == 1:
+				x = Vector3(x.x, -x.y, -x.z)
+			var a: float = [-1.05, -1.35, 0.55][j] * c
+			skel.set_bone_pose_rotation(B_COUNT + e * 3 + j, Quaternion(x, a))
+
+## Eylem ve duruşa göre parmakların hedefi (x sol, y sağ)
+func _el_hedef(a: String, run: float) -> Vector2:
+	var k := lerpf(0.02 + 0.12 * _uslup(9.1), 0.45 + 0.2 * _uslup(4.7), clampf(run, 0.0, 1.0))
+	var v := Vector2(k, k * 0.85)
+	match a:
+		"cel_fist", "cel_jump": v = Vector2(1.0, 1.0)
+		"cel_arma": v = Vector2(0.2, 0.8)
+		"clap", "cel_kucak", "cel_kulak": v = Vector2(-0.12, -0.12)
+		"cel_plane", "celebrate", "cel_run", "cel_slide", "fall": v = Vector2(-0.22, -0.22)
+		"cel_point": v = Vector2(0.1, 0.1)
+		"dive", "dive_low", "dive_high", "catch", "gk_throw", "gk_roll", "throw": v = Vector2(-0.15, -0.15)
+		"shot", "volley", "header", "bicycle", "lob": v = Vector2(0.35, 0.25)
+	if gk_ready > 0.0:
+		v = v.lerp(Vector2(-0.25, -0.25), gk_ready)
+	if jest.y > 0.0:
+		var h: Vector2 = {J_BELDE: Vector2(0.28, 0.28), J_KAVUSUK: Vector2(-0.20, -0.12), J_TEKEL: Vector2(0.28, 0.28), J_DIZDE: Vector2(-0.12, -0.12), J_ARKADA: Vector2(0.45, 0.2),
+			J_ESNE: Vector2(0.2, 0.2), J_ARMA: Vector2(0.1, -0.38), J_ALKIS: Vector2(-0.25, -0.25), J_TER: Vector2(0.15, 0.15), J_FORMA: Vector2(0.95, 0.95),
+			J_GOSTER_R: Vector2(0.1, -0.2), J_GOSTER_L: Vector2(-0.2, 0.1), J_ISTE_R: Vector2(0.1, -0.25), J_ISTE_L: Vector2(-0.25, 0.1)}.get(int(jest.x), v)
+		v = v.lerp(h, jest.y)
+	return v
 
 # ------------------------------------------------------------------ poz
 static func _env(k: float, fin: float, fout: float) -> float:
@@ -1130,7 +1180,8 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			var q := smoothstep(0.0, 0.25, t)
 			var cev := smoothstep(1.3, 1.6, fmod(t, 3.0)) * (1.0 - smoothstep(2.7, 3.0, fmod(t, 3.0)))
 			var vur := maxf(0.0, sin(t * 9.0)) * (1.0 - cev)
-			_el_to(r, false, Vector3(0.05, 0.03, 0.17 + 0.07 * vur), Vector3(-1.0, -0.3, 0.1), q, Vector3(0, 0.3, 0))
+			_el_to(r, false, Vector3(0.05, 0.03, 0.17 + 0.07 * vur), Vector3(-1.0, -0.3, 0.1), q)
+			_el_yon(r, false, Vector3(1.0, 0.35, -0.05), Vector3(0.0, 0.0, -1.0), q * (1.0 - cev))
 			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-1.9, 0, -0.5), q * cev)
 			r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.15, 0, 0), q * cev)
 			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.25, 0, 0.5), q)
@@ -1186,6 +1237,8 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 	for i in B_COUNT:
 		skel.set_bone_pose_rotation(i, Quaternion.from_euler(r[i]))
 	skel.set_bone_pose_position(B_HIPS, _rest_hips + hip_off)
+	if yakin_mi:
+		el_sik(_el_hedef(a, run))
 
 ## 3.31 İki kemikli ters kinematik: ayak bileğini model uzayındaki t noktasına götürür (w ağırlık). toe: ayak ucu eğimi (+ aşağı).
 func _foot_to(r: PackedVector3Array, right: bool, t: Vector3, w: float, toe := 0.0, yaw := 0.0) -> void:
@@ -1227,6 +1280,20 @@ func _el_to(r: PackedVector3Array, sol: bool, h: Vector3, d: Vector3, w: float, 
 	r[U + 1] = r[U + 1].lerp(Vector3(-acos(clampf(ud.dot(fd), -1.0, 1.0)), 0.0, 0.0), w)
 	r[U + 2] = r[U + 2].lerp(el, w)
 
+## 3.39 Elin yönü (göğüs uzayında): yon parmakların gittiği, avuc avucun baktığı yön. Dönüşün yarısını ön kol alır (bilek burulmaz).
+func _el_yon(r: PackedVector3Array, sol: bool, yon: Vector3, avuc: Vector3, w: float) -> void:
+	var U := B_UARM_L if sol else B_UARM_R
+	var y := -yon.normalized()
+	var x := (avuc - y * y.dot(avuc)).normalized() * (-1.0 if sol else 1.0)
+	var h := Basis(x, y, x.cross(y))
+	var kol := Basis.from_euler(r[U]) * Basis.from_euler(r[U + 1])
+	var q := (kol.inverse() * h).get_rotation_quaternion()
+	var bur := wrapf(2.0 * atan2(q.y, q.w), -PI, PI) * 0.5
+	var on := Basis.from_euler(r[U + 1]) * Basis(Vector3.UP, bur)
+	var el := (Basis.from_euler(r[U]) * on).inverse() * h
+	r[U + 1] = Quaternion.from_euler(r[U + 1]).slerp(on.get_rotation_quaternion(), w).get_euler()
+	r[U + 2] = Quaternion.from_euler(r[U + 2]).slerp(el.get_rotation_quaternion(), w).get_euler()
+
 ## Kalça uzayından göğüs uzayına (el hedefi bacaktaysa)
 func _gogus_ters(r: PackedVector3Array) -> Transform3D:
 	return (Transform3D(Basis.from_euler(r[B_SPINE]), BONE_OFS[B_SPINE]) * Transform3D(Basis.from_euler(r[B_CHEST]), BONE_OFS[B_CHEST])).affine_inverse()
@@ -1257,18 +1324,22 @@ func _jest_pose(r: PackedVector3Array, n: int, w: float, t: float, yur: float) -
 			_agirlik(r, yan * 0.55, dur)
 			for sol in [true, false]:
 				var s := 1.0 if sol else -1.0
-				_el_to(r, sol, Vector3(s * 0.175, -0.255 + 0.004 * nf, 0.035), Vector3(s, -0.1, -0.55), w, Vector3(0.0, s * 0.5, s * -0.75))
+				_el_to(r, sol, Vector3(s * 0.205, -0.235 + 0.004 * nf, -0.035), Vector3(s, -0.1, -0.45), w)
+				_el_yon(r, sol, Vector3(-s * 0.32, -0.42, 1.0), Vector3(-s, 0.0, -0.3), w)
 			r[B_CHEST].x -= 0.03 * w
 		J_KAVUSUK:
 			_agirlik(r, yan * 0.35, dur)
-			_el_to(r, true, Vector3(-0.045, -0.055 + 0.004 * nf, 0.165), Vector3(0.75, -1.0, 0.1), w, Vector3(0.0, -0.4, 0.1))
-			_el_to(r, false, Vector3(0.05, -0.015 + 0.004 * nf, 0.205), Vector3(-0.75, -1.0, 0.1), w, Vector3(0.0, 0.4, -0.1))
+			_el_to(r, true, Vector3(-0.055, -0.055 + 0.004 * nf, 0.180), Vector3(0.75, -1.0, 0.1), w)
+			_el_yon(r, true, Vector3(-1.0, 0.2, -0.05), Vector3(0.0, -0.15, -1.0), w)
+			_el_to(r, false, Vector3(0.05, -0.010 + 0.004 * nf, 0.228), Vector3(-0.75, -1.0, 0.1), w)
+			_el_yon(r, false, Vector3(1.0, 0.05, -0.12), Vector3(0.0, -0.1, -1.0), w)
 			r[B_CHEST].x -= 0.05 * w
 			r[B_HEAD].x -= 0.03 * w
 		J_TEKEL:
 			_agirlik(r, yan * 1.0, dur)
 			var sol := yan > 0.0
-			_el_to(r, sol, Vector3(yan * 0.18, -0.25, 0.03), Vector3(yan, -0.1, -0.5), w, Vector3(0.0, yan * 0.5, yan * -0.75))
+			_el_to(r, sol, Vector3(yan * 0.205, -0.235, -0.035), Vector3(yan, -0.1, -0.45), w)
+			_el_yon(r, sol, Vector3(-yan * 0.32, -0.42, 1.0), Vector3(-yan, 0.0, -0.3), w)
 			var O := B_UARM_R if sol else B_UARM_L
 			r[O] = r[O].lerp(Vector3(0.02 + 0.02 * nf, 0.0, -yan * 0.14), w)
 			r[O + 1] = r[O + 1].lerp(Vector3(-0.3, 0, 0), w)
@@ -1285,8 +1356,10 @@ func _jest_pose(r: PackedVector3Array, n: int, w: float, t: float, yur: float) -
 			for sol in [true, false]:
 				var T := B_THIGH_L if sol else B_THIGH_R
 				var s := 1.0 if sol else -1.0
-				var diz: Vector3 = (BONE_OFS[T] as Vector3) + Basis.from_euler(r[T]) * Vector3(s * 0.02, -0.335, 0.085)
-				_el_to(r, sol, gg * diz, Vector3(s, 0.0, -0.5), w, Vector3(0.2, s * 0.6, 0.0))
+				var diz: Vector3 = (BONE_OFS[T] as Vector3) + Basis.from_euler(r[T]) * Vector3(s * 0.03, -0.29, 0.128)
+				_el_to(r, sol, gg * diz, Vector3(s, 0.0, -0.5), w)
+				var bc := gg.basis * Basis.from_euler(r[T])
+				_el_yon(r, sol, bc * Vector3(-s * 0.45, -1.0, 0.1), bc * Vector3(-s * 0.1, 0.0, -1.0), w)
 		J_ARKADA:
 			_agirlik(r, yan * 0.3, dur)
 			for sol in [true, false]:
@@ -1302,7 +1375,8 @@ func _jest_pose(r: PackedVector3Array, n: int, w: float, t: float, yur: float) -
 			r[B_HEAD].y += yan * 0.25 * w
 		J_ARMA:
 			_agirlik(r, 0.4, dur)
-			_el_to(r, false, Vector3(-0.005, -0.005 + 0.004 * nf, 0.160), Vector3(-0.75, -1.0, -0.1), w, Vector3(0.25, 0.35, 0.0))
+			_el_to(r, false, Vector3(0.0, -0.010 + 0.004 * nf, 0.188), Vector3(-0.75, -1.0, -0.1), w)
+			_el_yon(r, false, Vector3(1.0, 0.45, -0.02), Vector3(0.0, 0.0, -1.0), w)
 			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(0.0, 0.0, 0.13), w)
 			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.28, 0, 0), w)
 			r[B_CHEST].x -= 0.05 * w
@@ -1323,7 +1397,8 @@ func _jest_pose(r: PackedVector3Array, n: int, w: float, t: float, yur: float) -
 			var c := absf(sin(tt * 8.5))
 			for sol in [true, false]:
 				var s := 1.0 if sol else -1.0
-				_el_to(r, sol, Vector3(s * (0.035 + 0.075 * c), -0.02, 0.33), Vector3(s, -0.9, 0.0), w, Vector3(-0.25, 0.0, 0.0))
+				_el_to(r, sol, Vector3(s * (0.035 + 0.075 * c), -0.02, 0.33), Vector3(s, -0.9, 0.0), w)
+				_el_yon(r, sol, Vector3(-s * 0.12, 0.45, 1.0), Vector3(-s, 0.0, 0.0), w)
 		J_TER:
 			_agirlik(r, yan * 0.5, dur)
 			var sol := yan > 0.0

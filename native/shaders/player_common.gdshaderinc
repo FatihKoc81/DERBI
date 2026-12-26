@@ -64,7 +64,7 @@ vec3 face_ofs(vec3 p, float ny) {
 	// göz kapağı: göz merkezinin üstündeki deri aşağı, göz küresinin önünden
 	vec2 e = vec2((ax - 0.0305) / 0.019, (p.y - 1.689) / 0.0085);
 	float lid = exp(-dot(e, e)) * front;
-	o += vec3(0.0, -0.0125, 0.0022) * lid * face_e.x;
+	o += vec3(0.0, -0.0136, 0.0022) * lid * face_e.x;
 	// ağız açma: alt dudak + çene aşağı ve geri; ağız köşesi yerinde kalır, ağız içi (dudakların arkası) kıpırdamaz
 	float ly = mouth.x - 3.0 * ax * ax;
 	float d = ly - p.y + ny * 0.0014;
@@ -211,9 +211,9 @@ float beard_mask(vec3 p) {
 float scalp_mask(vec3 p) {
 	float ax = abs(p.x);
 	float line = mix(1.612, 1.733 + 0.013 * smoothstep(0.018, 0.05, ax), smoothstep(0.035, 0.112, p.z)) + 0.002 * sin(p.x * 210.0 + 0.7) * smoothstep(0.08, 0.12, p.z);
-	float side = smoothstep(0.045, 0.066, ax) * smoothstep(0.03, 0.06, p.z) * (1.0 - smoothstep(0.088, 0.098, p.z));   // favori
-	line = mix(line, 1.652, side);
-	float ear = smoothstep(0.0735, 0.0755, ax) * smoothstep(1.704, 1.698, p.y) * smoothstep(0.010, 0.016, p.z) * smoothstep(0.08, 0.072, p.z);
+	float side = smoothstep(0.045, 0.066, ax) * smoothstep(0.03, 0.06, p.z) * (1.0 - smoothstep(0.086, 0.100, p.z));   // favori
+	line = mix(line, 1.656, side);
+	float ear = smoothstep(0.0735, 0.0755, ax) * smoothstep(1.704, 1.698, p.y) * smoothstep(0.010, 0.016, p.z) * smoothstep(0.067, 0.060, p.z);
 	return smoothstep(line - 0.006, line + 0.014, p.y) * (1.0 - ear);
 }
 

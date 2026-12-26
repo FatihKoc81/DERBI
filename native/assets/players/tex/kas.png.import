@@ -3,21 +3,19 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dnxug53cgkr1y"
-path.bptc="res://.godot/imported/kas.png-32cf2c42ccb77e016de1c2e7c8b38cfd.bptc.ctex"
-path.astc="res://.godot/imported/kas.png-32cf2c42ccb77e016de1c2e7c8b38cfd.astc.ctex"
+path="res://.godot/imported/kas.png-32cf2c42ccb77e016de1c2e7c8b38cfd.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
-"vram_texture": true
+"vram_texture": false
 }
 
 [deps]
 
 source_file="res://assets/players/tex/kas.png"
-dest_files=["res://.godot/imported/kas.png-32cf2c42ccb77e016de1c2e7c8b38cfd.bptc.ctex", "res://.godot/imported/kas.png-32cf2c42ccb77e016de1c2e7c8b38cfd.astc.ctex"]
+dest_files=["res://.godot/imported/kas.png-32cf2c42ccb77e016de1c2e7c8b38cfd.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0

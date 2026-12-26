@@ -5,8 +5,10 @@ render_mode cull_back;
 #define OWN_VERTEX
 #define NEAR
 #include "res://shaders/player_common.gdshaderinc"
-uniform sampler2D yuz_a : filter_linear_mipmap, repeat_disable;     // R açıklık, G kan, B kabartma, A dudak
-uniform sampler2D yuz_b : filter_linear_mipmap, repeat_disable;     // R sakal telleri, G kirli sakal, B sakal bölgesi, A saç dibi
+uniform sampler2D yuz_a : source_color, filter_linear_mipmap, repeat_disable;     // 3.39 RGB: açık ten (CC0 fotoğraf, ortalamaya bölünmüş), A dudak
+uniform sampler2D yuz_d : source_color, filter_linear_mipmap, repeat_disable;     // RGB: koyu ten, A kabartma
+uniform sampler2D yuz_b : filter_linear_mipmap, repeat_disable;     // R sakal bölgesi, G saç dibi telleri
+uniform sampler2D kil_tex : filter_linear_mipmap, repeat_enable;    // döşenen kıl: R sıra, G ton, B kirli sakal
 uniform sampler2D kas_tex : filter_linear_mipmap, repeat_disable;   // dört kaş biçimi
 uniform vec4 kas_sec = vec4(1.0, 0.0, 0.0, 0.0);
 uniform vec4 sakal = vec4(0.0, 0.0, 0.35, 0.0);        // yoğunluk, biçim (0 tam, 1 top sakal, 2 ince çerçeve, 3 bıyık), kirli sakal, boş
@@ -56,10 +58,10 @@ void fragment() {
 		ir *= 1.0 - 0.8 * smoothstep(0.80, 0.98, r);
 		ir = mix(vec3(0.004), ir, smoothstep(0.36, 0.42, r));
 		vec3 scl = texture(eye_tex, UV).rgb;
-		scl = mix(vec3(0.52, 0.475, 0.445), scl, 0.35) * 0.80;
+		scl = mix(vec3(0.62, 0.575, 0.545), scl, 0.4);
 		scl = mix(scl, scl * vec3(1.0, 0.72, 0.66), smoothstep(1.7, 2.35, r) * 0.6);
 		col = mix(ir, scl, smoothstep(0.95, 1.06, r));
-		col *= mix(1.0, 0.72, smoothstep(0.95, 1.06, r));      // 3.33: göz akı parlak değil, faltaşı bakış olmasın
+		col *= mix(1.0, 0.92, smoothstep(0.95, 1.06, r));      // 3.33: göz akı parlak değil, faltaşı bakış olmasın
 		// üst kapağın ve kirpiğin göze düşen gölgesi
 		col *= mix(0.30, 1.0, smoothstep(1.6925, 1.6835, rp.y)) * mix(0.75, 1.0, smoothstep(0.0165, 0.024, ax) * smoothstep(0.0475, 0.040, ax));
 		rough = 0.08;
@@ -68,24 +70,24 @@ void fragment() {
 	} else if (pt == 11 || pt == 12) {
 		// dişler: aralarında ince koyu çizgi, kenarlara doğru gölgede
 		float dk = abs(fract(UV.x * 11.0) - 0.5) * 2.0;
-		col = vec3(0.46, 0.415, 0.355) * mix(1.0, 0.6, smoothstep(0.86, 0.99, dk)) * mix(1.0, 0.10, smoothstep(0.18, 0.5, abs(UV.x - 0.5)));
+		col = vec3(0.80, 0.75, 0.67) * mix(1.0, 0.6, smoothstep(0.86, 0.99, dk)) * mix(1.0, 0.10, smoothstep(0.18, 0.5, abs(UV.x - 0.5)));
 		col *= pt == 12 ? mix(1.0, 0.35, UV.y) : mix(0.4, 0.8, UV.y);
 		rough = 0.3;
 		aok = 0.8;
 	} else if (pt == 15) {
 		vec4 h = texture(lash_tex, UV);
-		if (h.a < 0.5) discard;
-		col = vec3(0.012, 0.009, 0.008);
+		if (h.a < (rp.y < 1.6805 ? 0.86 : 0.45)) discard;
+		col = mix(vec3(0.012, 0.009, 0.008), skin_c * 0.2, rp.y < 1.6805 ? 0.6 : 0.0);
 		rough = 0.8;
 		spec = 0.1;
 	} else {
 		mode = 1.0;
 		vec4 a = texture(yuz_a, UV);
+		vec4 dk = texture(yuz_d, UV);
 		vec4 b = texture(yuz_b, UV);
-		float red = (a.g - 0.5) / 0.6;
-		col = skin_c * (a.r * 2.0);
-		col *= exp(red * mix(vec3(0.10, -0.28, -0.30), vec3(0.16, -0.62, -0.70), acik));
-		col *= pow(vec3(1.0 - (0.05 + 0.13 * yas) * smoothstep(0.47, 0.25, a.b) * (1.0 - a.a)), vec3(0.8, 1.35, 1.5));      // kıvrımların dibi koyu
+		float kab = dk.a;
+		vec3 ton = mix(dk.rgb, a.rgb, smoothstep(0.0, 0.75, acik)) * 2.0;
+		col = skin_c * mix(vec3(1.0), ton, mix(0.85, 1.0, acik));
 		// çil, ben
 		if (cil > 0.0) {
 			float f = smoothstep(0.66, 0.8, vnoise(rp.xy * 980.0)) * exp(-pow((ax - 0.03) / 0.035, 2.0) - pow((rp.y - 1.655) / 0.02, 2.0)) * smoothstep(0.1, 0.13, rp.z);
@@ -95,61 +97,62 @@ void fragment() {
 			vec2 bp = vec2(fract(ben * 7.31) * 0.08 - 0.04, 1.60 + fract(ben * 3.77) * 0.075);
 			col *= mix(vec3(1.0), vec3(0.36, 0.25, 0.2), 1.0 - smoothstep(0.0008, 0.0015, length(rp.xy - bp)));
 		}
-		// dudak
-		vec3 lip = mix(skin_c * vec3(1.02, 0.80, 0.78), skin_c * vec3(0.94, 0.66, 0.65), acik) * (0.5 + a.r * 1.1);
-		col = mix(col, lip, a.a * 0.8);
-		// kirli sakal: tende mavi-gri gölge + kıl noktaları
-		float reg = b.b;
+		// sakal: bölgeye göre sıklaşan ince teller; altındaki deri gölgelenir
+		float reg = b.r;
+		vec2 ku = UV * 16.0;
+		float byk = smoothstep(1.608, 1.613, rp.y) * smoothstep(0.040, 0.034, ax) * step(0.11, rp.z);
+		ku = mix(ku, vec2(ku.x * 0.62 - sign(rp.x) * ku.y * 0.78, sign(rp.x) * ku.x * 0.78 + ku.y * 0.62), step(0.5, byk));      // bıyık telleri yana taranır
+		vec3 kl = texture(kil_tex, ku).rgb;
 		float st = sakal.z * reg;
-		col = mix(col, col * mix(vec3(0.80, 0.80, 0.82), vec3(0.72, 0.76, 0.82), acik), st * 0.8);
-		col = mix(col, hair_c * 0.7, smoothstep(0.95 - st * 0.8, 1.1 - st * 0.8, b.g + 0.12) * st * smoothstep(0.62, 0.95, st) * mix(0.45, 0.8, near_k));
-		// sakal: bölgeye göre sıklaşan teller
+		col = mix(col, col * mix(vec3(0.82, 0.82, 0.84), vec3(0.74, 0.78, 0.83), acik), st * 0.7);
+		col = mix(col, hair_c * 0.6 + skin_c * 0.12, smoothstep(1.02 - st * 0.75, 1.12 - st * 0.75, kl.b) * st * mix(0.25, 0.65, near_k));
 		float d = reg * sakal.x;
 		if (sakal.y > 2.5) d *= smoothstep(1.6125, 1.6145, rp.y) * smoothstep(0.036, 0.031, ax) * step(0.11, rp.z);
 		else if (sakal.y > 1.5) d *= max(smoothstep(0.030, 0.014, distance(vec2(max(ax - 0.0, 0.0) * 0.55, rp.y), vec2(0.0, 1.556 + ax * 0.45)) * 1.0), smoothstep(1.612, 1.6145, rp.y) * smoothstep(0.036, 0.031, ax) * step(0.11, rp.z));
-		else if (sakal.y > 0.5) d *= smoothstep(0.037, 0.031, ax + max(0.0, 1.585 - rp.y) * 0.45) * smoothstep(0.07, 0.10, rp.z);
+		else if (sakal.y > 0.5) d *= smoothstep(0.041, 0.031, ax + max(0.0, 1.585 - rp.y) * 0.45) * smoothstep(0.07, 0.10, rp.z);
 		d *= mix(1.0, smoothstep(1.553, 1.561, rp.y + smoothstep(0.13, 0.10, rp.z) * 0.004), step(0.5, sakal.y));
-		vec3 kil = hair_c * mix(0.62, 1.1, b.r);
-		float cov = smoothstep(1.02 - d, 1.12 - d * 0.95, b.r + 0.14) * step(0.02, d);
-		col = mix(col, hair_c * 0.42 + skin_c * 0.05, smoothstep(0.05, 1.0, d) * mix(0.9, 0.82, near_k));
-		col = mix(col, kil, cov * mix(0.4, 0.92, near_k));
+		vec3 kc0 = hair_c * mix(1.0, 0.8, acik) + vec3(0.012, 0.009, 0.007);
+		col = mix(col, col * 0.45 + kc0 * 0.25, smoothstep(0.05, 0.9, d) * mix(1.0, 0.75, near_k));
+		float cov = smoothstep(1.0 - d * 1.05, 1.16 - d * 1.05, kl.r);
+		col = mix(col, kc0 * mix(0.55, 1.45, kl.g), cov * mix(0.55, 0.95, near_k) * smoothstep(0.02, 0.2, d));
 		// saç dibi
 		float sc = scalp_mask(rp) * stubble * mix(1.0, smoothstep(1.632, 1.722, rp.y), solma);
 		sc *= mix(0.55, 1.0, smoothstep(0.099, 0.084, rp.z) + smoothstep(1.71, 1.74, rp.y));
-		sc *= 1.0 - 0.75 * smoothstep(0.074, 0.098, rp.z + 0.006 * (b.a - 0.5)) * smoothstep(0.040, 0.058, ax) * (1.0 - smoothstep(1.718, 1.745, rp.y));      // şakakta seyrelir
-		float sd = sc * (0.75 + 0.25 * b.a);
-		col = mix(col, hair_c * 0.5 + skin_c * 0.05, smoothstep(0.15, 1.0, sc) * 0.86 * mix(1.0, mix(smoothstep(0.25, 0.75, b.a), 1.0, smoothstep(0.35, 0.95, sc)), smoothstep(0.5, 0.75, stubble)));      // 3.38: saç çizgisi tel tel seyrelir
-		col = mix(col, hair_c * 0.8, smoothstep(1.0 - sc, 1.12 - sc, b.a) * sc * 0.85 * smoothstep(0.35, 0.75, stubble));
+		sc *= 1.0 - 0.75 * smoothstep(0.074, 0.098, rp.z + 0.006 * (b.g - 0.5)) * smoothstep(0.040, 0.058, ax) * (1.0 - smoothstep(1.718, 1.745, rp.y));      // şakakta seyrelir
+		float sd = sc * (0.75 + 0.25 * b.g);
+		col = mix(col, hair_c * 0.5 + skin_c * 0.05, smoothstep(0.15, 1.0, sc) * 0.86 * mix(1.0, mix(smoothstep(0.25, 0.75, b.g), 1.0, smoothstep(0.35, 0.95, sc)), smoothstep(0.5, 0.75, stubble)));      // 3.38: saç çizgisi tel tel seyrelir
+		col = mix(col, hair_c * 0.8, smoothstep(1.0 - sc, 1.12 - sc, b.g) * sc * 0.85 * smoothstep(0.35, 0.75, stubble));
 		// kaş
 		vec2 kq = vec2((ax - 0.006) / 0.060, ((1.716 - rp.y) / 0.036 - 0.55) * 1.15 + 0.55);      // 3.38: kaş inceldi
 		kq.y -= 0.075 * (1.0 - smoothstep(0.0, 0.62, kq.x)) - 0.03;      // iç uç aşağı: üzgün değil, kararlı bakış
 		float ks = dot(texture(kas_tex, clamp(kq, vec2(0.0), vec2(1.0))), kas_sec) * step(0.08, rp.z);
-		vec3 kc = mix(hair_c * 0.60, skin_c * 0.30, 0.18);
-		col = mix(col, kc, smoothstep(0.08, 0.75, ks) * 0.93);
+		vec3 kc = hair_c * 0.75 + skin_c * 0.06;
+		col = mix(col, col * 0.62 + kc * 0.2, smoothstep(0.0, 0.5, textureLod(kas_tex, clamp(kq, vec2(0.0), vec2(1.0)), 4.0).r * 0.0 + dot(textureLod(kas_tex, clamp(kq, vec2(0.0), vec2(1.0)), 4.0), kas_sec) * step(0.08, rp.z)) * 0.8);
+		col = mix(col, kc, smoothstep(0.10, 0.95, ks) * 0.88);
 		// ağız içi: dudakların arkasındaki yüz (ağ üretilirken işaretlenir)
 		// ağız açılınca köşelerde gerilen dudak arası kesilir: arkasındaki dişler ve ağız içi görünür
 		float ara = abs(rp.y - (1.6106 - 3.0 * ax * ax));
 		float acikk = smoothstep(0.08, 0.35, face_e.y) * step(0.1, rp.z) * (1.0 - smoothstep(0.024, 0.029, ax));
 		if (ara < 0.0021 && acikk > 0.6 && ax < 0.0205 && wc.a < 0.45) discard;
-		col = mix(col, vec3(0.075, 0.016, 0.015), (1.0 - smoothstep(0.0018, 0.0032, ara)) * acikk);
+		col = mix(col, vec3(0.11, 0.026, 0.024), (1.0 - smoothstep(0.0018, 0.0032, ara)) * acikk);
 		if (wc.a > 0.45) {
-			col = vec3(0.075, 0.016, 0.015);
+			col = vec3(0.11, 0.026, 0.024);
 			aok = 1.0;
 			mode = 0.0;
 		}
 		// kabartma: gözenek, kırışık, dudak çatlağı, kıl
 		if (near_k > 0.01) {
 			vec2 tp = vec2(1.0 / 2048.0, 0.0);
-			float h0 = a.b + b.r * d * 0.8;
-			float hx = texture(yuz_a, UV + tp.xy).b + texture(yuz_b, UV + tp.xy).r * d * 0.8;
-			float hy = texture(yuz_a, UV + tp.yx).b + texture(yuz_b, UV + tp.yx).r * d * 0.8;
+			float h0 = kab;
+			float hx = texture(yuz_d, UV + tp.xy).a;
+			float hy = texture(yuz_d, UV + tp.yx).a;
 			nn = bump(nn, VERTEX, UV * 2048.0, vec2(hx - h0, hy - h0) * mix(0.0005, 0.0009, yas) * near_k);
 		}
 		float tz = exp(-pow(ax / 0.03, 2.0)) * smoothstep(0.12, 0.15, rp.z) * smoothstep(1.62, 1.635, rp.y);       // alın-burun hattı daha yağlı
-		rough = mix(0.62, 0.50, tz) - (a.b - 0.5) * 0.35;
+		rough = mix(0.62, 0.50, tz) - (kab - 0.5) * 0.35;
 		rough = mix(rough, 0.52, a.a);
 		rough = mix(rough, 0.72, clamp(d + sc + smoothstep(0.1, 0.6, ks), 0.0, 1.0));
-		spec = mix(0.27, 0.36, acik) * mix(0.55, 1.3, smoothstep(0.30, 0.62, a.b)) * mix(1.0, 0.45, clamp(d + sc, 0.0, 1.0)) * mix(1.0, 0.8, a.a);
+		spec = mix(0.27, 0.36, acik) * mix(0.55, 1.3, smoothstep(0.30, 0.62, kab)) * mix(1.0, 0.45, clamp(d + sc, 0.0, 1.0)) * mix(1.0, 0.8, a.a);
 		// boyunda gövde derisine geçiş (yaka altında dikiş görünmesin)
 		vec3 bx = skin_c * mix(vec3(1.0), clamp(texture(skin_tex, UV2).rgb / skin_avg, vec3(0.2), vec3(1.6)), vec3(0.8, 0.62, 0.6));
 		ten_k = smoothstep(0.02, 0.45, wc.b);

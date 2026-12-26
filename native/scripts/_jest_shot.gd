@@ -28,8 +28,8 @@ func _run() -> void:
 	else:
 		for a in (OS.get_environment("LISTE") if OS.get_environment("LISTE") != "" else "1,2,3,4,5,6,7,8,10,12,13,14,15").split(","):
 			l.append(int(a))
-	var kol := 7
-	var W := 270
+	var kol := 7 if OS.get_environment("EL") == "" else 4
+	var W := 270 if OS.get_environment("EL") == "" else 480
 	var H := 480
 	var sheet := Image.create(W * kol, H * 2 * ceili(float(l.size()) / kol), false, Image.FORMAT_RGB8)
 	var sq: Array = Teams.squad(0)
@@ -46,10 +46,11 @@ func _run() -> void:
 			md.pose("run", ts, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
 		else:
 			md.pose(l[k], ts, 1.2, float(OS.get_environment("HIZ")), float(OS.get_environment("SIDE")) if OS.get_environment("SIDE") != "" else 1.0, Vector2.ZERO, Vector2(0, float(OS.get_environment("HIZ"))), Vector2.ZERO, 0)
-		m.camera.fov = 22.0
+		m.camera.fov = 22.0 if OS.get_environment("EL") == "" else 11.0
 		for y in 2:
 			md.rotation.y = 0.15 if y == 0 else 1.15
-			m.camera.look_at_from_position(md.position + Vector3(0, 1.05, 5.4), md.position + Vector3(0, 0.95, 0))
+			var hy := 0.95 if OS.get_environment("EL") == "" else float(OS.get_environment("EL"))      # EL=1.2: ellerin yüksekliği, yakın
+			m.camera.look_at_from_position(md.position + Vector3(0, hy + 0.1, 5.4), md.position + Vector3(0, hy, 0))
 			for i in 3:
 				await process_frame
 			var im := root.get_viewport().get_texture().get_image()
