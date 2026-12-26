@@ -84,8 +84,9 @@ func _run() -> void:
 			p.model.yakin(true, true)
 			ek.append(p)
 		var n := 330
-		for f in n:
-			var t := f / 30.0
+		var pr := OS.get_environment("PARCA").split("-")      # "0-110": yalnız bu kareler (uzun film parça parça çekilir)
+		for f in (range(int(pr[0]), int(pr[1])) if pr.size() == 2 else range(n)):
+			var t: float = f / 30.0
 			for i in ek.size():
 				var md: PlayerModel = ek[i].model
 				var u := fmod(t + i * 0.9, 5.5)
