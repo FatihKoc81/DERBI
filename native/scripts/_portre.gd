@@ -34,6 +34,7 @@ func _run() -> void:
 		var d: Dictionary = sq[(k + int(_e("BAS", "0"))) % sq.size()]
 		var md := PlayerModel.new()
 		m.add_child(md)
+		md._seed = 1.3 + k * 0.9
 		md.build(d.look, m.team_data[0], 0)
 		md.set_number(d.number, d.name)
 		md.position = Vector3(2.0, 0, 6.0)
