@@ -1,0 +1,80 @@
+name: DERBI Test80 exact native visual comparison
+on:
+  push:
+    branches: ["candidate/derbi-gamepad-plus-80"]
+    paths: [".github/workflows/derbi-gamepad-native-visual.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Download exact signed predecessors and candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/FatihKoc81/DERBI/actions/artifacts/17914248696/zip" -o signed.zip
+          echo "04c3631c90f180180a09e80fddbcc3bf73dc2d9b5186906e7ffccdcc8f57b102  signed.zip" | sha256sum -c -
+          unzip -oq signed.zip
+          sha256sum -c signed-sha256.txt
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.37.0-v76/DERBI-3.37.0-Test.apk -o DERBI-76.apk
+          echo "9f42dd7b4b0e50c07d097906571646285c94ea5b37e5fb1115d61efa4edfc034  DERBI-76.apk" | sha256sum -c -
+          python - <<'PY'
+          from pathlib import Path
+          Path("visual.sh").write_text("""#!/usr/bin/env bash
+          set -euo pipefail
+          pkg=com.derbi.mobile.test
+          adb shell getprop ro.product.cpu.abilist
+          adb install DERBI-76.apk
+          adb shell am start -n "$pkg/com.godot.game.GodotApp"
+          sleep 75
+          pid="$(adb shell pidof "$pkg" | tr -d '\\r')"
+          adb exec-out screencap -p > test76.png
+          adb logcat --pid="$pid" -d > test76.log
+          adb shell am force-stop "$pkg"
+          adb install -r DERBI-Test.apk
+          adb shell am start -n "$pkg/com.godot.game.GodotApp"
+          sleep 75
+          pid="$(adb shell pidof "$pkg" | tr -d '\\r')"
+          adb exec-out screencap -p > test80.png
+          adb logcat --pid="$pid" -d > test80.log
+          adb shell dumpsys activity activities | grep -E "ResumedActivity.*$pkg|mResumedActivity.*$pkg"
+          python - <<'PIL'
+          from PIL import Image
+          import math
+          for name in ("test76.png","test80.png"):
+              img=Image.open(name).convert("RGB")
+              bright=sum(1 for r,g,b in img.getdata() if max(r,g,b)>32)
+              print(name, img.size, "nonblack fraction", bright/(img.width*img.height))
+          PIL
+          """)
+          PY
+      - name: Enable KVM and install evidence dependencies
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          python -c 'import PIL'
+      - name: Compare identical Android device rendering without Vulkan translation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash visual.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Test76-80-native-visual
+          path: |
+            test76.png
+            test80.png
+            test76.log
+            test80.log
+          if-no-files-found: warn
