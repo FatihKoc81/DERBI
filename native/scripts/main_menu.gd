@@ -32,6 +32,14 @@ var duo_diag: Label
 var duo_diag_elapsed := 0.0
 var duo_go: Button
 var duo_cancel: Button
+# Local selection is a two-seat state machine, never the shared Control focus graph.
+var duo_team_ready: Array[bool] = [false, false]
+var duo_team_pressed: Array[Dictionary] = [{}, {}]
+var duo_team_axis: Array[Dictionary] = [{}, {}]
+var duo_team_launching := false
+var duo_team_hint: Label
+var duo_team_start: Button
+var duo_team_back: Button
 const HOME_W := 1870.0
 const HOME_H := 841.0
 ## Görseldeki karoların yeri (görsel pikseli)
@@ -254,6 +262,7 @@ func show_page(name: String) -> void:
 	_confirm = ""
 	cur_page = name
 	if name == "main":
+		_reset_duo_team_selection()
 		GS.clear_pair()
 		taktik_don = "main"
 	match name:
@@ -262,7 +271,9 @@ func show_page(name: String) -> void:
 		"cup": _build_cup()
 		"main": _refresh_info()
 		"tactics": _refresh_tactics()
-		"teams": _refresh_teams()
+		"teams":
+			_refresh_teams()
+			_duo_team_ui()
 		"squad": _build_squad()
 		"forma":
 			for c: Control in forma_ctl:
@@ -282,7 +293,11 @@ func show_page(name: String) -> void:
 		_layout_home()
 	_update_heroes()
 	var first: Control = pages[name].get_meta("first") if pages[name].has_meta("first") else null
-	if first:
+	if name == "teams" and GS.local_two:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused:
+			focused.release_focus()
+	elif first:
 		first.grab_focus()
 
 # ---------------------------------------------------------------- ana sayfa
@@ -839,9 +854,19 @@ func _build_teams() -> void:
 		opt_btns[key] = b
 		i += 1
 	var start := _action_button(pg, "DEVAM", func():
-		show_page("forma"), Vector2(560, 850), Vector2(520, 100), "green", "pad_a")
+		if not GS.local_two:
+			show_page("forma"), Vector2(560, 850), Vector2(520, 100), "green", "pad_a")
 	var back := _action_button(pg, "GERİ", func(): show_page("main"), Vector2(1110, 850), Vector2(250, 100), "dark", "pad_b")
 	pg.set_meta("first", start)
+	duo_team_start = start
+	duo_team_back = back
+	duo_team_hint = _label(pg, "", 24, Color(0.77, 0.9, 1.0))
+	duo_team_hint.position = Vector2(230, 704)
+	duo_team_hint.size = Vector2(1460, 30)
+	duo_team_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	duo_team_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	duo_team_hint.visible = false
+	GS.pad_pair_changed.connect(_duo_team_connection)
 	start.focus_neighbor_right = start.get_path_to(back)
 	back.focus_neighbor_left = back.get_path_to(start)
 	start.focus_neighbor_top = start.get_path_to(opt_btns["saat"])
@@ -867,6 +892,156 @@ func _komsu(b: Control, ust: Control, alt: Control, sol: Control, sag: Control) 
 	b.focus_neighbor_left = b.get_path_to(sol if sol else b)
 	b.focus_neighbor_right = b.get_path_to(sag if sag else b)
 
+# Gamepad Plus: controller 1 owns the left card, controller 2 the right.
+# The regular quick match and country/team browser keep their original focus navigation.
+func _reset_duo_team_selection() -> void:
+	duo_team_ready = [false, false]
+	duo_team_pressed = [{}, {}]
+	duo_team_axis = [{}, {}]
+	duo_team_launching = false
+
+func _duo_team_ui() -> void:
+	if home_card.is_empty() or not is_instance_valid(duo_team_start):
+		return
+	var active: bool = GS.local_two and cur_page == "teams"
+	for side in 2:
+		var card: Dictionary = home_card if side == 0 else away_card
+		var ready: bool = active and duo_team_ready[side]
+		var connected: bool = GS.pad_seat_ready(side) if active else true
+		card.head = ("%d. OYUNCU • %s" % [side + 1, "SOL" if side == 0 else "SAĞ"]) if active else ("EV SAHİBİ (SEN)" if side == 0 else "DEPLASMAN (CPU)")
+		for key in ["prev", "next", "sec", "fprev", "fnext"]:
+			if not card.has(key):
+				continue
+			var b: Button = card[key]
+			b.focus_mode = Control.FOCUS_NONE if active else Control.FOCUS_ALL
+			b.disabled = active and (not connected or (ready and key != "sec"))
+			if key in ["fprev", "fnext"]:
+				b.visible = not active
+			if key == "sec":
+				b.text = ("✓ HAZIR • B İPTAL" if ready else ("A • HAZIR OL" if connected else "KOL BEKLENİYOR")) if active else "      TAKIM DEĞİŞTİR"
+				b.add_theme_color_override("font_color", Color(0.55, 1.0, 0.65) if ready else Color.WHITE)
+				for icon in b.get_children():
+					if icon is Control:
+						icon.visible = not active
+		_refresh_card(card)
+	for b in opt_btns.values():
+		b.focus_mode = Control.FOCUS_NONE if active else Control.FOCUS_ALL
+		b.disabled = active and (duo_team_ready[0] or duo_team_ready[1])
+	duo_team_start.focus_mode = Control.FOCUS_NONE if active else Control.FOCUS_ALL
+	duo_team_back.focus_mode = Control.FOCUS_NONE if active else Control.FOCUS_ALL
+	duo_team_start.disabled = active
+	for b in [duo_team_start, duo_team_back]:
+		for icon in b.get_children():
+			if icon is Control:
+				icon.visible = not active
+	duo_team_back.text = "GERİ" if active else "     GERİ"
+	duo_team_start.text = ("İKİ KOL HAZIR" if duo_team_ready[0] and duo_team_ready[1] else "%d / 2 HAZIR" % (int(duo_team_ready[0]) + int(duo_team_ready[1]))) if active else "     DEVAM"
+	duo_team_hint.visible = active
+	duo_team_hint.text = "HER KOL KENDİ TARAFINI SEÇER  •  ← → TAKIM  ↑ ↓ LİG  LB/RB ÜLKE  •  A HAZIR  B İPTAL  •  P1 SELECT GERİ"
+	if active and duo_team_ready[0] and duo_team_ready[1]:
+		duo_team_hint.text = "İKİ OYUNCU HAZIR • TUŞLARI VE ÇUBUKLARI BIRAKIN, MAÇ BAŞLIYOR"
+	if active:
+		var focused := get_viewport().gui_get_focus_owner()
+		if focused:
+			focused.release_focus()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_instance_valid(GS) and GS.local_two and cur_page == "teams":
+		# Returning from another app is never an implicit confirmation.
+		_reset_duo_team_selection()
+		_duo_team_ui()
+
+func _duo_team_connection() -> void:
+	if not GS.local_two or cur_page != "teams":
+		return
+	for side in 2:
+		if not GS.pad_seat_ready(side):
+			duo_team_ready[side] = false
+			duo_team_pressed[side].clear()
+			duo_team_axis[side].clear()
+	_duo_team_ui()
+
+func _duo_team_step(side: int, axis: int, direction: int) -> void:
+	if not GS.pad_seat_ready(side) or duo_team_ready[side] or duo_team_launching:
+		return
+	var ti: int = _takim_al(side)
+	match axis:
+		0: ti = Ligler.kaydir(ti, direction)
+		1:
+			var league: int = int(Teams.list()[ti].lig)
+			var next_league: Dictionary = Ligler.ligler[posmod(league + direction, Ligler.ligler.size())]
+			ti = int(next_league.takimlar[0])
+		2:
+			var country: int = int(Teams.list()[ti].ulke)
+			var next_country: Dictionary = Ligler.ulkeler[posmod(country + direction, Ligler.ulkeler.size())]
+			var next_league: Dictionary = Ligler.ligler[int(next_country.ligler[0])]
+			ti = int(next_league.takimlar[0])
+	_takim_ver(side, ti)
+	_refresh_teams()
+
+func _duo_team_confirm(side: int) -> void:
+	if duo_team_launching or not GS.pad_seat_ready(side):
+		return
+	duo_team_ready[side] = not duo_team_ready[side]
+	_duo_team_ui()
+
+func _duo_team_input(e: InputEvent) -> void:
+	# Consume every controller event before Godot can move or activate global focus.
+	var blocked: bool = GS.route_pad_event(e)
+	get_viewport().set_input_as_handled()
+	if blocked or duo_team_launching:
+		return
+	var side: int = GS.two_pads.find(e.device)
+	if side < 0 or not GS.pad_seat_ready(side):
+		return
+	if e is InputEventJoypadButton:
+		var b: int = e.button_index
+		var prior: bool = duo_team_pressed[side].get(b, false)
+		duo_team_pressed[side][b] = e.pressed
+		if not e.pressed or prior:
+			return
+		match b:
+			JOY_BUTTON_DPAD_LEFT: _duo_team_step(side, 0, -1)
+			JOY_BUTTON_DPAD_RIGHT: _duo_team_step(side, 0, 1)
+			JOY_BUTTON_DPAD_UP: _duo_team_step(side, 1, -1)
+			JOY_BUTTON_DPAD_DOWN: _duo_team_step(side, 1, 1)
+			JOY_BUTTON_LEFT_SHOULDER: _duo_team_step(side, 2, -1)
+			JOY_BUTTON_RIGHT_SHOULDER: _duo_team_step(side, 2, 1)
+			JOY_BUTTON_A, JOY_BUTTON_START:
+				if not duo_team_ready[side]:
+					_duo_team_confirm(side)
+			JOY_BUTTON_B:
+				if duo_team_ready[side]:
+					_duo_team_confirm(side)
+			JOY_BUTTON_BACK:
+				if side == 0:
+					show_page("main")
+	elif e is InputEventJoypadMotion and e.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
+		# Hysteresis prevents drift and repeated movement while an analog stick is held.
+		var v: float = e.axis_value
+		var last: int = duo_team_axis[side].get(e.axis, 0)
+		if absf(v) <= 0.22:
+			duo_team_axis[side][e.axis] = 0
+		elif absf(v) >= 0.58 and last == 0:
+			var d := 1 if v > 0 else -1
+			duo_team_axis[side][e.axis] = d
+			_duo_team_step(side, 0 if e.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_RIGHT_X] else 1, d)
+
+func _duo_team_maybe_start() -> void:
+	if duo_team_launching or not GS.pads_ready() or not duo_team_ready[0] or not duo_team_ready[1]:
+		return
+	# No held selection/confirmation input may reach the kickoff of the new match.
+	for side in 2:
+		for held in GS.pad_buttons[side].values():
+			if held:
+				return
+		for axis in GS.pad_axes[side]:
+			if GS._axis_delta(GS.two_pads[side], axis, GS.pad_axes[side][axis]) > 0.22:
+				return
+	duo_team_launching = true
+	GS.flush_pad_edges()
+	_start_quick()
+
 # ---------------------------------------------------------------- takım seçimi (3.37): ülke -> lig -> takım
 ## Seçimin gideceği yer: 0 ev sahibi, 1 deplasman, 2 lig/kupa kulübü, 3 kadro sayfası
 var sec_yan := 0
@@ -878,16 +1053,24 @@ func _takim_al(yan: int) -> int:
 	return [GS.home_team, GS.away_team, pick_team, squad_team][yan]
 
 func _takim_ver(yan: int, ti: int) -> void:
+	if yan < 2 and GS.local_two and cur_page == "teams" and (duo_team_ready[yan] or not GS.pad_seat_ready(yan)):
+		return
 	match yan:
 		0: GS.home_team = ti
 		1: GS.away_team = ti
 		2: pick_team = ti
 		3: squad_team = ti
 	if yan < 2:
-		GS.formalar = [-1, -1]
+		if GS.local_two and cur_page == "teams":
+			GS.formalar[yan] = -1
+		else:
+			GS.formalar = [-1, -1]
 		GS.save()
 
 func _sec_ac(yan: int) -> void:
+	if GS.local_two and cur_page == "teams" and yan < 2:
+		_duo_team_confirm(yan)
+		return
 	sec_yan = yan
 	sec_don = cur_page
 	if yan == 3 and squad_team < 0:
@@ -1027,6 +1210,10 @@ func _sec_liste() -> void:
 	_komsu(geri, hb[hb.size() - 1], null, ub[sec_ulke], null)
 
 func _input(e: InputEvent) -> void:
+	if GS.local_two and cur_page == "teams" and not (duo_panel and duo_panel.visible):
+		if e is InputEventJoypadButton or e is InputEventJoypadMotion:
+			_duo_team_input(e)
+			return
 	if duo_panel and duo_panel.visible:
 		if e is InputEventJoypadButton or e is InputEventJoypadMotion:
 			var blocked: bool = GS.route_pad_event(e)
@@ -1097,6 +1284,8 @@ func _refresh_teams() -> void:
 	_refresh_card(away_card)
 
 func _start_quick() -> void:
+	if GS.local_two and cur_page == "teams" and not duo_team_launching:
+		return
 	if GS.local_two and not GS.pads_ready():
 		_open_duo(true)
 		return
@@ -2222,6 +2411,9 @@ func _process(delta: float) -> void:
 		cam.look_at(Vector3(0, 0, 0), Vector3.UP)
 	if (duo_panel and duo_panel.visible) or (updater and updater.is_open()):
 		return
+	if GS.local_two and cur_page == "teams":
+		_duo_team_maybe_start()
+		return
 	if Input.is_action_just_pressed("ui_cancel") and not pages["main"].visible:
 		GS.save()
 		show_page("forma" if pages["plan"].visible else ("teams" if pages["forma"].visible else (taktik_don if pages["tactics"].visible else (sec_don if pages["sec"].visible else "main"))))
@@ -2314,7 +2506,8 @@ func _confirm_duo() -> void:
 	GS.pad_join_open = false
 	GS.flush_pad_edges()
 	GS.match_kind = "friendly"
-	if duo_resume:
+	if duo_resume and cur_page != "teams":
 		_start_quick()
 	else:
+		_reset_duo_team_selection()
 		show_page("teams")
