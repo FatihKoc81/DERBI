@@ -43,6 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           timeout 900 godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd 2>&1 | tee validate.log
+          grep -F "VALIDATION PASSED" validate.log
           ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' validate.log
       - uses: actions/setup-java@v4
         with:
@@ -74,7 +75,12 @@ jobs:
           "$signer" verify --print-certs "$RUNNER_TEMP/derbi76.apk" > old-cert.txt
           grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" cert.txt
           grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" old-cert.txt
-          "$aapt" dump badging DERBI-Android.apk > package.txt
+          if ! "$aapt" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+            legacy="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+            if ! "$legacy" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+              grep -F "failed to read attribute 'android:required': attribute is not an integer value" badging-error.txt
+            fi
+          fi
           grep -F "name='com.derbi.mobile.test' versionCode='80' versionName='3.40.0'" package.txt
           grep -F "application-label:'DERBİ Test'" package.txt
           cp DERBI-Android.apk DERBI-Test.apk

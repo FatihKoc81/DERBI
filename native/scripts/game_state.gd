@@ -485,3 +485,9 @@ func pad_vector(side: int) -> Vector2:
 		return d.limit_length()
 	var l := v.length()
 	return v.normalized() * clampf((l - 0.20) / 0.80, 0.0, 1.0) if l > 0.20 else Vector2.ZERO
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and local_two:
+		# Android may not send held-button release when app loses focus.
+		for side in 2:
+			_clear_pad(side)

@@ -1002,8 +1002,17 @@ func _run() -> void:
 	# Önceki sahneden kalan hız ve çizgi kenarı sonucu şansa bırakmasın: orta alandan, durarak başla
 	me.position = Vector3(-6.0, me.position.y, clampf(me.position.z, -12.0, 12.0))
 	me.vel = Vector3.ZERO
+	# Prior randomized play can leave a slide animation underway; reset fixture to neutral.
+	me.anim = "run"
+	me.anim_t = 0.0
+	me.stun = 0.0
+	me.tackle_cd = 0.0
+	h.slide_wait = -1.0
 	opp.position = me.position + Vector3(9.0, 0, 0)
 	opp.vel = Vector3.ZERO
+	opp.anim = "run"
+	opp.anim_t = 0.0
+	opp.stun = 0.0
 	h.ball.position = opp.position + Vector3(0, 0.11, 0)
 	h.ball.vel = Vector3.ZERO
 	h.switch_cd = 5.0

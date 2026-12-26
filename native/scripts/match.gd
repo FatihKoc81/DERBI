@@ -4156,12 +4156,14 @@ func _physics_step(delta: float) -> void:
 	game_time += delta * time_rate
 	if holder:
 		stats.poss[holder.team] += delta
-	if human_team >= 0:
-		_human_update(delta)
 	if local_two:
-		var previous := _seat_enter(1)
+		# Alternate first move each physics frame to avoid a fixed-seat advantage.
+		for side in ([0, 1] if Engine.get_physics_frames() % 2 == 0 else [1, 0]):
+			var previous := _seat_enter(side)
+			_human_update(delta)
+			_seat_leave(previous)
+	elif human_team >= 0:
 		_human_update(delta)
-		_seat_leave(previous)
 	_ai_update(delta)
 	_haz_adim(delta)
 	_move_all(delta)
