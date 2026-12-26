@@ -9,6 +9,12 @@ func _run() -> void:
 	var menu: Node = (load("res://scenes/MainMenu.tscn") as PackedScene).instantiate()
 	root.add_child(menu)
 	menu.show_page("teams")
+	if OS.get_environment("DURUS") == "1":      # 3.38: iki oyuncunun duruş değiştirmesi
+		menu.t = 5.2
+		for i in 150:
+			await process_frame
+		quit(0)
+		return
 	for i in 70:
 		await process_frame
 	menu.show_page("forma")

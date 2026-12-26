@@ -84,8 +84,9 @@ func _run() -> void:
 			p.model.yakin(true, true)
 			ek.append(p)
 		var n := 330
-		for f in n:
-			var t := f / 30.0
+		var pr := OS.get_environment("PARCA").split("-")      # "0-110": yalnız bu kareler (uzun film parça parça çekilir)
+		for f in (range(int(pr[0]), int(pr[1])) if pr.size() == 2 else range(n)):
+			var t: float = f / 30.0
 			for i in ek.size():
 				var md: PlayerModel = ek[i].model
 				var u := fmod(t + i * 0.9, 5.5)
@@ -96,7 +97,8 @@ func _run() -> void:
 			var k := smoothstep(0.0, 1.0, float(f) / n)
 			var x := lerpf(-5.6, 5.6, k)
 			m.camera.fov = 26.0
-			m.camera.look_at_from_position(Vector3(x, 1.45, 11.6), Vector3(x, 1.12, 6.0))
+			m.camera.near = 0.1
+			m.camera.look_at_from_position(Vector3(x, 1.4, 11.0), Vector3(x, 1.1, 6.0))
 			await process_frame
 	elif b == "toren":
 		while m.state == "intro":
