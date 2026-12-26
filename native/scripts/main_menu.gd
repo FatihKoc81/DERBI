@@ -37,6 +37,7 @@ var duo_team_ready: Array[bool] = [false, false]
 var duo_team_pressed: Array[Dictionary] = [{}, {}]
 var duo_team_axis: Array[Dictionary] = [{}, {}]
 var duo_team_launching := false
+var duo_back_guard := false
 var duo_team_hint: Label
 var duo_team_start: Button
 var duo_team_back: Button
@@ -448,13 +449,6 @@ func _build_main() -> void:
 	pg.add_child(home_info)
 	pg.move_child(home_info, 0)
 	home_info.draw.connect(_draw_home_info)
-	duo_btn = _action_button(pg, "Gamepad Plus", _open_duo, Vector2(0, 0), Vector2(340, 64), "dark", "pad_a")
-	duo_btn.tooltip_text = "Aynı cihazda iki ayrı oyun koluyla karşılıklı maç"
-	duo_btn.focus_neighbor_top = duo_btn.get_path_to(tiles["tactics"])
-	tiles["tactics"].focus_neighbor_bottom = tiles["tactics"].get_path_to(duo_btn)
-	tiles["squad"].focus_neighbor_bottom = tiles["squad"].get_path_to(duo_btn)
-	tiles["settings"].focus_neighbor_bottom = tiles["settings"].get_path_to(duo_btn)
-	tiles["exit"].focus_neighbor_bottom = tiles["exit"].get_path_to(duo_btn)
 
 ## Görsel koordinatından menü (1920 kutusu) koordinatına: görsel ekrana genişliğe sığdırılır, dikeyde ortalanır.
 func _home_map() -> Array:
@@ -856,7 +850,11 @@ func _build_teams() -> void:
 	var start := _action_button(pg, "DEVAM", func():
 		if not GS.local_two:
 			show_page("forma"), Vector2(560, 850), Vector2(520, 100), "green", "pad_a")
-	var back := _action_button(pg, "GERİ", func(): show_page("main"), Vector2(1110, 850), Vector2(250, 100), "dark", "pad_b")
+	var back := _action_button(pg, "GERİ", func():
+		if GS.local_two:
+			_duo_team_exit()
+		else:
+			show_page("main"), Vector2(1110, 850), Vector2(250, 100), "dark", "pad_b")
 	pg.set_meta("first", start)
 	duo_team_start = start
 	duo_team_back = back
@@ -1015,7 +1013,7 @@ func _duo_team_input(e: InputEvent) -> void:
 					_duo_team_confirm(side)
 			JOY_BUTTON_BACK:
 				if side == 0:
-					show_page("main")
+					_duo_team_exit()
 	elif e is InputEventJoypadMotion and e.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
 		# Hysteresis prevents drift and repeated movement while an analog stick is held.
 		var v: float = e.axis_value
@@ -1026,6 +1024,14 @@ func _duo_team_input(e: InputEvent) -> void:
 			var d := 1 if v > 0 else -1
 			duo_team_axis[side][e.axis] = d
 			_duo_team_step(side, 0 if e.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_RIGHT_X] else 1, d)
+
+func _duo_team_exit() -> void:
+	duo_back_guard = true
+	_reset_duo_team_selection()
+	GS.clear_pair()
+	show_page("settings")
+	if is_instance_valid(duo_btn):
+		duo_btn.grab_focus()
 
 func _duo_team_maybe_start() -> void:
 	if duo_team_launching or not GS.pads_ready() or not duo_team_ready[0] or not duo_team_ready[1]:
@@ -1214,6 +1220,10 @@ func _input(e: InputEvent) -> void:
 		if e is InputEventJoypadButton or e is InputEventJoypadMotion:
 			_duo_team_input(e)
 			return
+		if e is InputEventKey and e.pressed and (e.keycode == KEY_ESCAPE or e.physical_keycode == KEY_ESCAPE or e.is_action_pressed("ui_cancel")):
+			get_viewport().set_input_as_handled()
+			_duo_team_exit()
+			return
 	if duo_panel and duo_panel.visible:
 		if e is InputEventJoypadButton or e is InputEventJoypadMotion:
 			var blocked: bool = GS.route_pad_event(e)
@@ -1223,6 +1233,9 @@ func _input(e: InputEvent) -> void:
 				elif e.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]:
 					_confirm_duo()
 			get_viewport().set_input_as_handled()
+		elif e is InputEventKey and e.pressed and (e.keycode == KEY_ESCAPE or e.physical_keycode == KEY_ESCAPE or e.is_action_pressed("ui_cancel")):
+			get_viewport().set_input_as_handled()
+			_close_duo()
 		return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		sec_kolla = false
@@ -2204,9 +2217,28 @@ func _build_settings() -> void:
 	vb2.position = Vector2(860, 262)
 	vb2.add_theme_constant_override("separation", 8)
 	pg.add_child(vb2)
-	for k in ["kol", "fps", "oto", "hiz", "radar", "titresim"]:
+	# Controller-related settings share one row, keeping all existing settings visible.
+	var pad_row := HBoxContainer.new()
+	pad_row.add_theme_constant_override("separation", 8)
+	vb2.add_child(pad_row)
+	var layout_btn := _button(pad_row, _setting_text("kol"), func(): _cycle_setting("kol"), 442, 74, 28)
+	settings_btns["kol"] = layout_btn
+	duo_btn = _button(pad_row, "Gamepad Plus", _open_duo, 270, 74, 30)
+	duo_btn.name = "gamepad_plus_btn"
+	duo_btn.tooltip_text = "Aynı cihazda iki ayrı oyun koluyla karşılıklı maç"
+	for k in ["fps", "oto", "hiz", "radar", "titresim"]:
 		var key: String = k
 		settings_btns[key] = _button(vb2, _setting_text(key), func(): _cycle_setting(key), 720)
+	var left_first: Button = settings_btns["zorluk"]
+	var next_right: Button = settings_btns["fps"]
+	left_first.focus_neighbor_right = left_first.get_path_to(layout_btn)
+	layout_btn.focus_neighbor_left = layout_btn.get_path_to(left_first)
+	layout_btn.focus_neighbor_right = layout_btn.get_path_to(duo_btn)
+	layout_btn.focus_neighbor_bottom = layout_btn.get_path_to(next_right)
+	duo_btn.focus_neighbor_left = duo_btn.get_path_to(layout_btn)
+	duo_btn.focus_neighbor_right = duo_btn.get_path_to(duo_btn)
+	duo_btn.focus_neighbor_bottom = duo_btn.get_path_to(next_right)
+	next_right.focus_neighbor_top = next_right.get_path_to(layout_btn)
 	var kh := _label(vb2, "", 22, Color(0.75, 0.85, 1.0, 0.85))
 	kh.custom_minimum_size = Vector2(720, 96)
 	kh.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -2411,6 +2443,11 @@ func _process(delta: float) -> void:
 		cam.look_at(Vector3(0, 0, 0), Vector3.UP)
 	if (duo_panel and duo_panel.visible) or (updater and updater.is_open()):
 		return
+	if duo_back_guard:
+		# The very same Back press must not cascade from the pairing sheet to Settings and then home.
+		if not Input.is_action_pressed("ui_cancel"):
+			duo_back_guard = false
+		return
 	if GS.local_two and cur_page == "teams":
 		_duo_team_maybe_start()
 		return
@@ -2491,11 +2528,7 @@ func _close_duo() -> void:
 	if duo_panel:
 		duo_panel.visible = false
 		duo_layer.visible = false
-	GS.clear_pair()
-	if cur_page != "main":
-		show_page("main")
-	else:
-		duo_btn.grab_focus()
+	_duo_team_exit()
 
 func _confirm_duo() -> void:
 	if not GS.pads_ready():
