@@ -46,7 +46,7 @@ func _run() -> void:
 			md.face_mat.set_shader_parameter("face_e", Vector4(ea[0], ea[1], ea[2], ea[3]))
 			md.face_mat.set_shader_parameter("head_b", md.skel.get_bone_global_pose(PlayerModel.B_HEAD).basis.orthonormalized())
 		var h: float = md.scale.y
-		m.camera.fov = 22.0
+		m.camera.fov = float(_e("FOV", "22"))
 		m.camera.look_at_from_position(md.position + Vector3(0, 1.67 * h, uz * (-1.0 if _e("TERS", "0") == "1" else 1.0)), md.position + Vector3(0, 1.655 * h, 0))
 		print("SURE kur ", Time.get_ticks_msec())
 		for i in 3:

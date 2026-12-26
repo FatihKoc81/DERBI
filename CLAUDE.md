@@ -374,3 +374,10 @@
   bulunur (`Competition.esle`). Lig = kulübün ligi (≤12 kulüpte çift devre), kupa = ülkenin en güçlü 16'sı ya da 8'i. `Teams.ad_buyuk` (i → İ yalnız TR/AZ).
   Çizim: `shoe_top` (krampon/tozluk sınırı), `sleeve_k` (omuz dikişi), `kit_uv` (desen açısı pikselde). validate: `TAKIM SEÇİMİ OK`, `LİGLER OK`.
   Sezon değişince yalnız `ligler.gd` listeleri güncellenir.
+- 3.38.0 (code 78; 76 ve 77 `candidate/permanent-test-76`, `candidate/play-337-77` dallarında; sahip 2026-12-25: "Derbi işine de devam et", önceki soru: oyuncuların yüzleri ve hareketleri):
+  **Gövde** (`tools/players/beden.py`, son adım): omuz çizgisi boyundan iner (eskiden askı gibi düzdü), önkol/bilek/diz insan ölçüsünde, boyun ince, göğüs-sırt biçimi, tene oturan fitilli yaka bandı. CUSTOM0 değişmez, forma bölgeleri aynı kalır; `boyun(R)` kafa ağlarında (`yuz/kafa.py`) ve gövdede aynı kaymayı verir, dikiş açılmaz.
+  **Kumaş** (`tools/players/kumas.py` → `kumas.png`): yerine göre çizilmiş kıvrımlar (koltuk altı, bel, kasık), `kumas()` (player_common), `kum_yon` oyuncudan oyuncuya aynalar. `krampon()`: taban, bağcık, yan çizgi. Arma/numara açısı pikselde (`kit_uv`), yan dikişte çizgi olmaz.
+  **Yüz**: kısa çene, dar burun, düz ağız köşesi, ince kaş; `yas` kırışık miktarı, parlama azaldı ve gözenekle bozuldu; `life()` duran yüzde hafif kararlı ifade.
+  **Beden dili** (`PlayerModel.J_*`, `_jest_pose`, `_el_to` kol ters kinematiği, `_agirlik`): Match `p.bekle` yazar (1 oyun durdu/top 42 m'den uzak, 2 tören), `Footballer._jest_adim` seçer ve yumuşatır; seçim `_jr()` ile, maçın `rng` sırası bozulmaz. Pas isteyen kolunu kaldırır, topsuz oyuncu omzunun üstünden bakar, `_uslup` koşu üslubu.
+  `kontrol_et` (`_gain`): topu ayak içi/uyluk/göğüsle alma, YALNIZ görünüş (top ve sahiplik aynı). Düşme |side| 2: sırtüstü, bacağını tutar. Yeni sevinçler `cel_kulak`, `cel_arma`, `cel_kucak`. Menüde iki oyuncu ayrı duruşlarda (`main_menu._process`).
+  validate: `BEDEN DİLİ OK`. Araçlar: `_beden_shot`, `_jest_shot` (LISTE/ANIM), `_film` BOLUM=durus. Hız 3.37.0 ile aynı (CI ölçümü), `_donus_test` çıktısı birebir aynı.

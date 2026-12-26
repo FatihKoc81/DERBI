@@ -1,6 +1,6 @@
 """Gövde ağlarından kafayı ayırır: 6 gövde (kafasız, boynu ortak halkaya bağlı) + len(HEADS) ayrı kafa ağı.
 python3 kafa.py <çıkış klasörü>   (MOUT = kit.py çıktısı)"""
-import sys,struct; from bas import *
+import sys,struct; from bas import *; sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')); from beden import boyun
 out=sys.argv[1]; os.makedirs(out,exist_ok=True)
 def compact(m,I):
     u,i=np.unique(I.reshape(-1),return_inverse=True); r={k:v[u] for k,v in m.items() if k!='I'}; r['I']=i.reshape(-1,3); return r
@@ -49,7 +49,7 @@ mid=np.where((PT==0)&(np.abs(PC[:,0])<.004)&(np.abs(PC[:,1]-1.6106)<.004)&(PC[:,
 uva=proj(PC); uv=np.where((PT==0)[:,None],uva,UV)
 for k,P in enumerate(heads()):
     P=PC+(P-PC)*np.where(PT[:,None]==0,RW,1.)
-    n=normals(P); w=ss(.02,.30,HW)[:,None]; w=np.where((PT==0)[:,None],w,1); n=n*w+HN*(1-w); n/=np.linalg.norm(n,axis=1,keepdims=True)
+    P=P+boyun(PC)*(PT==0)[:,None]; n=normals(P); w=ss(.02,.30,HW)[:,None]; w=np.where((PT==0)[:,None],w,1); n=n*w+HN*(1-w); n/=np.linalg.norm(n,axis=1,keepdims=True)
     lash=PT==15; n[lash]=HN[lash]
     C=np.stack([PT/16.,0*HW,HW,IN],1); m=dict(P=P,N=n,UV=uv,C=C,B=Bn,W=Wt,R=np.concatenate([PC,AO[:,None]],1),UV2=UV,I=keep)
     r=compact(m,keep); dm=(P[mid]-PC[mid]).mean(0); r=ekle(ekle(ekle(r,dis(True,dm)),dis(False,dm)),arka(dm)); write2(f'{out}/kafa_{k}.bin',r)

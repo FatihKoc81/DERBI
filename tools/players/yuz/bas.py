@@ -37,6 +37,7 @@ def morph(P,PCx=None,**m):
     lp=g((0,1.6105,None),(.030,.013,1))*ss(.135,.145,z); dy=y-1.6105
     D[:,1]+=dy*m.get('lips',0)*.01*lp*1.6; D[:,2]+=f('lip_fwd')*g((0,1.6105,None),(.022,.011,1))*ss(.135,.147,z)
     D[:,0]+=sx*f('mouth_w')*g((.026,1.611,None),(.014,.012,1))*ss(.125,.14,z)
+    kos=g((.0245,1.6085,None),(.0085,.009,1))*ss(.115,.135,z); D[:,1]+=f('kose')*kos; D[:,0]+=sx*f('kose')*.35*kos       # ağız köşesi
     D[:,2]+=f('muzzle')*g((0,1.612,None),(.034,.024,1))*ss(.12,.145,z)
     fw=m.get('face_w',0)*.01*ss(1.555,1.58,y)*ss(1.73,1.70,y)*ss(-.01,.05,z); D[:,0]+=C[:,0]*fw
     te=g((.066,1.705,.085),(.018,.022,.03)); D[:,0]+=sx*f('temple')*te
@@ -49,7 +50,7 @@ FM=ss(line+.05,line-.03,PC[:,1])*ss(1.525,1.565,PC[:,1]+(PC[:,2]-.09)*.2)*ss(-.0
 # yaka hizasında bütün kafalar aynı: gövdeyle dikiş
 def head(mix,**m):
     P=PC+sum(w*(HP[i]-PC) for i,w in mix.items())*FM[:,None]
-    base=dict(jaw=-4.6,cheek=-1.0,eye=5,chin_w=0)       # MakeHuman kutu çenesi daralır, göz bir tık büyür
+    base=dict(jaw=-5.6,cheek=-2.0,eye=9,chin_w=-1.5,chin_len=-3.0,nose_w=-1.6,nose_proj=-1.0,kose=2.6,lip_fwd=-.8,face_w=1.0)       # MakeHuman kutu çenesi daralır, göz bir tık büyür
     for k,v in m.items(): base[k]=base.get(k,0)+v
     P=morph(P,**base)
     P[GW]*=1; return P

@@ -2171,6 +2171,11 @@ func _process(delta: float) -> void:
 			var fb: Footballer = kahraman[i]
 			if fb:
 				var u := t * 0.55 + i * 2.1
+				# 3.38: iki oyuncu hiçbir zaman aynı duruşta değil; duruşlar yumuşakça değişir
+				var js: Array = [PlayerModel.J_BELDE, PlayerModel.J_RAHAT, PlayerModel.J_ARMA, PlayerModel.J_ESNE, PlayerModel.J_ARKADA] if i == 0 else [PlayerModel.J_KAVUSUK, PlayerModel.J_TEKEL, PlayerModel.J_FORMA, PlayerModel.J_ARKADA, PlayerModel.J_RAHAT]
+				var jt := t + 1.2 + i * 3.7
+				var ju := fmod(jt, 8.5)
+				fb.model.jest = Vector2(js[int(jt / 8.5) % js.size()], minf(clampf(ju / 0.9, 0.0, 1.0), clampf((8.5 - ju) / 0.9, 0.0, 1.0)))
 				fb.model.pose("run", t + i * 1.7, 0.0, 0.0, 1.0, Vector2(sin(u) * 0.012, 0.0), Vector2.ZERO, Vector2(sin(u * 0.6) * 0.25, 0.0), 0)
 				fb.model.life(delta, "run", 0.0)
 	else:

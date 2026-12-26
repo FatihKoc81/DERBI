@@ -113,6 +113,7 @@ func setup(t: int, i: int, data: Dictionary, kit: Dictionary, keeper_kit: Dictio
 		k["keeper"] = true
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(pname) + t * 977 + i * 31
+	_js = absi(hash(pname) + t * 977 + i * 31)
 	if not k.has("boots"):
 		k["boots"] = BOOTS[rng.randi() % BOOTS.size()] if role != "REF" else BOOTS[0]
 	look = data.get("look", {}).duplicate()
@@ -314,6 +315,8 @@ func tick(delta: float) -> void:
 	model.touch_t += delta
 	model.gk_ready = move_toward(model.gk_ready, gk_tgt if anim == "run" else 0.0, delta * 3.0)
 	drib_tgt = 0.0
+	model.kontrol.y += delta
+	_jest_adim(delta, spd)
 	if _wu_hold > 0.0:
 		_wu_hold -= delta
 		windup = move_toward(windup, _wu_tgt, delta * 7.0)
@@ -332,6 +335,13 @@ func tick(delta: float) -> void:
 		if hz > 0.3:
 			want.x = clampf(wrapf(atan2(to.x, to.z) - facing, -PI, PI), -1.15, 1.15)
 			want.y = clampf(atan2(-to.y, hz) * 0.7, -0.35, 0.5)
+			# 3.38: topsuz oyuncu ara sıra omzunun üstünden etrafına bakar
+			_omuz_bak += delta
+			if _omuz_bak > 3.0 and hz > 12.0 and spd > 0.8:
+				if _omuz_bak > 3.65:
+					_omuz_bak = -3.5 * _jr()
+				else:
+					want = Vector2(-1.1 if want.x > 0.0 else 1.1, 0.0)
 	_look = _look.lerp(want, 1.0 - exp(-7.0 * delta))
 	# Poz (iskelet) kare başına bir kez: bir karede birden çok fizik adımı işlense de yalnız sonuncusu çizilir
 	_pose_dirty = true
@@ -340,6 +350,69 @@ var _pose_dirty := false
 var temas := Vector2.ZERO      # 3.36: bu adımdaki temas (Match._temas yazar), modele yumuşayarak geçer
 var temas_t := 0.0             # kesintisiz omuz teması süresi
 var hazir := 0.0
+## 3.38 beden dili. bekle: Match her adım yazar (1 oyun durdu ya da top çok uzakta, 2 tören); tick okuyup sıfırlar.
+var bekle := 0
+var _bekle_t := 0.0
+var _jest := 0
+var _jest_t := 0.0
+var _jest_ara := 0.0
+var _js := 0
+var _jc := 0
+var _omuz_bak := 0.0
+func _jr() -> float:           # maçın rastgele sayı sırasını bozmayan, oyuncuya özgü sayı
+	_jc += 1
+	return fposmod(sin(float(_js % 10007) * 0.731 + _jc * 12.9898) * 43758.5453, 1.0)
+
+func _jest_adim(delta: float, spd: float) -> void:
+	_jest_t -= delta
+	_jest_ara -= delta
+	var uygun := anim == "run" and stance == PlayerModel.ST_NONE and stun <= 0.0
+	if not uygun:
+		_jest = 0
+		_bekle_t = 0.0
+	elif bekle > 0:
+		_bekle_t += delta
+		if _jest_t <= 0.0 and _bekle_t > 0.35 + 1.4 * fposmod(float(_js % 97) * 0.137, 1.0):
+			var l: Array
+			if bekle == 2:
+				l = [PlayerModel.J_ARKADA, PlayerModel.J_RAHAT, PlayerModel.J_ARMA, PlayerModel.J_ARKADA, PlayerModel.J_TEKEL]
+			elif role == "GK":
+				l = [PlayerModel.J_GOSTER_R, PlayerModel.J_ALKIS, PlayerModel.J_RAHAT, PlayerModel.J_GOSTER_L, PlayerModel.J_BELDE]
+			elif energy < 0.62:
+				l = [PlayerModel.J_DIZDE, PlayerModel.J_BELDE, PlayerModel.J_TER, PlayerModel.J_DIZDE, PlayerModel.J_TEKEL, PlayerModel.J_FORMA]
+			else:
+				l = [PlayerModel.J_BELDE, PlayerModel.J_RAHAT, PlayerModel.J_TEKEL, PlayerModel.J_GOSTER_R, PlayerModel.J_TER, PlayerModel.J_FORMA, PlayerModel.J_GOSTER_L, PlayerModel.J_RAHAT, PlayerModel.J_ALKIS, PlayerModel.J_ESNE]
+			_jest = l[int(_jr() * l.size()) % l.size()]
+			_jest_t = 1.6 + _jr() if _jest in [PlayerModel.J_GOSTER_R, PlayerModel.J_GOSTER_L, PlayerModel.J_ALKIS, PlayerModel.J_TER, PlayerModel.J_FORMA] else 5.0 + 4.0 * _jr()
+		if spd > 2.4 and not _jest in [PlayerModel.J_GOSTER_R, PlayerModel.J_GOSTER_L, PlayerModel.J_ALKIS]:
+			_jest = 0
+			_jest_t = 0.0
+	else:
+		_bekle_t = 0.0
+		if _jest_t <= 0.0 or not _jest in [PlayerModel.J_ISTE_R, PlayerModel.J_ISTE_L]:
+			_jest = 0
+		if wants_ball and _jest == 0 and _jest_ara <= 0.0 and look_on:
+			_jest = PlayerModel.J_ISTE_L if _look.x > 0.0 else PlayerModel.J_ISTE_R      # topa yakın kolunu kaldırır
+			_jest_t = 0.9 + 0.7 * _jr()
+			_jest_ara = _jest_t + 2.5 + 4.0 * _jr()
+	bekle = 0
+	var j := model.jest
+	if int(j.x) == _jest and _jest != 0:
+		j.y = move_toward(j.y, 1.0, delta * (3.6 if _jest in [PlayerModel.J_ISTE_R, PlayerModel.J_ISTE_L] else 2.2))
+	else:
+		j.y = move_toward(j.y, 0.0, delta * (4.5 if spd > 2.4 else 2.6))
+		if j.y <= 0.0:
+			j.x = _jest
+	model.jest = j
+
+## 3.38 topu alırken: yükseklik ve hıza göre ayak içi, uyluk ya da göğüs (yalnız görünüş)
+func kontrol_et(b: Vector3, hiz: float) -> void:
+	set_ball_local(b)
+	var tur := 3 if b.y > 1.0 else (2 if b.y > 0.5 else 1)
+	if tur == 1 and hiz < 4.5 or b.y > 1.75:
+		return
+	model.kontrol = Vector2((-1.0 if model.ball_l.x > 0.0 else 1.0) * tur, 0.0)
+
 var saril := Vector3.INF       # savunmacının mücadeleye girdiği taraf (Match)
 var saril_t := 0.0
 ## Görsel ara değerleme (Match yönetir): son iki fizik adımındaki konum
@@ -365,12 +438,14 @@ func _apply() -> void:
 	model.pose(model_anim(), anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean, _lv, _look, stance)
 
 func pose_state() -> Array:
-	return [model_anim(), anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean, _lv, _look, stance, model.omuz]
+	return [model_anim(), anim_t, phase, Vector2(vel.x, vel.z).length(), anim_side, lean, _lv, _look, stance, model.omuz, model.jest, model.kontrol]
 
 ## Tekrar: iki kayıt arasında evre ve eğilmeyi yumuşatarak çizer.
 func apply_state(a: Array, b: Array, f: float) -> void:
 	var ph := lerpf(a[2], b[2], f)
 	model.omuz = (a[9] as Vector2).lerp(b[9], f)
+	model.jest = a[10] if (a[10] as Vector2).x != (b[10] as Vector2).x else (a[10] as Vector2).lerp(b[10], f)
+	model.kontrol = a[11]
 	var t: float = a[1] + (float(b[1]) - float(a[1])) * f if a[0] == b[0] else float(a[1])
 	model.pose(a[0], t, ph, lerpf(a[3], b[3], f), a[4], (a[5] as Vector2).lerp(b[5], f), (a[6] as Vector2).lerp(b[6], f),
 		(a[7] as Vector2).lerp(b[7], f), a[8])

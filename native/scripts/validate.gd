@@ -918,6 +918,56 @@ func _run() -> void:
 		_fail(["Rakip, oyuncunun içinde kalıyor: %d/%d kare" % [icice, bak]])
 		return
 	print("OMUZ OMUZA OK: %d karede iç içe girme yok" % bak)
+	# 3.38 beden dili: duruşlar sağlam, el hedefe yetişiyor, oyun durunca oyuncular birbirinden farklı duruyor, oyun başlayınca bırakıyor
+	var dm := PlayerModel.new()
+	root.add_child(dm)
+	dm.build({"skin": 1, "face": 3}, {}, 0, false)
+	for jn in range(1, 16):
+		dm.jest = Vector2(jn, 1.0)
+		for jt in 4:
+			dm.pose("run", jt * 0.7, 0.0, 0.0, 1.0, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0)
+			for bi in PlayerModel.B_COUNT:
+				var bq := dm.skel.get_bone_pose_rotation(bi)
+				if not (is_finite(bq.x) and is_finite(bq.w) and bq.is_normalized()):
+					_fail(["Duruş %d bozuk kemik üretiyor (%d)" % [jn, bi]])
+					return
+		if jn == PlayerModel.J_BELDE:
+			var el := dm.skel.get_bone_global_pose(PlayerModel.B_HAND_L).origin
+			if absf(el.y - 1.07) > 0.09 or absf(el.x - 0.18) > 0.09:
+				_fail(["El bele yetişmiyor: %s" % el])
+				return
+	dm.free()
+	h.state = "play"
+	h._begin_restart("throw_in", 1 - h.human_team, Vector3(0, 0, h.HZ))
+	h.restart_taker.touch_cd = 9.0
+	for op in h.players:
+		if op != h.restart_taker:
+			op.position = h.formation_pos(op)
+			op.anim = "run"
+			op.stun = 0.0
+	var duruslar := {}
+	for i in 170:
+		h.state = "restart"
+		h.state_t = 0.0
+		await physics_frame
+		for op in h.players:
+			if op.model.jest.y > 0.8:
+				duruslar[int(op.model.jest.x)] = true
+	if duruslar.size() < 4:
+		_fail(["Oyun dururken duruş çeşidi az: %s" % str(duruslar.keys())])
+		return
+	h.state = "play"
+	h.state_t = 1.0
+	for i in 60:
+		await physics_frame
+	var kalan := 0
+	for op in h.players:
+		if op.model.jest.y > 0.5 and not int(op.model.jest.x) in [PlayerModel.J_ISTE_R, PlayerModel.J_ISTE_L] and h.dist2d(op.position, h.ball.position) < 38.0:
+			kalan += 1
+	if kalan > 0 and h.state == "play":
+		_fail(["Oyun başlayınca %d oyuncu bekleme duruşunda kaldı" % kalan])
+		return
+	print("BEDEN DİLİ OK: 15 duruş, duran topta %d ayrı duruş" % duruslar.size())
 	# A + X: tam güç baskı — rakip top sahibine koşar
 	var opp = null
 	for q in h.teams[1 - h.human_team]:

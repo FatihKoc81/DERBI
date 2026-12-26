@@ -48,3 +48,17 @@ SRC=/tmp/mout2 godot --headless --path native --script res://scripts/_import_pla
 - Boyun halkası bütün kafalarda ve gövdelerde birebir aynı köşelerdir (`HK`, `RW`): dikişte aralık olmaz.
 - Dört dokunun `.import` ayarı: VRAM sıkıştırma + yüksek kalite, mipmap, detect_3d kapalı.
 - Kontrol: `_portre.gd` (SHOT_DIR, TAKIM, BAS, YAW, TERS, TOD, EXPR, UZAK).
+
+## 3.38.0: insan ölçüsü ve kumaş
+
+Son adım depodaki ağların üstünde çalışır (3.37.0'daki `body_V_0/1.res`; 3.38'inkine ikinci kez uygulanmaz):
+
+```
+git show 826174c:native/assets/players/body_0_0.res > ...   # altı gövde, iki ayrıntı
+OUT=/tmp/m37 godot --headless --path native --script res://scripts/_dump_players.gd      # 3.37.0 ağlarıyla
+MOUT=/tmp/mout python3 tools/players/yuz/kafa.py /tmp/m38 && rm /tmp/m38/body_*          # kafalar (boyun() ile)
+python3 tools/players/beden.py /tmp/m37 /tmp/m38                                         # gövdeler + yaka bandı
+SRC=/tmp/m38 godot --headless --path native --script res://scripts/_import_players.gd
+godot --headless --path native --script res://scripts/_lod_uret.gd                       # yayın uzaklığı
+python3 tools/players/kumas.py native/assets/players/tex                                 # kıvrımlar
+```

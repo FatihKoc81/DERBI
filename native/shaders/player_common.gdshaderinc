@@ -30,6 +30,8 @@ uniform sampler2D lash_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D eye_tex : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D boot_tex : filter_linear_mipmap;
 uniform sampler2D cloth_tex : filter_linear_mipmap, repeat_enable;   // RG: kıvrım eğimi, B: kıvrım gölgesi, A: örgü/gözenek
+uniform sampler2D kumas_tex : filter_linear_mipmap, repeat_enable;   // 3.38 yerine göre kıvrımlar (tools/players/kumas.py): RG eğim, B gölge
+uniform float kum_yon = 1.0;                                          // -1: kıvrımlar aynalı (oyuncudan oyuncuya değişir)
 uniform sampler2D plate_tex : filter_linear_mipmap, repeat_disable;  // forma arkası: R dolgu, G kontur (numara), B isim
 uniform vec4 plate = vec4(0.0);                                       // bu oyuncunun levhadaki yeri (u0, v0, du, dv); du=0: yok
 uniform float stubble = 0.8;                                          // saç dibi / kazınmış kafa gölgesi
@@ -164,6 +166,21 @@ vec3 shirt_col(vec2 uv) {
 // yer yer içinden çıkardı (renkli lekeler); omuzda gövde/kol sınırı testere gibi görünürdü (çapraz kuşağın ucu).
 float shoe_top(vec3 p) { return 0.098 + 0.022 * smoothstep(0.015, 0.07, p.z) + 0.01 * smoothstep(-0.03, -0.06, p.z); }
 
+// 3.38 krampon ayrıntısı: açık taban, burunda dikiş, iki eğik yan çizgi (bizim işaretimiz), bağcıklar
+vec3 krampon(vec3 p, vec3 c) {
+	float acik = step(0.22, dot(boots_c, vec3(0.3, 0.59, 0.11)));
+	vec3 vur = mix(vec3(0.82), vec3(0.035), acik);
+	float sx = abs(p.x) - 0.115;
+	float e = 0.0016;
+	c = mix(c, vur * 0.9, 1.0 - smoothstep(0.013, 0.013 + e, p.y));                                       // taban
+	float q = p.z - p.y * 0.55 - 0.018;
+	float cz = smoothstep(0.0, e, q) * (1.0 - smoothstep(0.011, 0.011 + e, q)) + smoothstep(0.019, 0.019 + e, q) * (1.0 - smoothstep(0.030, 0.030 + e, q));
+	c = mix(c, vur, cz * step(0.024, p.y) * step(p.y, 0.062));
+	float bag = smoothstep(0.35, 0.6, abs(fract((p.z + p.y * 0.4) / 0.0135) - 0.5) * 2.0);
+	c = mix(c, vur * 0.95, (1.0 - bag) * step(0.055, p.z) * step(p.z, 0.118) * step(0.058, p.y) * (1.0 - smoothstep(0.017, 0.019, abs(sx - 0.012))));
+	return c;
+}
+
 // 0 gövde deseni, 1 düz kol
 float sleeve_k(vec3 p, bool kol, float px) {
 	float x = 0.156 + 0.03 * smoothstep(1.38, 1.47, p.y);
@@ -208,4 +225,24 @@ vec3 bump(vec3 n, vec3 v, vec2 uv, vec2 g) {
 	float det = dot(px, r1);
 	vec3 s = (r1 * dot(g, ux) + r2 * dot(g, uy)) * sign(det);
 	return normalize(abs(det) * n - s);
+}
+
+// 3.38 Kumaş: parçanın dinlenme konumundan doku yeri. xyz: uv ve parça ölçeği (çevre, boy/satır); w: 1 geçerli
+vec3 kumas(vec3 p, int pt, vec3 n, vec3 v, float k, out float golge) {
+	float u; float y; vec2 olc;
+	if (pt == 1) { u = fract(atan(p.z - 0.025, p.x) / 6.2831853 + 1.0); y = clamp((1.52 - p.y) / 0.67, 0.003, 0.99) * 0.6; olc = vec2(0.95, 1.1167); }
+	else if (pt == 2) { u = fract(atan(p.z + 0.008, (abs(p.x) - 0.182) * 1.0) / 6.2831853 + 1.0); y = 0.62 + clamp((1.46 - p.y) / 0.24, 0.02, 0.97) * 0.18; olc = vec2(0.40, 1.3333); }
+	else { u = fract(atan(p.z - 0.01, abs(p.x) - 0.10) / 6.2831853 + 1.0); y = 0.82 + clamp((0.90 - p.y) / 0.31, 0.02, 0.97) * 0.18; olc = vec2(0.62, 1.7222); }
+	float yon = kum_yon * (pt == 1 ? 1.0 : (p.x < 0.0 ? -1.0 : 1.0));
+	if (pt == 1 && yon < 0.0) u = fract(0.5 - u + 1.0);
+	vec2 uv = vec2(u, y);
+	vec2 ux = dFdx(uv), uy = dFdy(uv);
+	ux.x -= round(ux.x); uy.x -= round(uy.x);              // dikişte (1 -> 0) türev sıçramaz
+	vec3 t = textureGrad(kumas_tex, uv, ux, uy).rgb;
+	golge = 1.0 - (0.75 - t.b) * 1.3;
+	vec2 g = (t.rg - 0.5) / 0.6 * olc * k;
+	vec3 px = dFdx(v), py = dFdy(v);
+	vec3 r1 = cross(py, n), r2 = cross(n, px);
+	float det = dot(px, r1);
+	return normalize(abs(det) * n - (r1 * dot(g, ux) + r2 * dot(g, uy)) * sign(det));
 }

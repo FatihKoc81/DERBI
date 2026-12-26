@@ -439,6 +439,7 @@ func _intro_step(delta: float) -> void:
 		if lineup:
 			p.vel = Vector3.ZERO
 			p.turn_toward(Vector3(0, 0, 1), 3.0, delta)
+			p.bekle = 2
 		p.tick(delta)
 	if referee:
 		referee.tick(delta)
@@ -2123,7 +2124,7 @@ func _slide_contact(p: Footballer) -> void:
 			ball.vel = p.forward() * rng.randf_range(7.0, 11.0) + Vector3.UP * 0.5
 			victim.stun = 0.6
 			if body_d < 0.9 and rng.randf() < 0.35:
-				victim.play("fall")
+				victim.play("fall", [1.0, 2.0, -1.0, -2.0][(victim.index + int(game_time)) % 4])
 			p.anim_t = 0.56
 			sfx.play("soft", -6)
 		elif body_d < 1.0:
@@ -2137,7 +2138,7 @@ func _slide_contact(p: Footballer) -> void:
 func _foul(offender: Footballer, victim: Footballer, kind := "tackle") -> void:
 	if state != "play" or not adv.is_empty():
 		return
-	victim.play("fall")
+	victim.play("fall", [1.0, 2.0, -1.0, -2.0][(victim.index + int(game_time)) % 4])
 	stats.fouls[offender.team] += 1
 	offender.ms.faul += 1
 	half_stats.fouls += 1
@@ -2537,6 +2538,8 @@ func _gain(p: Footballer) -> void:
 		p.assist_t = game_time
 	elif last_touch != null and last_touch.team != p.team:
 		p.assist_from = null
+	if p.role != "GK" or not _in_own_box(p, ball.position):
+		p.kontrol_et(ball.position, ball.vel.length())
 	holder = p
 	drib_owner = null   # yeni sahiplik: ilk kontrol baştan yapılır, eski sürüşün hızı kalmaz
 	last_touch = p
@@ -3751,7 +3754,7 @@ func _goal(team: int) -> void:
 	_update_screens()
 	celebrate_player = null if own else scorer
 	if celebrate_player:
-		celebrate_player.cel_kind = ["cel_run", "cel_slide", "cel_jump", "cel_point", "cel_plane", "cel_fist", "cel_plane"][rng.randi() % 7]
+		celebrate_player.cel_kind = ["cel_run", "cel_slide", "cel_jump", "cel_point", "cel_plane", "cel_fist", "cel_kulak", "cel_arma", "cel_kucak"][rng.randi() % 9]
 		celebrate_player.play("celebrate")
 	for q in teams[1 - team]:
 		if q.role != "GK" and rng.randf() < 0.5:
@@ -4121,6 +4124,9 @@ func _temas(delta: float) -> void:
 	for i in players.size():
 		var a := players[i]
 		a.hazir = 1.0 if oyun and a.role != "GK" else 0.0
+		if oyun and a.role != "GK" and absf(a.vel.x) + absf(a.vel.z) < 0.6 and dist2d(a.position, ball.position) > 42.0:
+			a.hazir = 0.0      # 3.38: top öbür uçtayken savunmacı dinlenir
+			a.bekle = 1
 		for j in range(i + 1, players.size()):
 			var b := players[j]
 			var dx := a.position.x - b.position.x
@@ -4164,6 +4170,9 @@ func _temas(delta: float) -> void:
 
 func _idle_players(delta: float, except: Footballer = null) -> void:
 	for p in players:
+		if p != except and p != restart_taker and not wall.has(p):
+			p.bekle = 1
+			p.hazir = 0.0
 		if p == except:
 			p.position += p.vel * delta
 			p.tick(delta)

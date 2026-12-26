@@ -56,6 +56,22 @@ const SKINS := [Color(0.84, 0.66, 0.55), Color(0.78, 0.59, 0.47), Color(0.70, 0.
 const HAIR_COLORS := [Color(0.05, 0.042, 0.036), Color(0.13, 0.085, 0.055), Color(0.24, 0.155, 0.09), Color(0.52, 0.39, 0.23), Color(0.235, 0.12, 0.062), Color(0.10, 0.07, 0.05)]
 const HAIR_STYLES := 6          # 0 kısa, 1 kazıtılmış, 2 hacimli, 3 kıvırcık, 4 uzun, 5 kel
 
+const J_BELDE := 1         # iki el belde
+const J_KAVUSUK := 2      # kollar kavuşuk
+const J_TEKEL := 3        # bir el belde, ağırlık bir bacakta
+const J_DIZDE := 4        # eller dizde, soluklanma
+const J_ARKADA := 5       # eller arkada
+const J_ESNE := 6         # kolu göğsün önünden çekip omuz esnetme
+const J_ARMA := 7         # el göğüsteki armada
+const J_ISTE_R := 8       # topu istiyor: sağ kol havada
+const J_ISTE_L := 9
+const J_GOSTER_R := 10    # eliyle yer gösteriyor
+const J_GOSTER_L := 11
+const J_ALKIS := 12       # arkadaşını alkışlıyor
+const J_TER := 13         # koluyla terini siliyor
+const J_RAHAT := 14       # kollar serbest, ağırlık bir yanda
+const J_FORMA := 15       # iki eliyle formasını çekip düzeltiyor
+
 const ST_NONE := 0
 const ST_JOCKEY := 1
 const ST_GK := 2
@@ -155,6 +171,10 @@ var ball_l := Vector3(0, 0.14, 0.45)
 var shield := 0.0
 var omuz := Vector2.ZERO      # 3.36 ikili mücadele: x rakip solda (+) / sağda (-), y önde (+) / arkada (-); büyüklük = temasın gücü
 var hazir := 0.0              # 3.36 oyunda atletik duruş: dizler kırık, gövde önde, kollar hafif açık
+## 3.38 beden dili: x duruş no (J_*), y ağırlık. Footballer her adım yumuşatarak yazar, tekrar kaydına girer.
+var jest := Vector2.ZERO
+## 3.38 topu yumuşatma: x taraf × tür (±1 ayak, ±2 uyluk, ±3 göğüs), y geçen süre (yalnız görünüş, oyunu etkilemez)
+var kontrol := Vector2(0.0, 9.0)
 var _seed := randf() * TAU
 
 # ------------------------------------------------------------------ kurulum
@@ -205,6 +225,8 @@ func build(look: Dictionary, kit: Dictionary, lod := 0, shadows := true) -> void
 	sp("eye_tex", _res("res://assets/players/tex/eye_brown.png"))
 	sp("boot_tex", _res("res://assets/players/tex/boot.jpg"))
 	sp("cloth_tex", _res("res://assets/players/tex/cloth.png"))
+	sp("kumas_tex", _res("res://assets/players/tex/kumas.png"))
+	sp("kum_yon", -1.0 if hash("kum%d" % int(look.get("face", 0))) % 2 == 0 else 1.0)
 	_r.resize(B_COUNT)
 	set_kit(kit)
 	set_look(look)
@@ -259,6 +281,7 @@ func set_look(l: Dictionary) -> void:
 		elif hc in [0, 1, 5]:
 			ir = [0, 1, 2, 0, 3, 0]        # koyu saçlıda mavi göz yok denecek kadar az
 		face_mat.set_shader_parameter("iris_c", IRIS[ir[kr.randi() % ir.size()]])
+		face_mat.set_shader_parameter("yas", kr.randf())
 		face_mat.set_shader_parameter("cil", kr.randf_range(0.5, 1.0) if sk == 0 and (hc in [3, 4] or kr.randf() < 0.2) else 0.0)
 		face_mat.set_shader_parameter("ben", kr.randf_range(0.1, 1.0) if kr.randf() < 0.35 else 0.0)
 	var h := float(l.get("height", 1.0))
@@ -426,7 +449,7 @@ func life(d: float, a: String, spd: float) -> void:
 			face_mat.set_shader_parameter("face_e", expr)
 			nm.set_shader_parameter("flutter", 0.0)
 		return
-	var t := Vector4(0.10 + 0.10 * fmod(absf(_seed) * 3.7, 1.0), 0.0, 0.0, 0.0)      # 3.33: göz kapağı kişiye göre hafif inik (faltaşı bakış yok)
+	var t := Vector4(0.06 + 0.10 * fmod(absf(_seed) * 3.7, 1.0), 0.0, 0.10 + 0.18 * _uslup(5.3), 0.30 + 0.25 * _uslup(7.7))      # 3.33: göz kapağı kişiye göre hafif inik (faltaşı bakış yok)
 	if a.begins_with("cel"):
 		var sh := 0.55 + 0.45 * sin(_seed + Time.get_ticks_msec() * 0.0052)
 		t = Vector4(0.12, 0.35 + 0.65 * sh, 0.95, 0.0)
@@ -543,7 +566,7 @@ static func anim_length(a: String) -> float:
 		"fall": return 1.6
 		"dejected": return 2.6
 		"card": return 1.8
-		"celebrate", "cel_run", "cel_slide", "cel_jump", "cel_point", "cel_join", "clap", "cel_plane", "cel_fist", "lineup": return 99.0
+		"celebrate", "cel_run", "cel_slide", "cel_jump", "cel_point", "cel_join", "clap", "cel_plane", "cel_fist", "cel_kulak", "cel_arma", "cel_kucak", "lineup": return 99.0
 	return 0.0
 
 ## Saf poz. a: eylem, t: eylem süresi, ph: adım evresi, spd: hız, side: eylem tarafı (+1 sağ ayak / sola uçuş),
@@ -628,10 +651,11 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			var fd: Vector3 = (_mq_w[U + 1] as Quaternion).slerp(_mq_r[U + 1], rw) * Vector3.DOWN
 			var ys := 1.0 if sol else -1.0
 			var sal := -atan2(ud.z, -ud.y)
-			r[U] = r[U].lerp(Vector3(sal * lerpf(1.1, 1.35, rw) - 0.04, -0.2 * ys, (0.2 + 0.1 * rw) * ys), mw)
-			r[U + 1] = r[U + 1].lerp(Vector3(-maxf(acos(clampf(-fd.y, -1.0, 1.0)) * 0.95, 0.35), 0.0, 0.0), mw)
+			# 3.38: kişiye göre koşu üslubu: kol salınımı, dirseğin açıklığı ve bükülmesi
+			r[U] = r[U].lerp(Vector3(sal * lerpf(1.1, 1.35, rw) * lerpf(0.82, 1.22, _uslup(1.7)) - 0.04, -0.2 * ys, (0.13 + 0.17 * _uslup(2.9) + 0.1 * rw) * ys), mw)
+			r[U + 1] = r[U + 1].lerp(Vector3(-maxf(acos(clampf(-fd.y, -1.0, 1.0)) * 0.95 + lerpf(-0.22, 0.28, _uslup(4.3)), 0.35), 0.0, 0.0), mw)
 		_plant_legs(r, ph, spd, mw)
-		r[B_SPINE] += Vector3(0.12 * run * mw, look.x * 0.12 * mw, 0.0)
+		r[B_SPINE] += Vector3((0.12 * run + lerpf(-0.03, 0.05, _uslup(6.1))) * mw, look.x * 0.12 * mw, 0.0)
 		r[B_CHEST].y += look.x * 0.15 * mw
 		r[B_NECK] += Vector3(-0.05 * run * mw, look.x * 0.25 * mw, 0.0)
 		r[B_HEAD] += Vector3(look.y * mw, look.x * 0.5 * mw, 0.0)
@@ -688,6 +712,10 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 		r[B_UARM_L].z += (0.1 + 0.08 * run) * kw
 		r[B_UARM_R].z -= (0.1 + 0.08 * run) * kw
 		r[B_SPINE].x += 0.05 * run * kw
+	if kontrol.y < 0.42 and a == "run" and stance == ST_NONE:
+		_kontrol_pose(r)
+	if jest.y > 0.005 and stance == ST_NONE and a == "run":
+		_jest_pose(r, int(jest.x), jest.y * jest.y * (3.0 - 2.0 * jest.y), t, mov)
 	if a == "run" and omuz.length_squared() > 0.0004:
 		_omuz_pose(r)
 	if shield > 0.01 and a == "run":
@@ -953,6 +981,32 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[T + 2] = r[T + 2].lerp(Vector3(-0.35, 0, 0), w)
 		"feint", "stepover", "double", "ballroll", "skill", "roulette", "elastico", "drag", "cruyff", "rainbow":
 			_skill_pose(r, a, k, side)
+		"fall" when absf(side) > 1.5:
+			# 3.38: sırtüstü düşer, darbe alan bacağını iki eliyle tutup yuvarlanır, sonra kalkar
+			ground = false
+			var down := smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.78, 1.0, k))
+			var tut := smoothstep(0.24, 0.42, k) * (1.0 - smoothstep(0.7, 0.85, k))
+			var sag := side > 0.0
+			var T := B_THIGH_R if sag else B_THIGH_L
+			var P := B_THIGH_L if sag else B_THIGH_R
+			var yn := -1.0 if sag else 1.0
+			var sal := sin(t * 5.5) * 0.28 * tut
+			hip_off = Vector3(0, -0.84 * down, 0)
+			r[B_HIPS] = r[B_HIPS].lerp(Vector3(-1.3, 0.0, yn * 0.25 + sal), down)
+			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.3 * tut, 0, 0), down)
+			r[B_CHEST] = r[B_CHEST].lerp(Vector3(0.25 * tut, 0, 0), down)
+			r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.35, 0.25 * yn, 0), down)
+			r[T] = r[T].lerp(Vector3(-0.3 - 1.25 * tut, 0, yn * 0.05), down)
+			r[T + 1] = r[T + 1].lerp(Vector3(0.5 + 1.2 * tut, 0, 0), down)
+			r[P] = r[P].lerp(Vector3(-0.35, 0, -yn * 0.12), down)
+			r[P + 1] = r[P + 1].lerp(Vector3(0.75, 0, 0), down)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.4, 0, 0.7), down)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.4, 0, -0.7), down)
+			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.5, 0, 0), down)
+			r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.5, 0, 0), down)
+			var kaval: Vector3 = _gogus_ters(r) * ((BONE_OFS[T] as Vector3) + Basis.from_euler(r[T]) * (Vector3(0, -L_THIGH, 0) + Basis.from_euler(r[T + 1]) * Vector3(0, -0.12, 0.07)))
+			_el_to(r, true, kaval + Vector3(0.05, 0.03, 0), Vector3(1.0, -0.4, 0.0), tut)
+			_el_to(r, false, kaval + Vector3(-0.05, -0.03, 0), Vector3(-1.0, -0.4, 0.0), tut)
 		"fall":
 			ground = false
 			var down := smoothstep(0.0, 0.25, k) * (1.0 - smoothstep(0.72, 1.0, k))
@@ -970,10 +1024,13 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[B_SHIN_R] = r[B_SHIN_R].lerp(Vector3(0.9, 0, 0), down)
 		"dejected":
 			var w := _env(k, 0.1, 0.2)
-			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-2.35, 0.0, 0.95), w)
-			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-2.35, 0.0, -0.95), w)
-			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-2.15, 0, 0), w)
-			r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-2.15, 0, 0), w)
+			# 3.38: kimi ellerini başına koyar, kimi eller belde başını eğer
+			for sol in [true, false]:
+				var yn := 1.0 if sol else -1.0
+				if _uslup(8.1) < 0.6:
+					_el_to(r, sol, Vector3(yn * 0.12, 0.40, 0.035), Vector3(yn, 0.1, 0.25), w, Vector3(0.0, 0.0, yn * 0.75))
+				else:
+					_el_to(r, sol, Vector3(yn * 0.175, -0.255, 0.035), Vector3(yn, -0.1, -0.55), w, Vector3(0.0, yn * 0.5, yn * -0.75))
 			r[B_HEAD] = r[B_HEAD].lerp(Vector3(0.35 + 0.1 * sin(t * 2.0), 0.2 * sin(t * 1.3), 0), w)
 			r[B_SPINE] = r[B_SPINE].lerp(Vector3(0.12, 0, 0), w)
 		"card":
@@ -1060,6 +1117,35 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			r[B_THIGH_R] = r[B_THIGH_R].lerp(Vector3(-0.35, 0, -0.12), ql)
 			r[B_SHIN_L] = r[B_SHIN_L].lerp(Vector3(0.6, 0, 0), ql)
 			r[B_SHIN_R] = r[B_SHIN_R].lerp(Vector3(0.6, 0, 0), ql)
+		"cel_kulak":
+			# Tribüne kulak verme: bir el kulakta, öbür kol açık
+			var q := smoothstep(0.0, 0.3, t)
+			_el_to(r, false, Vector3(-0.155, 0.27, 0.05), Vector3(-1.0, -0.9, 0.1), q, Vector3(0, 0.6, 0))
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.35, 0, 0.95 + 0.1 * sin(t * 3.0)), q)
+			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.35, 0, 0), q)
+			r[B_HEAD] += Vector3(-0.08, 0.35, -0.12) * q
+			r[B_SPINE].x += 0.1 * q
+		"cel_arma":
+			# Göğsündeki armayı yumruklar, sonra kolunu tribüne uzatır
+			var q := smoothstep(0.0, 0.25, t)
+			var cev := smoothstep(1.3, 1.6, fmod(t, 3.0)) * (1.0 - smoothstep(2.7, 3.0, fmod(t, 3.0)))
+			var vur := maxf(0.0, sin(t * 9.0)) * (1.0 - cev)
+			_el_to(r, false, Vector3(0.05, 0.03, 0.17 + 0.07 * vur), Vector3(-1.0, -0.3, 0.1), q, Vector3(0, 0.3, 0))
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-1.9, 0, -0.5), q * cev)
+			r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.15, 0, 0), q * cev)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.25, 0, 0.5), q)
+			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-1.2, 0, 0), q)
+			r[B_HEAD].x -= 0.2 * q
+		"cel_kucak":
+			# Kollarını arkadaşlarına açar
+			var q := smoothstep(0.0, 0.3, t)
+			var sl := 0.12 * sin(t * 3.4)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.75, 0, 1.0 + sl), q)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.75, 0, -1.0 - sl), q)
+			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.45, 0, 0), q)
+			r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.45, 0, 0), q)
+			r[B_SPINE].x -= 0.1 * q
+			r[B_HEAD].x -= 0.18 * q
 		"arms_crossed":
 			r[B_UARM_L] = Vector3(-0.55, 0.0, 0.42)
 			r[B_UARM_R] = Vector3(-0.55, 0.0, -0.42)
@@ -1119,6 +1205,174 @@ func _foot_to(r: PackedVector3Array, right: bool, t: Vector3, w: float, toe := 0
 	r[T] = r[T].lerp(Vector3(xr, yaw, zr), w)
 	r[T + 1] = r[T + 1].lerp(Vector3(kn, 0.0, 0.0), w)
 	r[T + 2] = r[T + 2].lerp(Vector3(-(xr + kn) * 0.85 + toe, yaw * 0.5, 0.0), w)
+
+## 3.38: kişiye özgü, değişmeyen 0..1 sayı (koşu üslubu, duruş seçimi)
+func _uslup(k: float) -> float:
+	return fposmod(_seed * k, 1.0)
+
+## 3.38 kol için iki kemikli ters kinematik: bileği göğüs uzayındaki h noktasına götürür. d: dirseğin baktığı yön, el: elin bileğe göre dönüşü.
+func _el_to(r: PackedVector3Array, sol: bool, h: Vector3, d: Vector3, w: float, el := Vector3.ZERO) -> void:
+	var U := B_UARM_L if sol else B_UARM_R
+	var v := h - (BONE_OFS[U] as Vector3)
+	var L := clampf(v.length(), 0.1, 0.522)
+	var n := v.normalized()
+	var p := (d - n * d.dot(n)).normalized()
+	var x := (L * L + 0.27 * 0.27 - 0.26 * 0.26) / (2.0 * L)
+	var e := n * x + p * sqrt(maxf(0.0, 0.27 * 0.27 - x * x))
+	var ud := e / 0.27
+	var fd := (n * L - e) / 0.26
+	var z := (fd - ud * fd.dot(ud)).normalized()
+	var q := Basis((-ud).cross(z), -ud, z).get_rotation_quaternion()
+	r[U] = Quaternion.from_euler(r[U]).slerp(q, w).get_euler()
+	r[U + 1] = r[U + 1].lerp(Vector3(-acos(clampf(ud.dot(fd), -1.0, 1.0)), 0.0, 0.0), w)
+	r[U + 2] = r[U + 2].lerp(el, w)
+
+## Kalça uzayından göğüs uzayına (el hedefi bacaktaysa)
+func _gogus_ters(r: PackedVector3Array) -> Transform3D:
+	return (Transform3D(Basis.from_euler(r[B_SPINE]), BONE_OFS[B_SPINE]) * Transform3D(Basis.from_euler(r[B_CHEST]), BONE_OFS[B_CHEST])).affine_inverse()
+
+## Ağırlık bir bacakta (y > 0 sol): kalça o yana kayar, öbür diz kırılır, omuzlar ters eğilir
+func _agirlik(r: PackedVector3Array, y: float, w: float) -> void:
+	var F := B_THIGH_R if y > 0.0 else B_THIGH_L
+	var D := B_THIGH_L if y > 0.0 else B_THIGH_R
+	var s := signf(y)
+	var g := absf(y) * w
+	r[B_HIPS].z += 0.085 * s * g
+	r[D].z -= 0.085 * s * g
+	r[D + 2].z -= 0.0
+	r[F] += Vector3(-0.2, -0.22 * s, -0.17 * s - 0.0) * g
+	r[F + 1].x += 0.3 * g
+	r[B_SPINE].z -= 0.10 * s * g
+	r[B_CHEST].z -= 0.03 * s * g
+	r[B_HEAD].z += 0.05 * s * g
+
+## 3.38 beden dili duruşları (oyun durunca, menüde, topu isterken). w ağırlık, yur: yürüme miktarı (bacaklara dokunulmaz)
+func _jest_pose(r: PackedVector3Array, n: int, w: float, t: float, yur: float) -> void:
+	var dur := w * (1.0 - yur)
+	var tt := t + _seed * 3.0
+	var nf := sin(tt * 1.7)                                   # nefes
+	var yan := 1.0 if _uslup(3.3) > 0.5 else -1.0
+	match n:
+		J_BELDE:
+			_agirlik(r, yan * 0.55, dur)
+			for sol in [true, false]:
+				var s := 1.0 if sol else -1.0
+				_el_to(r, sol, Vector3(s * 0.175, -0.255 + 0.004 * nf, 0.035), Vector3(s, -0.1, -0.55), w, Vector3(0.0, s * 0.5, s * -0.75))
+			r[B_CHEST].x -= 0.03 * w
+		J_KAVUSUK:
+			_agirlik(r, yan * 0.35, dur)
+			_el_to(r, true, Vector3(-0.045, -0.055 + 0.004 * nf, 0.165), Vector3(0.75, -1.0, 0.1), w, Vector3(0.0, -0.4, 0.1))
+			_el_to(r, false, Vector3(0.05, -0.015 + 0.004 * nf, 0.205), Vector3(-0.75, -1.0, 0.1), w, Vector3(0.0, 0.4, -0.1))
+			r[B_CHEST].x -= 0.05 * w
+			r[B_HEAD].x -= 0.03 * w
+		J_TEKEL:
+			_agirlik(r, yan * 1.0, dur)
+			var sol := yan > 0.0
+			_el_to(r, sol, Vector3(yan * 0.18, -0.25, 0.03), Vector3(yan, -0.1, -0.5), w, Vector3(0.0, yan * 0.5, yan * -0.75))
+			var O := B_UARM_R if sol else B_UARM_L
+			r[O] = r[O].lerp(Vector3(0.02 + 0.02 * nf, 0.0, -yan * 0.14), w)
+			r[O + 1] = r[O + 1].lerp(Vector3(-0.3, 0, 0), w)
+		J_DIZDE:
+			r[B_SPINE].x += 0.62 * w
+			r[B_CHEST].x += (0.22 + 0.05 * nf) * w
+			r[B_NECK].x -= 0.35 * w
+			r[B_HEAD].x -= 0.3 * w
+			for T in [B_THIGH_L, B_THIGH_R]:
+				var s := 1.0 if T == B_THIGH_L else -1.0
+				r[T] = r[T].lerp(Vector3(-0.5, s * 0.1, s * 0.16), dur)
+				r[T + 1] = r[T + 1].lerp(Vector3(0.62, 0, 0), dur)
+			var gg := _gogus_ters(r)
+			for sol in [true, false]:
+				var T := B_THIGH_L if sol else B_THIGH_R
+				var s := 1.0 if sol else -1.0
+				var diz: Vector3 = (BONE_OFS[T] as Vector3) + Basis.from_euler(r[T]) * Vector3(s * 0.02, -0.335, 0.085)
+				_el_to(r, sol, gg * diz, Vector3(s, 0.0, -0.5), w, Vector3(0.2, s * 0.6, 0.0))
+		J_ARKADA:
+			_agirlik(r, yan * 0.3, dur)
+			for sol in [true, false]:
+				var s := 1.0 if sol else -1.0
+				_el_to(r, sol, Vector3(s * 0.045, -0.27 - (0.03 if sol else 0.0), -0.165), Vector3(s, 0.0, -0.45), w, Vector3(0.0, s * -0.6, s * 0.3))
+			r[B_CHEST].x -= 0.06 * w
+		J_ESNE:
+			_agirlik(r, yan * 0.4, dur)
+			var sol := yan > 0.0                               # çekilen kol
+			_el_to(r, sol, Vector3(-yan * 0.30, 0.10, 0.18), Vector3(yan * 0.3, -0.4, 1.0), w)
+			_el_to(r, not sol, Vector3(yan * 0.02, 0.10, 0.30), Vector3(-yan, -0.5, 0.4), w, Vector3(0.0, 0.0, yan * 0.5))
+			r[B_CHEST].y += -yan * (0.22 + 0.06 * sin(tt * 1.1)) * w
+			r[B_HEAD].y += yan * 0.25 * w
+		J_ARMA:
+			_agirlik(r, 0.4, dur)
+			_el_to(r, false, Vector3(-0.005, -0.005 + 0.004 * nf, 0.160), Vector3(-0.75, -1.0, -0.1), w, Vector3(0.25, 0.35, 0.0))
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(0.0, 0.0, 0.13), w)
+			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.28, 0, 0), w)
+			r[B_CHEST].x -= 0.05 * w
+			r[B_HEAD].x -= 0.08 * w
+		J_ISTE_R, J_ISTE_L:
+			var U := B_UARM_R if n == J_ISTE_R else B_UARM_L
+			var s := -1.0 if n == J_ISTE_R else 1.0
+			r[U] = Quaternion.from_euler(r[U]).slerp(Quaternion.from_euler(Vector3(-2.72 + 0.1 * sin(tt * 7.0), 0.0, s * 0.28)), w).get_euler()
+			r[U + 1] = r[U + 1].lerp(Vector3(-0.22, 0, 0), w)
+		J_GOSTER_R, J_GOSTER_L:
+			var U := B_UARM_R if n == J_GOSTER_R else B_UARM_L
+			var s := -1.0 if n == J_GOSTER_R else 1.0
+			r[U] = Quaternion.from_euler(r[U]).slerp(Quaternion.from_euler(Vector3(-1.32 + 0.07 * sin(tt * 5.0), 0.0, s * 0.55)), w).get_euler()
+			r[U + 1] = r[U + 1].lerp(Vector3(-0.12, 0, 0), w)
+			r[B_CHEST].y += s * 0.12 * w
+			r[B_HEAD].y += s * 0.3 * w
+		J_ALKIS:
+			var c := absf(sin(tt * 8.5))
+			for sol in [true, false]:
+				var s := 1.0 if sol else -1.0
+				_el_to(r, sol, Vector3(s * (0.035 + 0.075 * c), -0.02, 0.33), Vector3(s, -0.9, 0.0), w, Vector3(-0.25, 0.0, 0.0))
+		J_TER:
+			_agirlik(r, yan * 0.5, dur)
+			var sol := yan > 0.0
+			_el_to(r, sol, Vector3(-yan * (0.075 - 0.05 * sin(tt * 1.8)), 0.42, 0.175), Vector3(yan, 0.15, 0.35), w, Vector3(0, 0, 0))
+			r[B_HEAD] += Vector3(0.24, yan * 0.1, 0.0) * w
+		J_RAHAT:
+			_agirlik(r, yan * 0.85, dur)
+			r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(0.03 + 0.02 * nf, 0.0, 0.15), w)
+			r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.05 - 0.02 * nf, 0.0, -0.13), w)
+			r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.3, 0, 0), w)
+			r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.42, 0, 0), w)
+		J_FORMA:
+			_agirlik(r, yan * 0.5, dur)
+			for sol in [true, false]:
+				var s := 1.0 if sol else -1.0
+				_el_to(r, sol, Vector3(s * 0.125, -0.33 - 0.012 * sin(tt * 2.6), 0.155), Vector3(s, 0.0, -0.4), w, Vector3(0.1, s * 0.3, 0.0))
+			r[B_HEAD].x += 0.22 * w
+
+## 3.38 Gelen topu yumuşatma: ayak topa uzanıp geri çekilir, uyluk kalkar ya da göğüs geriye açılır (kontrol.x türü söyler)
+func _kontrol_pose(r: PackedVector3Array) -> void:
+	var q := kontrol.y / 0.42
+	var w := smoothstep(0.0, 0.18, q) * (1.0 - smoothstep(0.55, 1.0, q))
+	var sag := kontrol.x > 0.0
+	var tur := int(absf(kontrol.x) + 0.5)
+	var T := B_THIGH_R if sag else B_THIGH_L
+	var s := -1.0 if sag else 1.0
+	if tur == 1:
+		if ball_l.z > 0.0 and ball_l.z < 0.9 and absf(ball_l.x) < 0.5:
+			_foot_to(r, sag, Vector3(ball_l.x - s * 0.03, 0.12, minf(ball_l.z, 0.55) - 0.1 - 0.1 * q), w * 0.8, -0.25, s * 0.55)
+		else:
+			r[T] += Vector3(-0.35, s * 0.4, 0.0) * w
+			r[T + 1].x += 0.3 * w
+	elif tur == 2:
+		r[T] = r[T].lerp(Vector3(-1.25 + 0.35 * q, 0.0, s * 0.08), w)
+		r[T + 1] = r[T + 1].lerp(Vector3(1.35, 0, 0), w)
+		r[B_SPINE].x -= 0.08 * w
+	else:
+		r[B_SPINE].x -= 0.28 * w
+		r[B_CHEST].x -= 0.16 * w
+		r[B_HEAD].x += 0.35 * w
+		for K in [B_THIGH_L, B_THIGH_R]:
+			r[K].x -= 0.16 * w
+			r[K + 1].x += 0.34 * w
+	var ac := 0.35 if tur == 1 else 0.7
+	r[B_UARM_L] = r[B_UARM_L].lerp(Vector3(-0.25, 0.0, ac), w * 0.8)
+	r[B_UARM_R] = r[B_UARM_R].lerp(Vector3(-0.25, 0.0, -ac), w * 0.8)
+	r[B_FARM_L] = r[B_FARM_L].lerp(Vector3(-0.7, 0, 0), w * 0.7)
+	r[B_FARM_R] = r[B_FARM_R].lerp(Vector3(-0.7, 0, 0), w * 0.7)
+	r[B_HEAD].x += 0.15 * w
 
 ## 3.31 Çalım pozları: ayak gerçekten topa değer (ball_l), gövde önce aldatma yanına, sonra çıkış yanına yatar.
 ## s: çalımın gittiği yan (+1 sol = +X). F: aldatan/uzak ayak (−s yanı), N: çıkış yanındaki ayak.
