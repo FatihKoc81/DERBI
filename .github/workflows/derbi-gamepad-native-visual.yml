@@ -42,14 +42,8 @@ jobs:
           adb exec-out screencap -p > test80.png
           adb logcat --pid="$pid" -d > test80.log
           adb shell dumpsys activity activities | grep -E "ResumedActivity.*$pkg|mResumedActivity.*$pkg"
-          python - <<'PIL'
-          from PIL import Image
-          import math
-          for name in ("test76.png","test80.png"):
-              img=Image.open(name).convert("RGB")
-              bright=sum(1 for r,g,b in img.getdata() if max(r,g,b)>32)
-              print(name, img.size, "nonblack fraction", bright/(img.width*img.height))
-          PIL
+          file test76.png test80.png
+          ls -l test76.png test80.png
           """)
           PY
       - name: Enable KVM and install evidence dependencies
@@ -57,7 +51,6 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-          python -c 'import PIL'
       - name: Compare identical Android device rendering without Vulkan translation
         uses: reactivecircus/android-emulator-runner@v2
         with:
