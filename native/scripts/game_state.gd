@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 80
-const VERSION_NAME := "3.40.0"
+const VERSION_CODE := 81
+const VERSION_NAME := "3.40.1"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -41,6 +41,15 @@ var pad_axes := [{}, {}]
 var pad_down := [{}, {}]
 var pad_up := [{}, {}]
 var pad_join_open := false
+const PAD_JOIN_THRESHOLD := 0.55
+const PAD_NEUTRAL_THRESHOLD := 0.25
+var pad_rearm := [false, false]
+var pad_wait_buttons := [{}, {}]
+var pad_wait_axes := [{}, {}]
+var pad_baselines := {}
+var pad_last_event: InputEvent = null
+var pad_last_consumed := false
+var pad_last_input := "Henüz giriş yok"
 signal pad_pair_changed
 var demo := false                 # iki takım da bilgisayar (doğrulama / vitrin)
 var human_side := 0               # 0: kullanıcı ev sahibini, 1: deplasmanı yönetir
@@ -384,6 +393,12 @@ func clear_pair() -> void:
 	local_two = false
 	pad_join_open = false
 	two_pads = [-1, -1]
+	pad_baselines.clear()
+	pad_rearm = [false, false]
+	pad_wait_buttons = [{}, {}]
+	pad_wait_axes = [{}, {}]
+	pad_last_event = null
+	pad_last_input = "Henüz giriş yok"
 	for side in 2:
 		_clear_pad(side)
 	pad_pair_changed.emit()
@@ -391,6 +406,39 @@ func clear_pair() -> void:
 func begin_pair() -> void:
 	clear_pair()
 	pad_join_open = true
+	for device in Input.get_connected_joypads():
+		_capture_baseline(device)
+
+func _capture_baseline(device: int) -> void:
+	var axes := {}
+	for a in JOY_AXIS_MAX:
+		var value := Input.get_joy_axis(device, a)
+		# Stick neutral is normally zero, but preserve an unmapped trigger's negative idle.
+		axes[a] = -1.0 if a >= JOY_AXIS_TRIGGER_LEFT and value < -0.75 else 0.0
+	pad_baselines[device] = axes
+
+func _axis_base(device: int, axis: int) -> float:
+	return float(pad_baselines.get(device, {}).get(axis, 0.0))
+
+func _axis_delta(device: int, axis: int, value: float) -> float:
+	return absf(value - _axis_base(device, axis))
+
+func _remember_idle(device: int, axis: int, value: float) -> void:
+	if axis >= JOY_AXIS_TRIGGER_LEFT and value < -0.75 and not pad_baselines.get(device, {}).has(axis):
+		if not pad_baselines.has(device):
+			pad_baselines[device] = {}
+		pad_baselines[device][axis] = -1.0
+
+func pad_diagnostic() -> String:
+	var devices := Input.get_connected_joypads()
+	var names: Array[String] = []
+	for device in devices:
+		var n := Input.get_joy_name(device)
+		names.append("#%d %s" % [device, n.left(28) if not n.is_empty() else "Oyun kolu"])
+	return "Algılanan cihaz: %d%s\n%s" % [devices.size(), " · " + ", ".join(names) if not names.is_empty() else "", pad_last_input]
+
+func pad_seat_ready(side: int) -> bool:
+	return side >= 0 and side < 2 and two_pads[side] >= 0 and not pad_rearm[side]
 
 func _clear_pad(side: int) -> void:
 	pad_buttons[side].clear()
@@ -399,35 +447,122 @@ func _clear_pad(side: int) -> void:
 	pad_up[side].clear()
 
 func _pad_connection(device: int, connected: bool) -> void:
-	if connected or not device in two_pads:
+	if connected:
+		_capture_baseline(device)
+		pad_pair_changed.emit()
 		return
-	var side := two_pads.find(device)
-	two_pads[side] = -1
-	_clear_pad(side)
+	pad_baselines.erase(device)
+	if device in two_pads:
+		var side := two_pads.find(device)
+		two_pads[side] = -1
+		pad_rearm[side] = false
+		pad_wait_buttons[side].clear()
+		pad_wait_axes[side].clear()
+		_clear_pad(side)
 	pad_pair_changed.emit()
 
 func pads_ready() -> bool:
-	return two_pads[0] >= 0 and two_pads[1] >= 0 and two_pads[0] != two_pads[1]
+	return pad_seat_ready(0) and pad_seat_ready(1) and two_pads[0] != two_pads[1]
 
 func pad_name(side: int) -> String:
 	return Input.get_joy_name(two_pads[side]) if two_pads[side] >= 0 else ""
 
-func _input(e: InputEvent) -> void:
+func _begin_pad_rearm(side: int) -> void:
+	var device: int = two_pads[side]
+	pad_wait_buttons[side].clear()
+	pad_wait_axes[side].clear()
+	for b in pad_buttons[side]:
+		if pad_buttons[side][b]:
+			pad_wait_buttons[side][b] = true
+	for a in pad_axes[side]:
+		if _axis_delta(device, a, pad_axes[side][a]) > PAD_NEUTRAL_THRESHOLD:
+			pad_wait_axes[side][a] = true
+	# Snapshot all actual connected-device controls, not only the join event.
+	if device in Input.get_connected_joypads():
+		for b in JOY_BUTTON_MAX:
+			if Input.is_joy_button_pressed(device, b):
+				pad_wait_buttons[side][b] = true
+		for a in JOY_AXIS_MAX:
+			if _axis_delta(device, a, Input.get_joy_axis(device, a)) > PAD_NEUTRAL_THRESHOLD:
+				pad_wait_axes[side][a] = true
+	_clear_pad(side)
+	pad_rearm[side] = true
+
+func _gate_event(side: int, e: InputEvent) -> void:
+	if e is InputEventJoypadButton:
+		if e.pressed: pad_wait_buttons[side][e.button_index] = true
+		else: pad_wait_buttons[side].erase(e.button_index)
+	elif e is InputEventJoypadMotion:
+		if _axis_delta(e.device, e.axis, e.axis_value) > PAD_NEUTRAL_THRESHOLD:
+			pad_wait_axes[side][e.axis] = true
+		else: pad_wait_axes[side].erase(e.axis)
+	if pad_wait_buttons[side].is_empty() and pad_wait_axes[side].is_empty():
+		pad_rearm[side] = false
+		_clear_pad(side)
+		pad_pair_changed.emit()
+
+func _process(_delta: float) -> void:
+	# Real hardware can release while app is in background; recover from current
+	# per-device state without inventing a second controller or relying on a release packet.
 	if not (pad_join_open or local_two):
 		return
-	if not (e is InputEventJoypadButton or e is InputEventJoypadMotion):
-		return
-	if e.device < 0:
-		return
+	var devices := Input.get_connected_joypads()
+	for side in 2:
+		var device: int = two_pads[side]
+		if not pad_rearm[side] or not device in devices:
+			continue
+		var neutral := true
+		for button in JOY_BUTTON_MAX:
+			if Input.is_joy_button_pressed(device, button):
+				neutral = false
+				break
+		if neutral:
+			for axis in JOY_AXIS_MAX:
+				if _axis_delta(device, axis, Input.get_joy_axis(device, axis)) > PAD_NEUTRAL_THRESHOLD:
+					neutral = false
+					break
+		if neutral:
+			pad_wait_buttons[side].clear()
+			pad_wait_axes[side].clear()
+			pad_rearm[side] = false
+			_clear_pad(side)
+			pad_pair_changed.emit()
+
+func _input(e: InputEvent) -> void:
+	route_pad_event(e)
+
+# One shared route for autoload, menu and match: the same InputEvent object is handled once.
+# Return true when event must not reach any gameplay or menu action.
+func route_pad_event(e: InputEvent) -> bool:
+	if not (pad_join_open or local_two):
+		return false
+	if not (e is InputEventJoypadButton or e is InputEventJoypadMotion) or e.device < 0:
+		return false
+	if e == pad_last_event:
+		return pad_last_consumed
+	pad_last_event = e
+	pad_last_consumed = true
 	var side := two_pads.find(e.device)
+	if e is InputEventJoypadMotion:
+		_remember_idle(e.device, e.axis, e.axis_value)
+		if _axis_delta(e.device, e.axis, e.axis_value) >= PAD_JOIN_THRESHOLD:
+			pad_last_input = "Son giriş: #%d · Analog %d (%+.2f)" % [e.device, e.axis, e.axis_value]
+	elif e.pressed:
+		pad_last_input = "Son giriş: #%d · Tuş %d" % [e.device, e.button_index]
 	if side < 0:
-		if e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START:
+		var deliberate: bool = (e is InputEventJoypadButton and e.pressed) or (e is InputEventJoypadMotion and _axis_delta(e.device, e.axis, e.axis_value) >= PAD_JOIN_THRESHOLD)
+		if deliberate:
 			side = two_pads.find(-1)
 			if side >= 0:
 				two_pads[side] = e.device
-				_clear_pad(side)
+				_begin_pad_rearm(side)
+				_gate_event(side, e)
 				pad_pair_changed.emit()
-		return
+		return true
+	if pad_rearm[side]:
+		_gate_event(side, e)
+		return true
+	pad_last_consumed = false
 	if e is InputEventJoypadButton:
 		var before: bool = pad_buttons[side].get(e.button_index, false)
 		pad_buttons[side][e.button_index] = e.pressed
@@ -440,6 +575,7 @@ func _input(e: InputEvent) -> void:
 			var trigger: int = -100 - e.axis
 			if (before > 0.35) != (e.axis_value > 0.35):
 				(pad_down[side] if e.axis_value > 0.35 else pad_up[side])[trigger] = true
+	return false
 
 func flush_pad_edges() -> void:
 	for side in 2:
@@ -461,7 +597,7 @@ func _pad_action_buttons(action: String) -> Array:
 	return []
 
 func pad_action(side: int, action: String, edge := 0) -> bool:
-	if side < 0 or side > 1 or two_pads[side] < 0:
+	if not pad_seat_ready(side):
 		return false
 	for b in _pad_action_buttons(action):
 		if edge != 0:
@@ -475,7 +611,7 @@ func pad_action(side: int, action: String, edge := 0) -> bool:
 	return false
 
 func pad_vector(side: int) -> Vector2:
-	if side < 0 or side > 1 or two_pads[side] < 0:
+	if not pad_seat_ready(side):
 		return Vector2.ZERO
 	var a: Dictionary = pad_axes[side]
 	var b: Dictionary = pad_buttons[side]
@@ -488,6 +624,9 @@ func pad_vector(side: int) -> Vector2:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and local_two:
-		# Android may not send held-button release when app loses focus.
+		# Clear held actions and require physical release before resumed gameplay.
 		for side in 2:
-			_clear_pad(side)
+			if two_pads[side] >= 0:
+				_begin_pad_rearm(side)
+				if pad_wait_buttons[side].is_empty() and pad_wait_axes[side].is_empty():
+					pad_rearm[side] = false

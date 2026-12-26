@@ -28,6 +28,8 @@ var home_info: Control
 var duo_btn: Button
 var duo_panel: PanelContainer
 var duo_status: Label
+var duo_diag: Label
+var duo_diag_elapsed := 0.0
 var duo_go: Button
 var duo_cancel: Button
 const HOME_W := 1870.0
@@ -1026,11 +1028,13 @@ func _sec_liste() -> void:
 
 func _input(e: InputEvent) -> void:
 	if duo_panel and duo_panel.visible:
-		if e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B:
-			_close_duo()
-			get_viewport().set_input_as_handled()
-		elif e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START:
-			GS._input(e)
+		if e is InputEventJoypadButton or e is InputEventJoypadMotion:
+			var blocked: bool = GS.route_pad_event(e)
+			if not blocked and GS.pads_ready() and e is InputEventJoypadButton and e.pressed:
+				if e.button_index == JOY_BUTTON_B:
+					_close_duo()
+				elif e.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]:
+					_confirm_duo()
 			get_viewport().set_input_as_handled()
 		return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
@@ -2188,6 +2192,11 @@ func _update_heroes() -> void:
 			kahraman[i].set_kit(kits[i])
 
 func _process(delta: float) -> void:
+	if duo_panel and duo_panel.visible and is_instance_valid(duo_diag):
+		duo_diag_elapsed += delta
+		if duo_diag_elapsed >= 0.25:
+			duo_diag_elapsed = 0.0
+			duo_diag.text = GS.pad_diagnostic()
 	t += delta
 	if hero_root and hero_root.visible:
 		# Kenar çizgisinden, iki yıldız oyuncunun arasından karşı tribüne bakan neredeyse sabit kamera
@@ -2235,9 +2244,9 @@ func _open_duo(resume := false) -> void:
 		duo_panel = PanelContainer.new()
 		duo_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 		duo_panel.offset_left = -520
-		duo_panel.offset_top = -260
+		duo_panel.offset_top = -340
 		duo_panel.offset_right = 520
-		duo_panel.offset_bottom = 260
+		duo_panel.offset_bottom = 340
 		duo_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.07, 0.14), 24, Color(0.25, 0.55, 0.95), 3))
 		duo_layer.add_child(duo_panel)
 		var vb := VBoxContainer.new()
@@ -2247,10 +2256,14 @@ func _open_duo(resume := false) -> void:
 		var title := _label(vb, "GAMEPAD PLUS", 52, Color(1, 0.86, 0.4))
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var msg := _label(vb, "USB veya Bluetooth ile iki kol bağlayın.
-Önce 1. kol, sonra 2. kol üzerinde START tuşuna basın.", 30, Color(0.89, 0.94, 1))
+Önce 1., sonra 2. kolda herhangi bir tuşa basın
+veya çubuğu oynatıp bırakın.", 30, Color(0.89, 0.94, 1))
 		msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		duo_status = _label(vb, "", 33, Color.WHITE)
 		duo_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		duo_diag = _label(vb, "", 22, Color(0.75, 0.85, 1))
+		duo_diag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		duo_diag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var note := _label(vb, "İki ayrı cihaz olarak algılanması gerekir. Aynı kol iki oyuncu olamaz.", 24, Color(0.65, 0.79, 0.95))
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		duo_go = _button(vb, "TAKIMLARI SEÇ", _confirm_duo, 740)
@@ -2272,10 +2285,11 @@ func _duo_refresh() -> void:
 	var names: Array[String] = []
 	for i in 2:
 		var n: String = GS.pad_name(i)
-		names.append("%d. OYUNCU: %s" % [i + 1, "START bekleniyor" if GS.two_pads[i] < 0 else ("%s (#%d)" % [n if not n.is_empty() else "Oyun kolu", GS.two_pads[i]])])
+		names.append("%d. OYUNCU: %s" % [i + 1, "Kol bekleniyor" if GS.two_pads[i] < 0 else ("%s (#%d) · %s" % [n if not n.is_empty() else "Oyun kolu", GS.two_pads[i], "Hazır" if GS.pad_seat_ready(i) else "Tuşu / çubuğu bırak"])])
 	duo_status.text = "
 ".join(names)
 	duo_go.disabled = not GS.pads_ready()
+	duo_diag.text = GS.pad_diagnostic()
 	if not duo_go.disabled:
 		duo_go.grab_focus()
 	else:

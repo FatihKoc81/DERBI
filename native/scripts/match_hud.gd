@@ -1145,10 +1145,8 @@ func _place_stick(c: Vector2) -> void:
 func _input(event: InputEvent) -> void:
 	if match_node and match_node.local_two:
 		var gs: Node = match_node.GS
-		if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not event.device in gs.two_pads:
-			# Only a fresh START can claim an empty seat; never navigate from unpaired controller.
-			if not gs.pads_ready():
-				gs._input(event)
+		if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and gs.route_pad_event(event):
+			# Joining/rearming/unassigned events never pause or move either player.
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START:
@@ -1477,9 +1475,9 @@ func _duo_connection_ui() -> void:
 		duo_wait.add_theme_stylebox_override("panel", _sb(Color(0.025, 0.06, 0.12, 0.96), 20, Color(0.85, 0.62, 0.12), 2))
 		duo_wait.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 		duo_wait.offset_left = -410
-		duo_wait.offset_top = -150
+		duo_wait.offset_top = -216
 		duo_wait.offset_right = 410
-		duo_wait.offset_bottom = 150
+		duo_wait.offset_bottom = 216
 		root.add_child(duo_wait)
 		var vb := VBoxContainer.new()
 		vb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1488,5 +1486,6 @@ func _duo_connection_ui() -> void:
 		duo_wait_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_menu_button(vb, "ANA MENÜ", func(): match_node.quit_to_menu())
 	duo_wait.visible = true
-	duo_wait_text.text = "OYUN DURAKLATILDI
-%s. oyuncunun kolunu bağlayın ve START'a basın." % (gs.two_pads.find(-1) + 1)
+	var missing: int = gs.two_pads.find(-1)
+	var instruction := "%d. kolu bağlayın; herhangi bir tuşa basın veya çubuğu oynatıp bırakın." % (missing + 1) if missing >= 0 else "Tuşları ve çubukları bırakın."
+	duo_wait_text.text = "OYUN DURAKLATILDI\n%s\n%s" % [instruction, gs.pad_diagnostic()]
