@@ -48,6 +48,9 @@ var shot_team := -1
 var keeper_plan := {}
 var keeper_hold := 0.0
 
+var local_two := false
+var _side_state := [{}, {}]
+const LOCAL_FIELDS := ["controlled", "switch_cd", "charge", "charging", "pressing", "full_press", "slide_wait", "recv_auto", "recv_free", "second_press", "buffered", "buffered_t"]
 var human_team := 0
 var controlled: Footballer = null
 var switch_cd := 0.0
@@ -116,6 +119,12 @@ func _ready() -> void:
 	GS.apply_render_scale(get_viewport(), self)
 	rng.randomize()
 	human_team = -1 if GS.demo else clampi(GS.human_side, 0, 1)
+	local_two = GS.local_two and not GS.demo
+	if local_two:
+		human_team = 0
+		for side in 2:
+			for field in LOCAL_FIELDS:
+				_side_state[side][field] = get(field)
 	cam_mode = GS.camera_mode
 	var d: int = GS.difficulty
 	diff = {
@@ -288,10 +297,10 @@ func keeper_of(team: int) -> Footballer:
 	return teams[team][0]
 
 func is_human(p: Footballer) -> bool:
-	return p != null and p == controlled
+	return p != null and p == seat_player(p.team)
 
 func ai_factor(p: Footballer) -> float:
-	return 1.0 if p.team == human_team else float(diff.speed)
+	return 1.0 if _human_side(p.team) else float(diff.speed)
 
 func max_speed(p: Footballer, sprint: bool) -> float:
 	# Gerçek ölçek: üst düzey depar ~8.5 m/s, tempolu koşu ~5.5-6 m/s (saha 108×70 m)
@@ -443,7 +452,7 @@ func _intro_step(delta: float) -> void:
 		p.tick(delta)
 	if referee:
 		referee.tick(delta)
-	var skip := state_t > 0.5 and (dokunuldu or Input.is_action_just_pressed("pass_ball") or Input.is_action_just_pressed("pause"))
+	var skip := state_t > 0.5 and (dokunuldu or _any_just("pass_ball") or _any_just("pause"))
 	dokunuldu = false
 	if not lineup:
 		var k := clampf(state_t / 4.2, 0.0, 1.0)
@@ -624,7 +633,16 @@ func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = n
 					if r.dot(arka) > -1.0 and r.dot(arka) < 16.0 and absf(yl) < 4.5:
 						p.position += yana * ((4.5 if yl >= 0.0 else -4.5) - yl) + arka * -3.0 * float(p.team != team)
 						p.position = _clamp_pitch(p.position, 0.6)
-	if human_team == team:
+	if local_two:
+		for side in 2:
+			var previous := _seat_enter(side)
+			charging = ""; buffered = ""; second_press = null; recv_auto = false; recv_free = false
+			if side == team:
+				_set_controlled(taker)
+			else:
+				_auto_switch(true)
+			_seat_leave(previous)
+	elif human_team == team:
 		_set_controlled(taker)
 	elif human_team >= 0:
 		_auto_switch(true)
@@ -685,6 +703,15 @@ func _place_penalty(team: int, taker: Footballer) -> void:
 		i += 1
 
 func _restart_update(delta: float) -> void:
+	var previous := _seat_enter(restart_taker.team) if local_two else human_team
+	if local_two and restart_kind == "penalty":
+		var st2 := _seat_stick(1 - restart_taker.team)
+		if st2.length() > 0.4:
+			pen_dive = signf(st2.z) if absf(st2.z) > absf(st2.x) * 0.5 else 0.0
+	_restart_update_seat(delta)
+	_seat_leave(previous)
+
+func _restart_update_seat(delta: float) -> void:
 	var taker := restart_taker
 	ball.position = Vector3(restart_pos.x, Ball.R if restart_kind != "throw_in" else 1.9, restart_pos.z)
 	if restart_kind == "throw_in":
@@ -713,10 +740,10 @@ func _restart_update(delta: float) -> void:
 			taker.turn_toward(stick, 3.0, delta)
 		var timeout := state_t > 12.0
 		if restart_kind == "penalty":
-			if Input.is_action_just_pressed("shoot") or timeout:
+			if _just_pressed("shoot") or timeout:
 				charging = "shoot"
 				charge = 0.0
-			if charging == "shoot" and (Input.is_action_just_released("shoot") or timeout):
+			if charging == "shoot" and (_just_released("shoot") or timeout):
 				_restart_go()
 				_human_shoot(maxf(charge, 0.45))
 				charging = ""
@@ -725,11 +752,11 @@ func _restart_update(delta: float) -> void:
 			return
 		if restart_kind == "free_kick" and not wall.is_empty() and dist2d(taker.position, opp_goal(taker.team)) < 32.0:
 			# 3.21: direkt serbest vuruşta şut gücü basılı tutarak ayarlanır (kısa = falsolu aşırtma, uzun = sert)
-			if Input.is_action_just_pressed("shoot"):
+			if _just_pressed("shoot"):
 				charging = "shoot"
 				charge = 0.0
 			if charging == "shoot":
-				if Input.is_action_just_released("shoot") or timeout:
+				if _just_released("shoot") or timeout:
 					_restart_go()
 					fk_shot = true
 					_human_shoot(maxf(charge, 0.35))
@@ -740,7 +767,7 @@ func _restart_update(delta: float) -> void:
 				return
 		var act := ""
 		for a in ["pass_ball", "lob", "through_ball", "shoot"]:
-			if Input.is_action_just_pressed(a):
+			if _just_pressed(a):
 				act = a
 		if timeout:
 			act = "pass_ball" if restart_kind != "corner" else "lob"
@@ -840,9 +867,61 @@ func _restart_go() -> void:
 		sfx.play("whistle", -10.0)
 
 # ---------------------------------------------------------------- giriş
+
+func _human_side(team: int) -> bool:
+	return local_two or team == human_team
+
+func _seat_value(team: int, field: String) -> Variant:
+	if not local_two or team == human_team:
+		return get(field)
+	return _side_state[team][field]
+
+func _seat_set(team: int, field: String, value: Variant) -> void:
+	if not local_two or team == human_team:
+		set(field, value)
+	else:
+		_side_state[team][field] = value
+
+func seat_player(team: int) -> Footballer:
+	if not _human_side(team):
+		return null
+	return _seat_value(team, "controlled")
+
+func _seat_enter(team: int) -> int:
+	var prev := human_team
+	if local_two and team != prev:
+		for field in LOCAL_FIELDS:
+			_side_state[prev][field] = get(field)
+		human_team = team
+		for field in LOCAL_FIELDS:
+			set(field, _side_state[team][field])
+	return prev
+
+func _seat_leave(prev: int) -> void:
+	if local_two and prev != human_team:
+		_seat_enter(prev)
+
+func _pressed(action: String) -> bool:
+	return GS.pad_action(human_team, action) if local_two else Input.is_action_pressed(action)
+
+func _just_pressed(action: String) -> bool:
+	return GS.pad_action(human_team, action, 1) if local_two else Input.is_action_just_pressed(action)
+
+func _just_released(action: String) -> bool:
+	return GS.pad_action(human_team, action, -1) if local_two else Input.is_action_just_released(action)
+
+func _any_just(action: String) -> bool:
+	return (GS.pad_action(0, action, 1) or GS.pad_action(1, action, 1)) if local_two else Input.is_action_just_pressed(action)
+
+func _seat_stick(team: int) -> Vector3:
+	var prev := _seat_enter(team)
+	var result := _stick()
+	_seat_leave(prev)
+	return result
+
 func _stick() -> Vector3:
-	var v := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	if hud and hud.touch_stick.length() > 0.08:
+	var v: Vector2 = GS.pad_vector(human_team) if local_two else Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if not local_two and hud and hud.touch_stick.length() > 0.08:
 		v = hud.touch_stick
 	if camera == null:
 		return Vector3(v.x, 0, v.y)
@@ -855,6 +934,11 @@ func _stick() -> Vector3:
 	return r.normalized() * v.x - f.normalized() * v.y
 
 func _set_controlled(p: Footballer) -> void:
+	if local_two and p != null and p.team != human_team:
+		var previous := _seat_enter(p.team)
+		_set_controlled(p)
+		_seat_leave(previous)
+		return
 	if human_team < 0 or p == null or p.team != human_team:
 		return
 	if controlled == p:
@@ -891,19 +975,19 @@ func _human_update(delta: float) -> void:
 		return
 	switch_cd = maxf(0.0, switch_cd - delta)
 	var stick := _stick()
-	var sprint := Input.is_action_pressed("sprint") and p.stamina > 0.05
-	if Input.is_action_just_pressed("switch_player"):
+	var sprint := _pressed("sprint") and p.stamina > 0.05
+	if _just_pressed("switch_player"):
 		_manual_switch(stick)
 		p = controlled
 	var have := holder == p
 	var opp_ball := holder != null and holder.team != p.team
 	# Savunmada A + X birlikte basılı: tam güç baskı (topa / top sahibine son sürat, yetişince ayak uzatır)
-	full_press = not have and (holder == null or opp_ball) and Input.is_action_pressed("pass_ball") and Input.is_action_pressed("shoot")
+	full_press = not have and (holder == null or opp_ball) and _pressed("pass_ball") and _pressed("shoot")
 	if full_press:
 		slide_wait = -1.0
 	# Savunmada yalnız A basılı: baskı (top sahibine koşar)
-	pressing = full_press or (not have and Input.is_action_pressed("pass_ball") and opp_ball)
-	var jockey := not have and not pressing and Input.is_action_pressed("finesse") and opp_ball
+	pressing = full_press or (not have and _pressed("pass_ball") and opp_ball)
+	var jockey := not have and not pressing and _pressed("finesse") and opp_ball
 	p.stance = PlayerModel.ST_JOCKEY if jockey else PlayerModel.ST_NONE
 	var desire := stick
 	if pressing:
@@ -958,13 +1042,13 @@ func _human_update(delta: float) -> void:
 		charging = ""
 	elif have:
 		slide_wait = -1.0
-		var r2 := Input.is_action_just_pressed("skill")
-		if not r2 and Input.is_action_pressed("skill") and p.skill_cd <= 0.0 and p.skill_dur <= 0.0:
+		var r2 := _just_pressed("skill")
+		if not r2 and _pressed("skill") and p.skill_cd <= 0.0 and p.skill_dur <= 0.0:
 			var no := _nearest_opp(p)
 			r2 = no != null and dist2d(no.position, p.position) < 2.6
 		# 3.31 R2: dokunuş/yön → çalım; analog boşken basılı tutmak → top saklama (rakip yaklaştıkça araya çalım girer)
-		var hold := Input.is_action_pressed("skill")
-		if hold and stick.length() < 0.25 and not Input.is_action_just_pressed("skill") and p.skill_dur <= 0.0 and charging == "" and not p.busy():
+		var hold := _pressed("skill")
+		if hold and stick.length() < 0.25 and not _just_pressed("skill") and p.skill_dur <= 0.0 and charging == "" and not p.busy():
 			p.shield_t = 0.12
 			p.evade_t = maxf(p.evade_t, 0.12)
 			r2 = r2 and p.phase_s > 0.9
@@ -976,13 +1060,13 @@ func _human_update(delta: float) -> void:
 			if p.skill_cd <= 0.0 and charging == "" and not p.busy() and _top_ayakta(p):
 				p.skill_ist = 0.0
 				_skill_move(p, stick)
-		if Input.is_action_just_pressed("shoot"):
+		if _just_pressed("shoot"):
 			charging = "shoot"; charge = 0.0
-		elif Input.is_action_just_pressed("lob"):
+		elif _just_pressed("lob"):
 			charging = "lob"; charge = 0.0
-		elif Input.is_action_just_pressed("through_ball"):
+		elif _just_pressed("through_ball"):
 			charging = "through_ball"; charge = 0.0
-		elif Input.is_action_just_pressed("pass_ball"):
+		elif _just_pressed("pass_ball"):
 			charging = "pass_ball"; charge = 0.0
 		if charging != "":
 			charge = minf(charge + delta, 1.2)
@@ -990,7 +1074,7 @@ func _human_update(delta: float) -> void:
 				p.set_windup(0.45 + 0.55 * charge / 1.2, clampf(0.5 + charge, 0.5, 1.0), 0.0)
 			else:
 				p.set_windup(0.35 + 0.4 * charge / 1.2, 0.35 + 0.4 * charge / 1.2, 1.0 if charging == "pass_ball" else 0.3)
-			if Input.is_action_just_released(charging) or charge >= 1.2:
+			if _just_released(charging) or charge >= 1.2:
 				match charging:
 					"shoot": _human_shoot(charge)
 					"lob":
@@ -1005,7 +1089,7 @@ func _human_update(delta: float) -> void:
 		var incoming := holder == null and (pass_target == p or (last_touch != null and last_touch.team == p.team and dist2d(ball.predict(0.6), p.position) < 4.0))
 		if incoming:
 			for a in ["pass_ball", "shoot", "through_ball", "lob"]:
-				if Input.is_action_just_pressed(a):
+				if _just_pressed(a):
 					buffered = a
 					# 3.25: ortada tuş top gelene dek akılda kalır (orta 1-2 s uçar; eskiden 0.7 s'de unutuluyordu)
 					buffered_t = 2.4 if pass_kind == "cross" and pass_target == p else 0.7
@@ -1014,18 +1098,18 @@ func _human_update(delta: float) -> void:
 				return
 		buffered = ""
 		# X: kayarak müdahale. A ile birlikte basılırsa (kısa pencere) kayma yerine tam güç baskı olur.
-		if Input.is_action_just_pressed("shoot") and not Input.is_action_pressed("pass_ball"):
+		if _just_pressed("shoot") and not _pressed("pass_ball"):
 			slide_wait = 0.1
 		if slide_wait >= 0.0:
 			slide_wait -= delta
-			if Input.is_action_pressed("pass_ball"):
+			if _pressed("pass_ball"):
 				slide_wait = -1.0
 			elif slide_wait < 0.0:
 				slide_wait = -1.0
 				_try_tackle(p, true)
-		if Input.is_action_just_pressed("through_ball"):
+		if _just_pressed("through_ball"):
 			_call_second_press()
-		if Input.is_action_just_pressed("lob"):
+		if _just_pressed("lob"):
 			if ball.position.y > 1.0 and dist2d(p.position, ball.position) < 2.0:
 				_header(p)
 			elif opp_ball:
@@ -1135,13 +1219,13 @@ func _choose_pass(p: Footballer, aim: Vector3, kind: String, strict: bool, ch: f
 			var al := maxf(to.normalized().dot(aim) if dd > 0.5 else 1.0, to_q.dot(aim))
 			if strict and al < cone:
 				continue
-			var sc: float = al * (3.0 if strict else 0.8) - float(plan.risk) * (3.2 if p.team == human_team else 2.6) - dd * 0.018
-			if strict and p.team == human_team:
+			var sc: float = al * (3.0 if strict else 0.8) - float(plan.risk) * (3.2 if _human_side(p.team) else 2.6) - dd * 0.018
+			if strict and _human_side(p.team):
 				# 3.17.0: insan analogla kimi gösterdiyse pas ona gider. Açı farkı baskın ceza (10° ≈ -1.2, 30° ≈ -3.7);
 				# risk/boş alan/ilerleme yalnız aynı yöndeki adaylar arasında karar verir (önceden %35 isabet).
 				var ang := acos(clampf(al, -1.0, 1.0))
 				sc = -ang * 7.0 - float(plan.risk) * 1.2 - dd * 0.012
-			if p.team == human_team and ch > 0.55:
+			if _human_side(p.team) and ch > 0.55:
 				sc += (ch - 0.55) * dd * 0.09          # tuşa uzun basış: uzaktaki arkadaş
 			sc += clampf(rel_x(p.team, plan.point.x - p.position.x), -10.0, 25.0) * (0.05 if kind == "through_ball" else 0.025)
 			sc += clampf(_space_at(plan.point, 1 - p.team), 0.0, 8.0) * 0.08
@@ -1282,12 +1366,12 @@ func _plan_pass(p: Footballer, q: Footballer, kind: String, ch: float, aim := Ve
 	for it in 3:
 		var d := dist2d(from, pt)
 		if kind == "lob":
-			var lv := _lob_solve(d, _lob_ang(d, ch, p.team == human_team))
+			var lv := _lob_solve(d, _lob_ang(d, ch, _human_side(p.team)))
 			v0 = lv.x
 			t = lv.y
 		else:
 			# Pas şiddeti mesafeye göre: kısa paslar yumuşak, uzunlar yeterince hızlı varır
-			var end := clampf(5.0 + d * 0.13, 6.0, 10.0) + ch * (1.5 if p.team != human_team else 4.0)
+			var end := clampf(5.0 + d * 0.13, 6.0, 10.0) + ch * (1.5 if not _human_side(p.team) else 4.0)
 			var r := _roll_solve(d, end)
 			v0 = r.x
 			t = r.y
@@ -1510,7 +1594,7 @@ func _lane_safety(a: Vector3, b: Vector3, opp: int) -> float:
 func _human_shoot(ch: float) -> void:
 	var p := controlled
 	var stick := _stick()
-	var finesse := Input.is_action_pressed("finesse")
+	var finesse := _pressed("finesse")
 	_shoot(p, clampf(ch / 1.0, 0.15, 1.2), stick, finesse, 1.0)
 
 # ---------------------------------------------------------------- vuruşlar
@@ -1526,7 +1610,7 @@ func _hazirla(p: Footballer, dir: Vector3, cb: Callable) -> bool:
 	var dn := flat(dir).normalized()
 	if absf(p.forward().signed_angle_to(dn, Vector3.UP)) < deg_to_rad(52.0) and flat(ball.position - p.position).dot(dn) > -0.05:
 		return false
-	haz = {"p": p, "dir": dn, "t": 0.0, "cb": cb, "en": 0.16 if p == controlled else 0.32}
+	haz = {"p": p, "dir": dn, "t": 0.0, "cb": cb, "en": 0.16 if is_human(p) else 0.32}
 	return true
 
 func _haz_adim(delta: float) -> void:
@@ -1537,7 +1621,7 @@ func _haz_adim(delta: float) -> void:
 		haz.clear()
 		return
 	haz.t += delta
-	p.turn_toward(haz.dir, 15.0 if p == controlled else 11.0, delta)
+	p.turn_toward(haz.dir, 15.0 if is_human(p) else 11.0, delta)
 	p.vel = p.vel.move_toward(haz.dir * minf(flat(p.vel).length(), 2.6), 22.0 * delta)
 	var hazir := absf(p.forward().signed_angle_to(haz.dir, Vector3.UP)) < deg_to_rad(38.0) and flat(ball.position - p.position).dot(haz.dir) > 0.1
 	if hazir or haz.t >= float(haz.en):
@@ -1600,24 +1684,29 @@ func _count_on_target(team: int) -> void:
 	shot_by = null
 
 func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {}) -> void:
+	var previous := _seat_enter(p.team) if local_two else human_team
+	_pass_to_seat(p, q, kind, ch, plan)
+	_seat_leave(previous)
+
+func _pass_to_seat(p: Footballer, q: Footballer, kind: String, ch: float, plan := {}) -> void:
 	if plan.is_empty():
 		plan = _plan_pass(p, q, kind, ch)
 	var tgt: Vector3 = plan.point
 	if _hazirla(p, flat(tgt - p.position), _pass_to.bind(p, q, kind, ch)):
 		return
-	var acc_err: float = (1.05 - p.stat("passing")) * 0.6 + (0.0 if p.team == human_team else float(diff.pass_err))
+	var acc_err: float = (1.05 - p.stat("passing")) * 0.6 + (0.0 if _human_side(p.team) else float(diff.pass_err))
 	var to := flat(tgt - ball.position)
 	var d := to.length()
 	# Baskı altında ve uzun paslarda isabet düşer; hız da biraz sapar (top bazen taca / kale vuruşuna gider)
 	if _nearest_opp_dist(p) < 2.5:
-		acc_err *= 1.15 if p.team == human_team else 1.5
+		acc_err *= 1.15 if _human_side(p.team) else 1.5
 	acc_err *= 1.0 + clampf((d - 18.0) / 40.0, 0.0, 0.8)
 	# 3.2: insan pası adamını bulsun (sapma eskinin yarısı)
-	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * (0.07 if p.team == human_team else 0.3))
-	var sp_err := 1.0 + rng.randf_range(-1, 1) * acc_err * (0.05 if p.team == human_team else 0.18)
+	to = to.rotated(Vector3.UP, rng.randf_range(-1, 1) * acc_err * (0.07 if _human_side(p.team) else 0.3))
+	var sp_err := 1.0 + rng.randf_range(-1, 1) * acc_err * (0.05 if _human_side(p.team) else 0.18)
 	var v: Vector3
 	if kind == "lob":
-		var ang_d := _lob_ang(d, ch, p.team == human_team)
+		var ang_d := _lob_ang(d, ch, _human_side(p.team))
 		var ang := deg_to_rad(ang_d)
 		var sp := _lob_solve(d, ang_d).x * sp_err
 		v = to.normalized() * sp * cos(ang) + Vector3.UP * sp * sin(ang)
@@ -1635,7 +1724,7 @@ func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {})
 	_give_and_go(p, q, kind)
 	offside_flag = _check_offside(p, q)
 	_kick(p, v, "pass")
-	if p.team == human_team:
+	if _human_side(p.team):
 		_set_controlled(q)
 
 ## Ver-kaç (3.0): rakip yarıda yerden pas veren hücum oyuncusu (DEF/GK değil) çoğu zaman pası verdiği
@@ -1645,7 +1734,7 @@ func _give_and_go(p: Footballer, q: Footballer, kind: String) -> void:
 	if kind == "lob" or kind == "cross" or p.role == "GK" or p.role == "DEF" or p.sent_off:
 		return
 	var prx := rel_x(p.team, p.position.x)
-	if prx < -8.0 or prx > 40.0 or rng.randf() > (0.65 if p.team == human_team else 0.5):
+	if prx < -8.0 or prx > 40.0 or rng.randf() > (0.65 if _human_side(p.team) else 0.5):
 		return
 	var d := dir_of(p.team)
 	var line := second_last_defender_x(1 - p.team)
@@ -1727,6 +1816,11 @@ func _check_offside(passer: Footballer, q: Footballer) -> Footballer:
 	return null
 
 func _cross(p: Footballer, stick: Vector3, nokta := Vector3.INF) -> void:
+	var previous := _seat_enter(p.team) if local_two else human_team
+	_cross_seat(p, stick, nokta)
+	_seat_leave(previous)
+
+func _cross_seat(p: Footballer, stick: Vector3, nokta := Vector3.INF) -> void:
 	var g := opp_goal(p.team)
 	if _hazirla(p, flat(g - Vector3(dir_of(p.team) * 9.0, 0, 0) - p.position), _cross.bind(p, stick, nokta)):
 		return
@@ -1745,11 +1839,11 @@ func _cross(p: Footballer, stick: Vector3, nokta := Vector3.INF) -> void:
 			best = q
 	pass_kind = "cross"
 	var ok := keeper_of(1 - p.team)
-	cross_claim = ok != null and ok != controlled and rng.randf() < ok.stat("keeping") * (0.45 if p.team == human_team else 0.8)
+	cross_claim = ok != null and not is_human(ok) and rng.randf() < ok.stat("keeping") * (0.45 if _human_side(p.team) else 0.8)
 	recv_auto = true      # 3.2: ortanın alıcısı (insan) topun ineceği yere kendiliğinden koşar
 	recv_free = false
 	# Uzun basış: daha sert ve düz (yarı yükseklikte kesme orta); kısa basış: yüksek, yumuşak orta
-	var ch := clampf(charge, 0.0, 1.2) if p.team == human_team else 0.4
+	var ch := clampf(charge, 0.0, 1.2) if _human_side(p.team) else 0.4
 	var ang_d := lerpf(30.0, 17.0, clampf(ch / 1.2, 0.0, 1.0))
 	var sol := Vector2.ZERO
 	if best:
@@ -1761,7 +1855,7 @@ func _cross(p: Footballer, stick: Vector3, nokta := Vector3.INF) -> void:
 			bt = _clamp_pitch(best.position + flat(best.vel) * minf(sol.y, 1.4) * 0.75, 1.0) if nokta == Vector3.INF else nokta
 		box_target = bt
 		pass_pt = bt
-	var cerr: float = (1.15 - p.stat("passing")) * (0.7 if p.team == human_team else 4.0)
+	var cerr: float = (1.15 - p.stat("passing")) * (0.7 if _human_side(p.team) else 4.0)
 	box_target += Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * cerr
 	var to := flat(box_target - ball.position)
 	var d := to.length()
@@ -1773,7 +1867,7 @@ func _cross(p: Footballer, stick: Vector3, nokta := Vector3.INF) -> void:
 	stats.passes[p.team] += 1
 	var fz := _falso(v, sol.y, curl)
 	_kick(p, fz[0], "cross", fz[1])
-	if p.team == human_team and best:
+	if _human_side(p.team) and best:
 		_set_controlled(best)
 	commentary("Ceza sahasına orta!")
 
@@ -1792,15 +1886,15 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	# 2.16: şutlar sert ve düz (eskiden 14-29 m/s ve yüksek kavis: orta gibi görünüyordu)
 	# 3.2: daha sert (23-35 m/s)
 	var speed := lerpf(23.0, 35.0, minf(pw, 1.0)) * (0.84 if finesse else 1.0) * float({"bicycle": 0.92, "volley": 1.08, "half_volley": 1.06}.get(air_kind, 1.0))
-	var err: float = (1.12 - p.stat("shooting")) * 2.6 + d * 0.04 + maxf(0.0, d - 20.0) * 0.08 + maxf(0.0, pw - (1.12 if p.team == human_team else 0.95)) * 4.0   # 3.19: 20 m ötesi uzaktan şut belirgin dağınık
+	var err: float = (1.12 - p.stat("shooting")) * 2.6 + d * 0.04 + maxf(0.0, d - 20.0) * 0.08 + maxf(0.0, pw - (1.12 if _human_side(p.team) else 0.95)) * 4.0   # 3.19: 20 m ötesi uzaktan şut belirgin dağınık
 	err *= float({"bicycle": 1.7, "volley": 1.3, "half_volley": 1.12}.get(air_kind, 1.0))
-	if p.team != human_team:
+	if not _human_side(p.team):
 		err *= float(diff.shot_err)
 		if stick.length() <= 0.3 or not pen_active:
 			aim_z = signf(aim_z if aim_z != 0.0 else 1.0) * rng.randf_range(1.9, 3.1)
 	if finesse:
 		err *= 0.7
-	if p.team == human_team:
+	if _human_side(p.team):
 		err *= 0.4   # 2.17/3.2: insan şutları daha isabetli
 	if pen_active:
 		err *= 0.45
@@ -1808,10 +1902,10 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	if pressure < 2.0:
 		err *= 1.4
 	var aim_y := lerpf(0.3, 1.75, clampf(pw * 0.9, 0.0, 1.0)) + maxf(0.0, pw - 1.0) * 2.0 - (0.25 if air_kind == "volley" else 0.0)
-	if p.team == human_team:
+	if _human_side(p.team):
 		aim_y = minf(aim_y, 1.85 + maxf(0.0, pw - 1.15) * 4.0)   # 3.2: dolu basış topu auta değil üst köşeye
 	var tgt := Vector3(g.x, aim_y, aim_z + rng.randf_range(-1, 1) * err)
-	if p.team == human_team:
+	if _human_side(p.team):
 		tgt.y += rng.randf_range(-0.6, 0.5) * err * 0.5
 	else:
 		tgt.y += rng.randf_range(-0.6, 1.0) * err * 0.7
@@ -1951,6 +2045,11 @@ func _fk_sim(b0: Vector3, v0: Vector3, sp0: Vector3, gx: float, wc: Vector3, has
 ## Havadaki topa vuruş: rövaşata (sırtı kaleye, top ≥ 1.2 m), vole (≥ 0.75 m), yarım vole (sekerken, alçak).
 var air_kind := ""
 func _air_shot(p: Footballer) -> void:
+	var previous := _seat_enter(p.team) if local_two else human_team
+	_air_shot_seat(p)
+	_seat_leave(previous)
+
+func _air_shot_seat(p: Footballer) -> void:
 	var g := opp_goal(p.team)
 	var to_goal := flat(g - p.position).normalized()
 	var y := ball.position.y
@@ -1962,7 +2061,7 @@ func _air_shot(p: Footballer) -> void:
 		air_kind = "half_volley"
 	if air_kind != "bicycle":
 		p.facing = atan2(to_goal.x, to_goal.z)
-	var human := p.team == human_team and p == controlled
+	var human := is_human(p)
 	if human:
 		buffered = ""
 	_shoot(p, 0.9 if human else rng.randf_range(0.75, 0.95), _stick() if human else Vector3(0, 0, rng.randf_range(-1, 1)), false, 1.0)
@@ -2011,6 +2110,11 @@ func _ai_long_ball(p: Footballer) -> void:
 	_pass_to(p, best, "lob" if dist2d(p.position, best.position) > 22 else "pass_ball", 0.6)
 
 func _header(p: Footballer) -> void:
+	var previous := _seat_enter(p.team) if local_two else human_team
+	_header_seat(p)
+	_seat_leave(previous)
+
+func _header_seat(p: Footballer) -> void:
 	var g := opp_goal(p.team)
 	var in_box := absf(p.position.x - g.x) < 17.0 and absf(p.position.z) < 18.0
 	p.play("header")
@@ -2020,7 +2124,7 @@ func _header(p: Footballer) -> void:
 		var spread := 2.4 + hd * 0.11 + (1.0 - p.stat("shooting")) * 1.2
 		var tgt := Vector3(g.x, rng.randf_range(0.2, 2.3 + hd * 0.05), rng.randf_range(-spread, spread))
 		var hsp := rng.randf_range(11.0, 17.0)
-		if p.team == human_team and p == controlled:
+		if is_human(p):
 			# 3.25: insan kafası analogla nişanlanır (analog boşsa kalecinin uzak tarafı), aşağı doğru, daha sert
 			var st := _stick()
 			var gk := keeper_of(1 - p.team)
@@ -2054,31 +2158,31 @@ func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 		return
 	if holder == null or holder.team == p.team or holder.role == "GK" and keeper_hold > 0.0:
 		return
-	var reach := (2.2 if clean else 2.1) + (0.35 if p.team == human_team else 0.0)   # 3.2: insan ayağı biraz daha uzağa yetişir
+	var reach := (2.2 if clean else 2.1) + (0.35 if _human_side(p.team) else 0.0)   # 3.2: insan ayağı biraz daha uzağa yetişir
 	if dist2d(p.position, holder.position) > reach:
 		return
 	var front := flat(p.position - holder.position).normalized().dot(holder.forward())
 	var chance := 0.28 + (p.stat("defending") - holder.stat("dribbling") * 0.6 - 0.2) + front * 0.12 + (0.1 if p.stance == PlayerModel.ST_JOCKEY else 0.0)
-	if p.team != human_team:
+	if not _human_side(p.team):
 		chance += float(diff.tackle) - 0.45
 	if clean:
 		chance += 0.06
 	# 2.17: insan topu daha kolay kapar, YZ insandan daha zor alır
 	# 3.2 (sahip: "topu rakipten zor alıyorum, kolay kaptırıyorum"): insan +0.3 ve en az %45; YZ insandan çok daha zor alır,
 	# arkadan gelen / yandan gelen YZ insan top sürücüsünü kolay düşüremez (top koruma)
-	if p.team == human_team:
+	if _human_side(p.team):
 		chance = maxf(chance + 0.32, 0.55)
-	elif holder.team == human_team:
+	elif _human_side(holder.team):
 		chance -= 0.24 + (0.1 if front < 0.2 else 0.0)
 	var evading := holder.evade_t > 0.0
 	if evading:
 		# 3.27: çalım anında müdahale çoğu zaman boşa gider (insan çalımı güçlü korur)
-		chance -= 0.48 if holder.team == human_team else 0.16
+		chance -= 0.48 if _human_side(holder.team) else 0.16
 	p.play("kick", 1.0)
 	if rng.randf() < chance:
 		var loser := holder
 		p.ms.kapma += 1
-		if rng.randf() < (0.88 if p.team == human_team else 0.55):
+		if rng.randf() < (0.88 if _human_side(p.team) else 0.55):
 			_gain(p)
 		else:
 			holder = null
@@ -2087,10 +2191,10 @@ func _try_tackle(p: Footballer, slide: bool, clean := false) -> void:
 		loser.stun = 0.45
 		sfx.play("soft", -8)
 	else:
-		p.stun = (0.25 if clean else 0.4) * (0.5 if p.team == human_team else 1.0)
+		p.stun = (0.25 if clean else 0.4) * (0.5 if _human_side(p.team) else 1.0)
 		if evading:
 			p.stun = maxf(p.stun, 0.5)   # çalımı yedi
-			if holder.team == human_team and rng.randf() < 0.5:
+			if _human_side(holder.team) and rng.randf() < 0.5:
 				commentary(["Ayağını boşa uzattı!", "Çalımı yedi!"][rng.randi() % 2])
 			return
 		if clean:
@@ -2113,11 +2217,11 @@ func _slide_contact(p: Footballer) -> void:
 		var body_d := dist2d(foot, victim.position)
 		if victim.evade_t > 0.0 and ball_d < 1.65 and not p.has_meta("dodged"):
 			p.set_meta("dodged", true)
-			if rng.randf() < (0.8 if victim.team == human_team else 0.4):
+			if rng.randf() < (0.8 if _human_side(victim.team) else 0.4):
 				p.anim_t = 0.56   # kayma boşa gitti, top sürücü üstünden atladı
 				commentary("Kayan rakibin üstünden atladı!")
 				return
-		if ball_d < (1.65 if p.team == human_team else 1.15):
+		if ball_d < (1.65 if _human_side(p.team) else 1.15):
 			holder = null
 			last_touch = p
 			p.ms.kapma += 1
@@ -2277,6 +2381,11 @@ func _give_card(p: Footballer, color: String) -> void:
 		_send_off(p)
 
 func _send_off(p: Footballer) -> void:
+	var previous := _seat_enter(p.team) if local_two else human_team
+	_send_off_seat(p)
+	_seat_leave(previous)
+
+func _send_off_seat(p: Footballer) -> void:
 	p.sent_off = true
 	players.erase(p)
 	teams[p.team].erase(p)
@@ -2445,7 +2554,7 @@ func _nearest_opp(p: Footballer) -> Footballer:
 
 func _skill_move(p: Footballer, stick: Vector3) -> void:
 	var fwd := p.forward()
-	var human := p.team == human_team
+	var human := _human_side(p.team)
 	var opp := _nearest_opp(p)
 	var od := dist2d(opp.position, p.position) if opp != null else INF
 	var back := stick.length() > 0.4 and stick.normalized().dot(fwd) < -0.5
@@ -2520,6 +2629,11 @@ func _skill_move(p: Footballer, stick: Vector3) -> void:
 		commentary(txt[rng.randi() % txt.size()] if beat or back else txt[0])
 
 func _gain(p: Footballer) -> void:
+	var previous := _seat_enter(p.team) if local_two else human_team
+	_gain_seat(p)
+	_seat_leave(previous)
+
+func _gain_seat(p: Footballer) -> void:
 	if offside_flag != null and p == offside_flag:
 		var pos := p.position
 		offside_flag = null
@@ -2549,7 +2663,7 @@ func _gain(p: Footballer) -> void:
 		# havadan gelen top ayağa/göğse alınınca yere düşer, küçük sekmelerle söner (eskiden bir karede yere atlıyordu)
 		ball.indir(ball.position.y - Ball.R, minf(ball.vel.y * 0.4, -1.4 * (ball.position.y - Ball.R)))
 		ball.position.y = Ball.R
-	if p.team == human_team:
+	if _human_side(p.team):
 		_set_controlled(p)
 		if buffered != "" and buffered_t > 0.0 and p.role != "GK":
 			var act := buffered
@@ -2614,7 +2728,7 @@ func _ai_update(delta: float) -> void:
 		chasers[1] = _interceptor(1)
 		# Pas yolda: alıcı topa yetişebiliyorsa topa o gider (takım arkadaşı araya girip pası kesmez)
 		if pass_target != null and is_instance_valid(pass_target) and last_touch != null and last_touch.team == pass_target.team:
-			recv_ok = pass_target == controlled or _receive_point(pass_target).need != INF
+			recv_ok = is_human(pass_target) or _receive_point(pass_target).need != INF
 			if recv_ok:
 				chasers[pass_target.team] = pass_target
 		# 3.22: ortada savunma, ortanın hedefindeki hücumcuyu topun ineceği yere kadar takip eder (hava topu mücadelesi)
@@ -2622,7 +2736,7 @@ func _ai_update(delta: float) -> void:
 			var dtm := 1 - pass_target.team
 			var bm := INF
 			for q in teams[dtm]:
-				if q.role == "GK" or q == controlled or q == chasers[dtm] or q.busy():
+				if q.role == "GK" or is_human(q) or q == chasers[dtm] or q.busy():
 					continue
 				var dm: float = dist2d(q.position, pass_target.position) + dist2d(q.position, pass_pt) * 0.5
 				if dm < bm:
@@ -2631,7 +2745,7 @@ func _ai_update(delta: float) -> void:
 		for tm in 2:
 			var bd2 := INF
 			for q in teams[tm]:
-				if q == chasers[tm] or q.role == "GK" or q == controlled or q == cross_marker:
+				if q == chasers[tm] or q.role == "GK" or is_human(q) or q == cross_marker:
 					continue
 				var dq: float = dist2d(q.position, ball.position)
 				if dq < bd2:
@@ -2653,11 +2767,16 @@ func _ai_update(delta: float) -> void:
 			k += 1
 		supp = _support_ranks(holder)
 		_box_slots(holder)
-	if human_team >= 0 and holder == null and chasers[human_team] != null and controlled != chasers[human_team]:
-		if last_touch == null or last_touch.team != human_team or pass_target == null:
+	for side in ([0, 1] if local_two else [human_team]):
+		if side < 0:
+			continue
+		var previous := _seat_enter(side)
+		if holder == null and chasers[side] != null and controlled != chasers[side]:
+			if last_touch == null or last_touch.team != side or pass_target == null:
+				_auto_switch()
+		elif holder != null and holder.team != side:
 			_auto_switch()
-	elif human_team >= 0 and holder != null and holder.team != human_team:
-		_auto_switch()
+		_seat_leave(previous)
 	# Sıra her karede tersine döner: aynı karedeki ikili mücadelede hep aynı takım önce davranmasın.
 	var order: Array = players
 	if Engine.get_physics_frames() % 2 == 1:
@@ -2665,7 +2784,7 @@ func _ai_update(delta: float) -> void:
 		order.reverse()
 	for p in order:
 		p.wants_ball = false
-		if p == controlled and not (p.role == "GK" and (shot_live or p.anim == "dive")):
+		if is_human(p) and not (p.role == "GK" and (shot_live or p.anim == "dive")):
 			p.gk_tgt = 0.0
 			continue
 		if p.role == "GK" and p.anim == "dive":
@@ -2682,7 +2801,7 @@ func _ai_update(delta: float) -> void:
 			continue
 		# İkili mücadele: top sürene çok yakın (önünde/yanında) her savunmacı omuz omuza girer ya da ayağını uzatır
 		if holder != null and holder.team != p.team and p.tackle_cd <= 0.0 and holder.role != "GK":
-			if dist2d(p.position, holder.position) < 1.25 and rng.randf() < delta * (1.1 if holder.team == human_team else 2.4):
+			if dist2d(p.position, holder.position) < 1.25 and rng.randf() < delta * (1.1 if _human_side(holder.team) else 2.4):
 				_try_tackle(p, false)
 				if p.busy():
 					continue
@@ -2707,7 +2826,7 @@ func _ai_update(delta: float) -> void:
 			target = target.lerp(ball.predict(t2), 0.65)
 			sprint = dist2d(p.position, target) > 2.5
 		elif holder != null and holder.team != p.team:
-			if p == pressers[p.team] or p == second_press:
+			if p == pressers[p.team] or p == _seat_value(p.team, "second_press"):
 				var g := own_goal(p.team)
 				var hd := dist2d(p.position, holder.position)
 				var kale := flat(g - holder.position).normalized()
@@ -2725,7 +2844,7 @@ func _ai_update(delta: float) -> void:
 					sprint = hv.length() > 5.0
 				else:
 					target = holder.position + hv * 0.35 + kale * 1.7
-				if dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and rng.randf() < delta / float(diff.react if p.team != human_team else 0.4) * (0.3 if holder.team == human_team else 0.55):
+				if dist2d(p.position, holder.position) < 2.0 and p.tackle_cd <= 0.0 and rng.randf() < delta / float(diff.react if not _human_side(p.team) else 0.4) * (0.3 if _human_side(holder.team) else 0.55):
 					if rng.randf() < 0.08 and not _in_own_box(p, holder.position):
 						p.facing = atan2(holder.position.x - p.position.x, holder.position.z - p.position.z)
 						_try_tackle(p, true)
@@ -2750,8 +2869,8 @@ func _ai_update(delta: float) -> void:
 		elif holder != null and holder.team == p.team:
 			target = _support_run(p, target, supp.find(p), delta)
 			sprint = p.run_t > 0.0 or dist2d(p.position, target) > 5.0
-		if p.team == human_team and second_press == p and (holder == null or holder.team == human_team):
-			second_press = null
+		if _human_side(p.team) and _seat_value(p.team, "second_press") == p and (holder == null or holder.team == p.team):
+			_seat_set(p.team, "second_press", null)
 		var jk: bool = holder != null and holder.team != p.team and not sprint and dist2d(p.position, holder.position) < 2.6 and (p == pressers[p.team] or p == covers[p.team])
 		p.stance = PlayerModel.ST_JOCKEY if jk else (PlayerModel.ST_HOLD if wall.has(p) else PlayerModel.ST_NONE)
 		_move_to(p, target, sprint, delta)
@@ -2760,9 +2879,11 @@ func _ai_update(delta: float) -> void:
 
 	# Pas isteyen takım arkadaşları: top insandayken başlarında işaret
 	if human_team >= 0:
-		var show := holder != null and holder == controlled and state == "play"
-		for q in teams[human_team]:
-			q.set_call(cam_mode != 0 and show and q.wants_ball and q != controlled)
+		for side in ([0, 1] if local_two else [human_team]):
+			var c := seat_player(side)
+			var show := holder != null and holder == c and state == "play"
+			for q in teams[side]:
+				q.set_call(cam_mode != 0 and show and q.wants_ball and q != c)
 
 func _nearest_attacker(p: Footballer) -> Footballer:
 	var best: Footballer = null
@@ -2959,7 +3080,7 @@ func _carrier_ai(p: Footballer, delta: float) -> void:
 	var d := dir_of(p.team)
 	var dist_g := dist2d(p.position, g)
 	var pressure := _nearest_opp_dist(p)
-	var react: float = diff.react if p.team != human_team else 0.3
+	var react: float = diff.react if not _human_side(p.team) else 0.3
 	# Sürüş yönü: kaleye doğru, rakiplerden kaçınarak
 	var want := flat(g - p.position).normalized()
 	if rel_x(p.team, p.position.x) < 20.0:
@@ -3095,7 +3216,7 @@ func _keeper_ai(k: Footballer, delta: float) -> void:
 	if holder == k:
 		keeper_hold -= delta
 		_accel(k, Vector3.ZERO, delta, true)
-		if keeper_hold <= 0.0 and k != controlled:
+		if keeper_hold <= 0.0 and not is_human(k):
 			if rng.randf() < 0.5:
 				_ai_pass(k, true)
 			else:
@@ -3114,7 +3235,7 @@ func _keeper_ai(k: Footballer, delta: float) -> void:
 				pz = ball.position.z + ball.vel.z * tk
 				py = maxf(Ball.R, ball.position.y + ball.vel.y * tk - 4.9 * tk * tk)
 				t = tk
-				var skill := k.stat("keeping") * (float(diff.keeper) if k.team != human_team else 0.82)
+				var skill := k.stat("keeping") * (float(diff.keeper) if not _human_side(k.team) else 0.82)
 				var reach := 1.1 + 2.7 * skill * clampf(t / 0.55, 0.25, 1.0)
 				var dz := absf(pz - k.position.z)
 				var speed := ball.vel.length()
@@ -3124,7 +3245,7 @@ func _keeper_ai(k: Footballer, delta: float) -> void:
 				if pen_active:
 					# Penaltı: kaleci (insan ya da yapay zekâ) bir köşe seçer; doğru tahmin + erişim = kurtarış
 					var choice := pen_guess
-					if k.team == human_team:
+					if _human_side(k.team):
 						choice = pen_dive
 					var ball_side := 0.0 if absf(pz) < 0.9 else signf(pz)
 					will = on_target and choice == ball_side and rng.randf() < (0.8 if choice == 0.0 else 0.55 + skill * 0.12) - maxf(0.0, speed - 24.0) * 0.03
@@ -3238,7 +3359,7 @@ func _keeper_save(k: Footballer, catch: bool) -> void:
 		commentary(["Kaleci %s uzandı ve çeldi!" % kn, "Müthiş kurtarış! %s ayakta." % kn, "%s gole izin vermedi!" % kn][rng.randi() % 3])
 	sfx.set_excitement(0.8)
 	sfx.play("soft", -4)
-	if k.team == human_team:
+	if _human_side(k.team):
 		_set_controlled(k)
 
 func _move_to(p: Footballer, target: Vector3, sprint: bool, delta: float, keeper := false) -> void:
@@ -3282,9 +3403,9 @@ func _accel(p: Footballer, target_v: Vector3, delta: float, with_ball: bool) -> 
 	var tl := target_v.length()
 	var cut := 0.0
 	# insanın topsuz oyuncusu (baskı/müdahale) eski çevik dönüşü korur
-	if sp > 2.2 and tl > 0.5 and p.role != "GK" and p.stance != PlayerModel.ST_JOCKEY and (with_ball or p != controlled):
+	if sp > 2.2 and tl > 0.5 and p.role != "GK" and p.stance != PlayerModel.ST_JOCKEY and (with_ball or not is_human(p)):
 		cut = absf(p.vel.signed_angle_to(target_v, Vector3.UP))
-	var hm := p == controlled
+	var hm := is_human(p)
 	if cut > (0.7 if hm else 0.55):
 		# 3.4.1: koşu yayı ve ayak basıp dönme. Hızlı koşan oyuncunun hız yönü bir anda dönmez (buz üstünde kayar
 		# gibi yan gitmez): yanal ivme sınırıyla yay çizer, keskin dönüşte önce fren yapar, yavaşlayınca hızla döner.
@@ -3367,12 +3488,12 @@ func _ball_update(delta: float) -> void:
 				and last_touch != null and last_touch.team == p.team and last_touch != p:
 			var near_goal := dist2d(p.position, opp_goal(p.team)) < 24.0
 			var want := false
-			if p.team == human_team and p == controlled:
-				want = buffered == "shoot" and buffered_t > 0.0
+			if is_human(p):
+				want = _seat_value(p.team, "buffered") == "shoot" and _seat_value(p.team, "buffered_t") > 0.0
 				# 3.25 (sahip: "ortada oyuncum kafa atsın, rövaşata çeksin"): ceza sahasında ortayı karşılayan insan oyuncu
 				# tuşa basmasa da vurur (A/pas basılıysa topu kontrol eder)
 				if not want and pass_kind == "cross" and p == pass_target and ball.position.y > 0.6 \
-						and dist2d(p.position, opp_goal(p.team)) < 18.0 and buffered != "pass_ball" and not Input.is_action_pressed("pass_ball"):
+						and dist2d(p.position, opp_goal(p.team)) < 18.0 and _seat_value(p.team, "buffered") != "pass_ball" and not (GS.pad_action(p.team, "pass_ball") if local_two else Input.is_action_pressed("pass_ball")):
 					want = true
 			elif near_goal and (ball.position.y > 0.5 or pass_kind == "cross"):
 				want = rng.randf() < 0.5
@@ -3383,7 +3504,7 @@ func _ball_update(delta: float) -> void:
 				if ball.position.y > 1.2 and ball.position.y < 2.28:
 					var back := p.forward().dot(flat(opp_goal(p.team) - p.position).normalized()) < 0.15
 					# 3.25: insan oyuncu sırtı kaleye ise sık sık rövaşata (%45), değilse kafa; YZ rövaşatası seyrek (%10)
-					var bike := 0.45 if p.team == human_team and p == controlled else 0.1
+					var bike := 0.45 if is_human(p) else 0.1
 					if not (back and rng.randf() < bike):
 						_header(p)
 						p.touch_cd = 0.5
@@ -3435,7 +3556,7 @@ func _aerial_duel(p: Footballer) -> bool:
 	if duel == null:
 		return false
 	var win := 0.5 + (duel.stat("defending") * 0.6 + duel.stat("physical") * 0.4 - p.stat("shooting") * 0.5 - p.stat("physical") * 0.5) * 0.8 - dbest * 0.12
-	if p.team == human_team and p == controlled:
+	if is_human(p):
 		win -= 0.2       # 3.25: kullanıcının ortası daha sık kendi oyuncusuna ulaşır
 	if rng.randf() >= win:
 		return false
@@ -3508,7 +3629,7 @@ func _dribble(p: Footballer, delta: float) -> void:
 		p.drib_touch(1.0 if flat(ball.position - p.position).dot(fwd.cross(Vector3.UP)) > 0.0 else -1.0)
 	# insan pas/şut tuşunu basılı tutarken (bacak kurulurken) topu ayağının önüne alır: vuruş topa değer
 	var haz_p: bool = not haz.is_empty() and haz.p == p
-	var setting := p == controlled and charging != "" or haz_p
+	var setting: bool = is_human(p) and _seat_value(p.team, "charging") != "" or haz_p
 	if p.skill_dur > 0.0 and p.in_skill() and not setting:
 		# 3.31: top çalımın kendi yolunu izler (`_skill_ball`), ayak ona değer; eskiden sabit bir noktaya yapışıktı
 		var k := 1.0 - p.skill_dur / maxf(p.skill_len, 0.05)
@@ -3544,7 +3665,7 @@ func _dribble(p: Footballer, delta: float) -> void:
 		drib_force = true
 		return
 	drib_cd -= delta
-	var human := p.team == human_team
+	var human := _human_side(p.team)
 	var rel := flat(ball.position - p.position)
 	var uz := rel.length()
 	var dirv := flat(p.vel).normalized() if spd > 0.4 else fwd
@@ -3619,7 +3740,7 @@ func _heavy_touch(p: Footballer, sp: float, ctrl: float) -> bool:
 	var chance := clampf((sp - limit) / 14.0, 0.0, 0.5)
 	if _nearest_opp_dist(p) < 1.8:
 		chance += 0.06 * (1.2 - ctrl)
-	if p.team == human_team:
+	if _human_side(p.team):
 		chance *= 0.4
 	if chance <= 0.0 or rng.randf() >= chance:
 		return false
@@ -3636,10 +3757,10 @@ func _steal_checks() -> void:
 	if holder == null or holder.role == "GK" and keeper_hold > 0.0 or holder.evade_t > 0.0:
 		return
 	for o in teams[1 - holder.team]:
-		if o.busy() or o == controlled:
+		if o.busy() or is_human(o):
 			continue
 		var d: float = dist2d(o.position, ball.position)
-		if d < 0.55 and rng.randf() < 0.006 * o.stat("defending") * (1.0 if o.team == human_team else float(diff.tackle) * 2.0 * (0.2 if holder.team == human_team else 1.0)):
+		if d < 0.55 and rng.randf() < 0.006 * o.stat("defending") * (1.0 if _human_side(o.team) else float(diff.tackle) * 2.0 * (0.2 if _human_side(holder.team) else 1.0)):
 			_gain(o)
 			return
 
@@ -3925,8 +4046,16 @@ func _leaving_update(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_interp_restore()
-	_physics_step(delta)
+	if not local_two or GS.pads_ready():
+		_physics_step(delta)
+	else:
+		for side in 2:
+			_seat_set(side, "charging", "")
+			_seat_set(side, "buffered", "")
+			_seat_set(side, "slide_wait", -1.0)
 	_interp_record()
+	if local_two:
+		GS.flush_pad_edges()
 
 func _physics_step(delta: float) -> void:
 	if get_tree().paused:
@@ -3946,7 +4075,7 @@ func _physics_step(delta: float) -> void:
 		"halftime", "fulltime", "et_break":
 			_idle_players(delta)
 			_camera(delta)
-			if state == "halftime" and (state_t > 7.0 or (state_t > 1.2 and Input.is_action_just_pressed("pass_ball"))):
+			if state == "halftime" and (state_t > 7.0 or (state_t > 1.2 and _any_just("pass_ball"))):
 				hud.halftime_hide()
 				_start_half(half + 1)
 			elif state == "et_break" and state_t > 3.0:
@@ -4029,6 +4158,10 @@ func _physics_step(delta: float) -> void:
 		stats.poss[holder.team] += delta
 	if human_team >= 0:
 		_human_update(delta)
+	if local_two:
+		var previous := _seat_enter(1)
+		_human_update(delta)
+		_seat_leave(previous)
 	_ai_update(delta)
 	_haz_adim(delta)
 	_move_all(delta)
@@ -4286,7 +4419,7 @@ func _finish(pens := []) -> void:
 		"fouls": stats.fouls.duplicate(), "corners": stats.corners.duplicate(), "cards": cards.duplicate(), "subs": sub_log.duplicate(),
 		"poss": [roundi(stats.poss[0] / maxf(total, 0.01) * 100.0), roundi(stats.poss[1] / maxf(total, 0.01) * 100.0)],
 		"motm": {"name": motm.pname, "team": motm.team, "rating": snappedf(motm.rating, 0.1)} if motm else {}, "ratings": ratings,
-		"et": half >= 3 and match_kind != "penalties", "comp": GS.comp, "title": GS.match_title, "human": human_team}
+		"et": half >= 3 and match_kind != "penalties", "comp": GS.comp, "title": GS.match_title, "human": -1 if local_two else human_team, "local_two": local_two}
 	GS.last_result = result
 	GS.on_match_finished(result, human_team)
 	if human_team >= 0:
@@ -4527,7 +4660,7 @@ func _start_replay() -> void:
 
 func _replay_step(delta: float) -> void:
 	replay_i += delta * 30.0 * 0.6
-	var skip := state_t > 0.6 and (dokunuldu or Input.is_action_just_pressed("pass_ball") or Input.is_action_just_pressed("pause") or Input.is_action_just_pressed("shoot"))
+	var skip := state_t > 0.6 and (dokunuldu or _any_just("pass_ball") or _any_just("pause") or _any_just("shoot"))
 	dokunuldu = false
 	if int(get_meta("rep_shot", -1)) == 1:
 		replay_i -= delta * 30.0 * 0.6 * 0.4        # ağlara gidiş de ağır
@@ -4692,7 +4825,7 @@ func cycle_camera() -> void:
 	hud.banner("KAMERA: " + GS.CAMERA_NAMES[cam_mode], 0.9)
 
 func _camera(delta: float) -> void:
-	if Input.is_action_just_pressed("camera"):
+	if _any_just("camera"):
 		cycle_camera()
 	if (state == "restart" and restart_kind == "penalty") or pen_active or (shootout and state in ["play", "so_result"]):
 		# Penaltı kamerası: atıcının arkasından, kaleye bakar
@@ -4731,7 +4864,7 @@ func _camera(delta: float) -> void:
 		cam_focus = kg
 		cam_vel = Vector3.ZERO
 		return
-	if state == "restart" and restart_kind == "corner" and restart_taker and (restart_taker.team == human_team or state_t < 1.2):
+	if state == "restart" and restart_kind == "corner" and restart_taker and (_human_side(restart_taker.team) or state_t < 1.2):
 		# Korner kamerası (3.36): bayrağın arkasından, göz hizasının biraz üstü; atıcı yanda, ceza sahası ve kale karşıda.
 		# Atan insansa vuruşa kadar böyle kalır (nişan çizgisi görünür), vuruşla birlikte yayın kamerasına kesilir.
 		var cp := Vector3(restart_pos.x, 0, restart_pos.z)
@@ -4743,7 +4876,7 @@ func _camera(delta: float) -> void:
 		yon = (yon.normalized() * 0.62 + Vector3(0, 0, -signf(cp.z)) * 0.55).normalized()
 		var wantc := cp - yon * 8.3 + Vector3(0, 2.6, 0)
 		var bak := wantc + yon * 10.0 + Vector3(0, -1.0, 0)
-		if restart_taker.team == human_team:
+		if _human_side(restart_taker.team):
 			bak += flat(kose_hedef - Vector3(opp_goal(restart_team).x - dk * 8.0, 0, 0)) * 0.03
 		if not cam_cut or state_t < delta * 1.5:
 			cam_look = bak

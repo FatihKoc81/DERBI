@@ -45,6 +45,9 @@ var _sub_pick: Footballer = null
 var _tidx := [0, 1]               # kulüp sırası (arma çizimi için)
 var bug_box: HBoxContainer
 var guc: Control                 # vuruş gücü (oyuncunun ayağının altında)
+var duo_tag: Label
+var duo_wait: PanelContainer
+var duo_wait_text: Label
 var sayac: Control               # duran topta kalan süre
 
 func _sb(c: Color, r := 10, border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
@@ -706,6 +709,8 @@ func refresh(delta: float) -> void:
 	power_bar.visible = m.charging != "" and not guc.visible
 	power_bar.value = clampf(m.charge / 1.0, 0.0, 1.2) / 1.2 * 100.0
 	_update_tag(m, c)
+	if m.local_two:
+		_update_duo_tag(m)
 	radar.queue_redraw()
 	_update_touch_labels(m)
 
@@ -740,6 +745,8 @@ func _update_tag(m, c: Footballer) -> void:
 						o = p
 	kunye.visible = oyun
 	if oyun:
+		if m.local_two:
+			o = m.seat_player(1)
 		_kun = [c, o if o != null or _kun[1] == null or (c != null and _kun[1].team == c.team) else _kun[1]]
 		kunye.queue_redraw()
 	var bekle: bool = m.state == "restart" and c != null and m.restart_taker == c and m.state_t > 1.5 and m.human_team >= 0
@@ -748,6 +755,7 @@ func _update_tag(m, c: Footballer) -> void:
 		sayac.queue_redraw()
 
 func _process(delta: float) -> void:
+	_duo_connection_ui()
 	if banner_t > 0.0:
 		banner_t -= delta
 		banner_lbl.modulate.a = clampf(banner_t * 3.0, 0.0, 1.0)
@@ -762,7 +770,7 @@ func _process(delta: float) -> void:
 	if touch_root.visible:
 		_dokun_t = 0.0 if _stick_idx >= 0 or not _touch_btn.is_empty() else _dokun_t + delta
 		touch_root.modulate.a = move_toward(touch_root.modulate.a, 1.0 if _dokun_t < 2.5 else 0.5, delta * (6.0 if _dokun_t < 2.5 else 0.8))
-	if Input.is_action_just_pressed("pause") and match_node and match_node.state != "fulltime" and match_node.state != "replay":
+	if Input.is_action_just_pressed("pause") and match_node and not match_node.local_two and match_node.state != "fulltime" and match_node.state != "replay":
 		toggle_pause()
 
 ## Künye: 300x40 yarı saydam kutu, üstünde kondisyon çizgisi, dış ucunda arma. Dokunmatik tuşlar açıkken sağdaki tuşların soluna kayar.
@@ -829,8 +837,8 @@ func _draw_radar() -> void:
 		var col: Color = _home.shirt if p.team == 0 else _away.shirt
 		if col.get_luminance() < 0.3:
 			col = col.lightened(0.45)
-		if p == m.controlled:
-			radar.draw_colored_polygon(PackedVector2Array([pos + Vector2(-8, -7), pos + Vector2(8, -7), pos + Vector2(0, 8)]), Color(0.05, 0.97, 0.8))
+		if m.is_human(p):
+			radar.draw_colored_polygon(PackedVector2Array([pos + Vector2(-8, -7), pos + Vector2(8, -7), pos + Vector2(0, 8)]), Color(1.0, 0.7, 0.12) if m.local_two and p.team == 1 else Color(0.05, 0.97, 0.8))
 		elif p.team == 0:
 			radar.draw_colored_polygon(PackedVector2Array([pos + Vector2(-5.5, 4.5), pos + Vector2(5.5, 4.5), pos + Vector2(0, -5.5)]), col)
 		else:
@@ -1110,6 +1118,10 @@ func _update_touch_visibility() -> void:
 	_apply_touch_visibility()
 
 func _apply_touch_visibility() -> void:
+	if match_node and match_node.local_two:
+		touch_root.visible = false
+		_release_touch()
+		return
 	if result_panel != null and result_panel.visible:
 		touch_root.visible = false
 		return
@@ -1131,6 +1143,20 @@ func _place_stick(c: Vector2) -> void:
 	_knob.position = c - _knob.size * 0.5
 
 func _input(event: InputEvent) -> void:
+	if match_node and match_node.local_two:
+		var gs: Node = match_node.GS
+		if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and not event.device in gs.two_pads:
+			# Only a fresh START can claim an empty seat; never navigate from unpaired controller.
+			if not gs.pads_ready():
+				gs._input(event)
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START:
+			if gs.pads_ready() and event.device in gs.two_pads and match_node.state not in ["fulltime", "replay", "intro"]:
+				toggle_pause()
+				get_viewport().set_input_as_handled()
+				return
+		return
 	if event is InputEventScreenTouch and event.pressed and match_node:
 		match_node.dokun()       # tören ve tekrar tek dokunuşla geçilir
 	# Kol girişi tuşları gizler; ekrana dokunmak geri getirir.
@@ -1248,7 +1274,7 @@ func _build_pause() -> void:
 	var t := _label(vb, "DURAKLATILDI", 48, Color(1, 0.9, 0.5))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_menu_button(vb, "DEVAM", toggle_pause)
-	if match_node.human_team >= 0:
+	if match_node.human_team >= 0 and not match_node.local_two:
 		_menu_button(vb, "OYUNCU DEĞİŞİKLİĞİ", _open_subs)
 		var tb := _menu_button(vb, "", func(): pass)
 		tb.text = _style_text()
@@ -1420,3 +1446,47 @@ func show_results(r: Dictionary) -> void:
 	result_panel.visible = true
 	b1.grab_focus()
 	touch_root.visible = false
+
+func _update_duo_tag(m: Node) -> void:
+	if not duo_tag:
+		duo_tag = _label(root, "", 24, Color(1.0, 0.72, 0.18))
+		duo_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		duo_tag.custom_minimum_size = Vector2(210, 42)
+		duo_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var p: Footballer = m.seat_player(1)
+	var show: bool = m.state in ["play", "restart"] and p != null and not p.sent_off
+	var sp: Vector2 = _ekran(m.camera, p.position + Vector3(0, 2.02 * p.model.scale.y, 0)) if show else Vector2.INF
+	duo_tag.visible = show and sp != Vector2.INF
+	if duo_tag.visible:
+		duo_tag.position = Vector2(sp.x - 105.0, maxf(sp.y - 62.0, 0.0))
+		duo_tag.text = "2 • %s ▼" % p.pname
+		var charging: String = m._seat_value(1, "charging")
+		if charging != "":
+			duo_tag.text += "  %d%%" % roundi(100.0 * clampf(float(m._seat_value(1, "charge")) / 1.2, 0, 1))
+
+func _duo_connection_ui() -> void:
+	if not match_node or not match_node.local_two:
+		return
+	var gs: Node = match_node.GS
+	if gs.pads_ready() or match_node.state == "fulltime":
+		if duo_wait:
+			duo_wait.visible = false
+		return
+	if not duo_wait:
+		duo_wait = PanelContainer.new()
+		duo_wait.add_theme_stylebox_override("panel", _sb(Color(0.025, 0.06, 0.12, 0.96), 20, Color(0.85, 0.62, 0.12), 2))
+		duo_wait.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		duo_wait.offset_left = -410
+		duo_wait.offset_top = -150
+		duo_wait.offset_right = 410
+		duo_wait.offset_bottom = 150
+		root.add_child(duo_wait)
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		duo_wait.add_child(vb)
+		duo_wait_text = _label(vb, "", 31)
+		duo_wait_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_menu_button(vb, "ANA MENÜ", func(): match_node.quit_to_menu())
+	duo_wait.visible = true
+	duo_wait_text.text = "OYUN DURAKLATILDI
+%s. oyuncunun kolunu bağlayın ve START'a basın." % (gs.two_pads.find(-1) + 1)

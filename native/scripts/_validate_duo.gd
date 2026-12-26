@@ -1,0 +1,159 @@
+extends SceneTree
+var gs: Node
+var m: Node
+var errors: Array[String] = []
+func _initialize() -> void:
+	call_deferred("_run")
+
+func ok(cond: bool, title: String) -> void:
+	if not cond:
+		errors.append(title)
+		printerr("FAIL: ", title)
+	else:
+		print("PASS: ", title)
+
+func btn(d: int, b: int, pressed: bool) -> void:
+	var e := InputEventJoypadButton.new()
+	e.device = d
+	e.button_index = b
+	e.pressed = pressed
+	Input.parse_input_event(e)
+
+func axis(d: int, a: int, value: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.device = d
+	e.axis = a
+	e.axis_value = value
+	Input.parse_input_event(e)
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+		await process_frame
+
+func holder_fixture(team: int) -> void:
+	var p: Footballer = m.seat_player(team)
+	for q in m.players:
+		q.stun = 0.0
+		q.vel = Vector3.ZERO
+		q.anim = "run"
+		q.touch_cd = 0.0
+		if q != p:
+			q.position = Vector3(-36.0 if q.team == 0 else 36.0, 0, -30.0 + 5.0 * q.slot.y)
+	p.position = Vector3(-10 if team == 0 else 10, 0, 0)
+	p.facing = atan2(m.dir_of(team),0.0)
+	m.holder = p
+	m.last_touch = p
+	m.pass_target = null
+	m.kick_lock = 0.0
+	m.ball.position = p.position + p.forward()*0.5 + Vector3(0, Ball.R, 0)
+	m.ball.vel = Vector3.ZERO
+	m.state = "play"
+	m.state_t = 5.0
+	m._seat_set(0,"switch_cd",10.0)
+	m._seat_set(1,"switch_cd",10.0)
+	m.haz.clear()
+
+func _run() -> void:
+	gs = root.get_node("GameState")
+	gs.commentary_voice = false
+	gs.quality = 0
+	gs.vibration = false
+	change_scene_to_file("res://scenes/MainMenu.tscn")
+	await frames(3)
+	var menu: Node = current_scene
+	ok(menu.duo_btn != null and menu.duo_btn.visible and menu.duo_btn.text.strip_edges()=="Gamepad Plus","actual existing main menu Gamepad Plus")
+	menu.duo_btn.pressed.emit()
+	await frames(2)
+	ok(menu.duo_panel.visible and menu.duo_go.disabled, "pair screen initially blocks")
+	btn(3,JOY_BUTTON_START,true); btn(3,JOY_BUTTON_START,false)
+	await frames(2)
+	btn(3,JOY_BUTTON_START,true); btn(3,JOY_BUTTON_START,false)
+	await frames(2)
+	ok(gs.two_pads==[3,-1] and menu.duo_go.disabled,"same device cannot claim both seats")
+	btn(7,JOY_BUTTON_START,true); btn(7,JOY_BUTTON_START,false)
+	await frames(2)
+	ok(gs.pads_ready() and gs.two_pads==[3,7] and not menu.duo_go.disabled, "distinct physical event IDs pair")
+	menu.duo_go.pressed.emit()
+	await frames(2)
+	ok(gs.local_two and menu.cur_page=="teams","real selection opens existing team flow")
+	# real selection and start entry
+	menu._start_quick()
+	await frames(12)
+	m=current_scene
+	ok(m.local_two and m.seat_player(0)!=null and m.seat_player(1)!=null and m.seat_player(0).team==0 and m.seat_player(1).team==1, "actual match has two controlled teams")
+	# start genuine kickoff
+	m.state="restart"; m.state_t=2.0
+	btn(7,JOY_BUTTON_A,true); await frames(2); btn(7,JOY_BUTTON_A,false); await frames(2)
+	ok(m.state=="restart","P2 cannot kick P1 kickoff")
+	btn(3,JOY_BUTTON_A,true); await frames(2); btn(3,JOY_BUTTON_A,false); await frames(2)
+	ok(m.state=="play","P1 real kickoff pass")
+	m.holder=null; m.ball.position=Vector3(0,Ball.R,26); m.ball.vel=Vector3.ZERO
+	m._seat_set(0,"switch_cd",10.0); m._seat_set(1,"switch_cd",10.0)
+	var p: Footballer=m.seat_player(0);var q: Footballer=m.seat_player(1)
+	for player in [p,q]:
+		player.anim="run"; player.stun=0.0; player.vel=Vector3.ZERO
+	p.position=Vector3(-18,0,-12)
+	q.position=Vector3(18,0,12)
+	axis(3,JOY_AXIS_LEFT_X,1.0);axis(7,JOY_AXIS_LEFT_X,-1.0)
+	await frames(12)
+	ok(p.vel.dot(q.vel)<-1.0 and p.vel.length()>0.5 and q.vel.length()>0.5,"simultaneous opposite analog movement")
+	axis(3,JOY_AXIS_LEFT_X,0.08);axis(7,JOY_AXIS_LEFT_X,0.0)
+	await frames(2)
+	ok(gs.pad_vector(0)==Vector2.ZERO and gs.pad_vector(1)==Vector2.ZERO,"independent radial deadzones")
+	btn(7,JOY_BUTTON_DPAD_UP,true); await frames(2)
+	ok(gs.pad_vector(0)==Vector2.ZERO and gs.pad_vector(1)==Vector2.UP,"P2 D-pad only")
+	btn(7,JOY_BUTTON_DPAD_UP,false); await frames(2)
+	var old0: Footballer=m.seat_player(0);var old1: Footballer=m.seat_player(1)
+	btn(7,JOY_BUTTON_LEFT_SHOULDER,true); await frames(2); btn(7,JOY_BUTTON_LEFT_SHOULDER,false); await frames(2)
+	ok(m.seat_player(0)==old0 and m.seat_player(1)!=old1,"P2 defender switching does not switch P1")
+	for side in 2:
+		holder_fixture(side)
+		var id: int=gs.two_pads[side]
+		var other: int=gs.two_pads[1-side]
+		var shots: int=m.stats.shots[side]
+		var passes: int=m.stats.passes[side]
+		btn(other,JOY_BUTTON_A,true); await frames(2); btn(other,JOY_BUTTON_A,false); await frames(2)
+		ok(m._seat_value(side,"charging")=="" and m.stats.passes[side]==passes,"other pad cannot charge possessor pass side "+str(side))
+		btn(id,JOY_BUTTON_A,true); await frames(5)
+		ok(m._seat_value(side,"charging")=="pass_ball","proper pad charges pass side "+str(side))
+		btn(id,JOY_BUTTON_A,false); await frames(25)
+		ok(m.stats.passes[side]>passes or m.last_kicker!=null and m.last_kicker.team==side,"actual pass side "+str(side))
+		holder_fixture(side)
+		btn(id,JOY_BUTTON_X,true); await frames(5)
+		ok(m._seat_value(side,"charging")=="shoot","proper pad charges shot side "+str(side))
+		btn(id,JOY_BUTTON_X,false); await frames(25)
+		ok(m.stats.shots[side]>shots,"actual shot stat side "+str(side))
+	# disconnect while stick held; clock must freeze, reconnect different ID
+	axis(7,JOY_AXIS_LEFT_X,0.9); await frames(3)
+	gs._pad_connection(7,false)
+	await frames(3)
+	var clock: float=m.game_time
+	await frames(15)
+	ok(gs.two_pads==[3,-1] and not gs.pads_ready() and gs.pad_vector(1)==Vector2.ZERO and is_equal_approx(m.game_time,clock) and m.hud.duo_wait.visible,"unplug clears held input and freezes match")
+	btn(3,JOY_BUTTON_START,true);btn(3,JOY_BUTTON_START,false);await frames(2)
+	ok(gs.two_pads==[3,-1],"already assigned device cannot re-pair missing seat")
+	btn(12,JOY_BUTTON_START,true);btn(12,JOY_BUTTON_START,false);await frames(3)
+	ok(gs.two_pads==[3,12] and gs.pads_ready() and not m.hud.duo_wait.visible and m.game_time>clock,"new device ID resumes second seat")
+	# call genuine goal detection by moving ball over actual goal line
+	m.state="play"
+	m.holder=null
+	var goal_side:=1
+	var old_score:int=m.score[goal_side]
+	m.ball.position=Vector3(m.dir_of(goal_side)*(m.HX+1.0),Ball.R,0)
+	m.ball.vel=Vector3.ZERO
+	m.kick_lock=0.0
+	await frames(3)
+	ok(m.score[goal_side]==old_score+1,"actual goal boundary increments P2 score")
+	m.state="play"
+	btn(12,JOY_BUTTON_START,true);await frames(2);btn(12,JOY_BUTTON_START,false)
+	ok(paused and m.hud.pause_panel.visible,"P2 pause menu via actual device event")
+	m.quit_to_menu()
+	await frames(6)
+	ok(current_scene!=m and not gs.local_two and gs.two_pads==[-1,-1],"exit clears local pairing, returns normal menu")
+	if errors.is_empty():
+		print("DUAL GAMEPAD VALIDATION OK")
+		quit(0)
+	else:
+		printerr(errors)
+		quit(1)

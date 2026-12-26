@@ -367,13 +367,10 @@ func _run() -> void:
 	if not await _takim_testi(gs, menu):
 		return
 	# Güncelleme: sürüm seçimi + AYARLAR'daki kart (B kartı kapatır, sayfa değişmez)
-	var rels := [
-		{"name": "DERBİ Android 9.9.9", "body": "versionCode=%d" % (gs.VERSION_CODE + 5), "assets": []},
-		{"name": "DERBİ Android 9.0.0", "body": "x versionCode=%d. y" % (gs.VERSION_CODE + 2), "assets": [{"name": "DERBI-Android.apk", "browser_download_url": "https://x/a.apk"}]},
-		{"name": "eski", "body": "versionCode=%d" % gs.VERSION_CODE, "assets": [{"name": "o.apk", "browser_download_url": "https://x/o.apk"}]},
-	]
-	var pick: Dictionary = Updater.pick_release(rels, gs.VERSION_CODE)
-	if pick.get("code", 0) != gs.VERSION_CODE + 2 or not Updater.pick_release([rels[2]], gs.VERSION_CODE).is_empty():
+	var valid_asset := {"name": Updater.ASSET_NAME, "browser_download_url": Updater.DOWNLOAD_URL, "state": "uploaded", "size": 4096, "digest": "sha256:" + "a".repeat(64)}
+	var valid_rel := {"tag_name": Updater.RELEASE_TAG, "body": "versionCode=%d" % (gs.VERSION_CODE + 2), "assets": [valid_asset]}
+	var pick: Dictionary = Updater.pick_release([valid_rel], gs.VERSION_CODE)
+	if pick.get("code", 0) != gs.VERSION_CODE + 2 or not Updater.pick_release([valid_rel], gs.VERSION_CODE + 2).is_empty():
 		_fail(["Güncelleme sürüm seçimi yanlış: %s" % pick])
 		return
 	menu.show_page("settings")

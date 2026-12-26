@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 79
-const VERSION_NAME := "3.39.0"
+const VERSION_CODE := 80
+const VERSION_NAME := "3.40.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -34,6 +34,14 @@ func tac_word(k: String) -> String:
 var home_team := 0
 var formalar := [-1, -1]      # 3.36: hızlı maçta seçilen forma (Teams.forma), -1 = kendiliğinden
 var away_team := 1
+var local_two := false
+var two_pads := [-1, -1]
+var pad_buttons := [{}, {}]
+var pad_axes := [{}, {}]
+var pad_down := [{}, {}]
+var pad_up := [{}, {}]
+var pad_join_open := false
+signal pad_pair_changed
 var demo := false                 # iki takım da bilgisayar (doğrulama / vitrin)
 var human_side := 0               # 0: kullanıcı ev sahibini, 1: deplasmanı yönetir
 var comp := ""                    # o anki maç: "league" / "cup" / "" (hızlı maç)
@@ -68,6 +76,7 @@ func _ready() -> void:
 	_load()
 	_load_career()
 	_setup_input()
+	Input.joy_connection_changed.connect(_pad_connection)
 	hiz = Hiz.new()
 	add_child(hiz)
 	hiz.adim = clampi(_hiz0[0], 0, Hiz.OLCEK.size() - 1)
@@ -115,7 +124,7 @@ func record_result(gf: int, ga: int, won := 0) -> void:
 
 ## Maç sonu (kullanıcının maçıysa): rekor, lig haftası / kupa turu, kupalar.
 func on_match_finished(r: Dictionary, human: int) -> void:
-	if human < 0 or demo:
+	if human < 0 or demo or local_two:
 		return
 	var won := 0
 	if int(r.get("winner", -1)) >= 0 and r.score[0] == r.score[1]:
@@ -369,3 +378,110 @@ func maclik_formalar() -> Array:
 			if not Teams.forma_karisir(h, a):
 				break
 	return [h, a]
+
+# Yerel iki cihaz: InputMap global olaylarından bağımsız, Godot'nun gerçek cihaz ID'si.
+func clear_pair() -> void:
+	local_two = false
+	pad_join_open = false
+	two_pads = [-1, -1]
+	for side in 2:
+		_clear_pad(side)
+	pad_pair_changed.emit()
+
+func begin_pair() -> void:
+	clear_pair()
+	pad_join_open = true
+
+func _clear_pad(side: int) -> void:
+	pad_buttons[side].clear()
+	pad_axes[side].clear()
+	pad_down[side].clear()
+	pad_up[side].clear()
+
+func _pad_connection(device: int, connected: bool) -> void:
+	if connected or not device in two_pads:
+		return
+	var side := two_pads.find(device)
+	two_pads[side] = -1
+	_clear_pad(side)
+	pad_pair_changed.emit()
+
+func pads_ready() -> bool:
+	return two_pads[0] >= 0 and two_pads[1] >= 0 and two_pads[0] != two_pads[1]
+
+func pad_name(side: int) -> String:
+	return Input.get_joy_name(two_pads[side]) if two_pads[side] >= 0 else ""
+
+func _input(e: InputEvent) -> void:
+	if not (pad_join_open or local_two):
+		return
+	if not (e is InputEventJoypadButton or e is InputEventJoypadMotion):
+		return
+	if e.device < 0:
+		return
+	var side := two_pads.find(e.device)
+	if side < 0:
+		if e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START:
+			side = two_pads.find(-1)
+			if side >= 0:
+				two_pads[side] = e.device
+				_clear_pad(side)
+				pad_pair_changed.emit()
+		return
+	if e is InputEventJoypadButton:
+		var before: bool = pad_buttons[side].get(e.button_index, false)
+		pad_buttons[side][e.button_index] = e.pressed
+		if before != e.pressed:
+			(pad_down[side] if e.pressed else pad_up[side])[e.button_index] = true
+	elif e is InputEventJoypadMotion:
+		var before: float = pad_axes[side].get(e.axis, 0.0)
+		pad_axes[side][e.axis] = e.axis_value
+		if e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+			var trigger: int = -100 - e.axis
+			if (before > 0.35) != (e.axis_value > 0.35):
+				(pad_down[side] if e.axis_value > 0.35 else pad_up[side])[trigger] = true
+
+func flush_pad_edges() -> void:
+	for side in 2:
+		pad_down[side].clear()
+		pad_up[side].clear()
+
+func _pad_action_buttons(action: String) -> Array:
+	match action:
+		"pass_ball": return [JOY_BUTTON_A]
+		"shoot": return [JOY_BUTTON_X if pad_layout == 0 else JOY_BUTTON_B]
+		"lob": return [JOY_BUTTON_B if pad_layout == 0 else JOY_BUTTON_X]
+		"through_ball": return [JOY_BUTTON_Y]
+		"switch_player": return [JOY_BUTTON_LEFT_SHOULDER]
+		"sprint": return [JOY_BUTTON_RIGHT_SHOULDER]
+		"finesse": return [-100 - JOY_AXIS_TRIGGER_LEFT]
+		"skill": return [JOY_BUTTON_RIGHT_STICK, -100 - JOY_AXIS_TRIGGER_RIGHT]
+		"pause": return [JOY_BUTTON_START]
+		"camera": return [JOY_BUTTON_BACK]
+	return []
+
+func pad_action(side: int, action: String, edge := 0) -> bool:
+	if side < 0 or side > 1 or two_pads[side] < 0:
+		return false
+	for b in _pad_action_buttons(action):
+		if edge != 0:
+			if (pad_down[side] if edge > 0 else pad_up[side]).get(b, false):
+				return true
+		elif b < 0:
+			if float(pad_axes[side].get(-100 - b, 0.0)) > 0.35:
+				return true
+		elif pad_buttons[side].get(b, false):
+			return true
+	return false
+
+func pad_vector(side: int) -> Vector2:
+	if side < 0 or side > 1 or two_pads[side] < 0:
+		return Vector2.ZERO
+	var a: Dictionary = pad_axes[side]
+	var b: Dictionary = pad_buttons[side]
+	var v := Vector2(a.get(JOY_AXIS_LEFT_X, 0.0), a.get(JOY_AXIS_LEFT_Y, 0.0))
+	var d := Vector2(float(b.get(JOY_BUTTON_DPAD_RIGHT, false)) - float(b.get(JOY_BUTTON_DPAD_LEFT, false)), float(b.get(JOY_BUTTON_DPAD_DOWN, false)) - float(b.get(JOY_BUTTON_DPAD_UP, false)))
+	if d != Vector2.ZERO:
+		return d.limit_length()
+	var l := v.length()
+	return v.normalized() * clampf((l - 0.20) / 0.80, 0.0, 1.0) if l > 0.20 else Vector2.ZERO

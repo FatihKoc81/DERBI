@@ -25,6 +25,11 @@ var profile: Control
 var home_bg: TextureRect
 var home_fill: TextureRect
 var home_info: Control
+var duo_btn: Button
+var duo_panel: PanelContainer
+var duo_status: Label
+var duo_go: Button
+var duo_cancel: Button
 const HOME_W := 1870.0
 const HOME_H := 841.0
 ## Görseldeki karoların yeri (görsel pikseli)
@@ -120,6 +125,7 @@ func _ready() -> void:
 	GS.apply_render_scale(get_viewport())
 	get_tree().paused = false
 	Engine.time_scale = 1.0
+	GS.clear_pair()
 	GS.comp = ""
 	GS.match_title = ""
 	if GS.has_meta("pick"):
@@ -246,6 +252,7 @@ func show_page(name: String) -> void:
 	_confirm = ""
 	cur_page = name
 	if name == "main":
+		GS.clear_pair()
 		taktik_don = "main"
 	match name:
 		"league": _build_league()
@@ -424,6 +431,13 @@ func _build_main() -> void:
 	pg.add_child(home_info)
 	pg.move_child(home_info, 0)
 	home_info.draw.connect(_draw_home_info)
+	duo_btn = _action_button(pg, "Gamepad Plus", _open_duo, Vector2(0, 0), Vector2(340, 64), "dark", "pad_a")
+	duo_btn.tooltip_text = "Aynı cihazda iki ayrı oyun koluyla karşılıklı maç"
+	duo_btn.focus_neighbor_top = duo_btn.get_path_to(tiles["tactics"])
+	tiles["tactics"].focus_neighbor_bottom = tiles["tactics"].get_path_to(duo_btn)
+	tiles["squad"].focus_neighbor_bottom = tiles["squad"].get_path_to(duo_btn)
+	tiles["settings"].focus_neighbor_bottom = tiles["settings"].get_path_to(duo_btn)
+	tiles["exit"].focus_neighbor_bottom = tiles["exit"].get_path_to(duo_btn)
 
 ## Görsel koordinatından menü (1920 kutusu) koordinatına: görsel ekrana genişliğe sığdırılır, dikeyde ortalanır.
 func _home_map() -> Array:
@@ -1011,6 +1025,14 @@ func _sec_liste() -> void:
 	_komsu(geri, hb[hb.size() - 1], null, ub[sec_ulke], null)
 
 func _input(e: InputEvent) -> void:
+	if duo_panel and duo_panel.visible:
+		if e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B:
+			_close_duo()
+			get_viewport().set_input_as_handled()
+		elif e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START:
+			GS._input(e)
+			get_viewport().set_input_as_handled()
+		return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		sec_kolla = false
 	elif e is InputEventJoypadButton or e is InputEventJoypadMotion or e is InputEventKey:
@@ -1048,7 +1070,7 @@ func _opt_text(k: String) -> String:
 func _cycle_opt(k: String) -> void:
 	match k:
 		"tur":
-			var kinds := ["friendly", "cup", "penalties"]
+			var kinds := ["friendly"] if GS.local_two else ["friendly", "cup", "penalties"]
 			GS.match_kind = kinds[(kinds.find(GS.match_kind) + 1) % kinds.size()]
 		"saat":
 			GS.time_of_day = (GS.time_of_day + 1) % 3
@@ -1071,14 +1093,18 @@ func _refresh_teams() -> void:
 	_refresh_card(away_card)
 
 func _start_quick() -> void:
+	if GS.local_two and not GS.pads_ready():
+		_open_duo(true)
+		return
 	GS.comp = ""
 	GS.human_side = 0
 	if GS.match_kind not in ["friendly", "cup", "penalties"]:
 		GS.match_kind = "friendly"
-	GS.match_title = {"friendly": "", "cup": "KUPA MAÇI", "penalties": "PENALTI ATIŞLARI"}[GS.match_kind]
+	GS.match_title = "GAMEPAD PLUS • YAN YANA" if GS.local_two else {"friendly": "", "cup": "KUPA MAÇI", "penalties": "PENALTI ATIŞLARI"}[GS.match_kind]
 	_start(false)
 
 func _start_comp(kind: String, home: int, away: int, mine: int, title: String) -> void:
+	GS.clear_pair()
 	GS.save()
 	GS.set_meta("pick", [GS.home_team, GS.away_team, GS.match_kind])
 	GS.home_team = home
@@ -2048,6 +2074,8 @@ func _cycle_setting(k: String) -> void:
 
 # ---------------------------------------------------------------- maça geçiş
 func _start(demo: bool, save_picks := true) -> void:
+	if demo:
+		GS.clear_pair()
 	GS.demo = demo
 	if not demo and save_picks:
 		GS.save()
@@ -2183,9 +2211,96 @@ func _process(delta: float) -> void:
 		var a := t * 0.06
 		cam.position = Vector3(sin(a) * 62.0, 24.0 + sin(t * 0.2) * 3.0, cos(a) * 46.0)
 		cam.look_at(Vector3(0, 0, 0), Vector3.UP)
-	if updater and updater.is_open():
+	if (duo_panel and duo_panel.visible) or (updater and updater.is_open()):
 		return
 	if Input.is_action_just_pressed("ui_cancel") and not pages["main"].visible:
 		GS.save()
 		show_page("forma" if pages["plan"].visible else ("teams" if pages["forma"].visible else (taktik_don if pages["tactics"].visible else (sec_don if pages["sec"].visible else "main"))))
 
+
+var duo_resume := false
+var duo_layer: ColorRect
+func _open_duo(resume := false) -> void:
+	duo_resume = resume
+	if not resume:
+		GS.begin_pair()
+	else:
+		GS.pad_join_open = true
+	if not duo_panel:
+		duo_layer = ColorRect.new()
+		duo_layer.color = Color(0.015, 0.03, 0.06, 0.93)
+		duo_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		duo_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+		ui.add_child(duo_layer)
+		duo_panel = PanelContainer.new()
+		duo_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		duo_panel.offset_left = -520
+		duo_panel.offset_top = -260
+		duo_panel.offset_right = 520
+		duo_panel.offset_bottom = 260
+		duo_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.07, 0.14), 24, Color(0.25, 0.55, 0.95), 3))
+		duo_layer.add_child(duo_panel)
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 24)
+		duo_panel.add_child(vb)
+		var title := _label(vb, "GAMEPAD PLUS", 52, Color(1, 0.86, 0.4))
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var msg := _label(vb, "USB veya Bluetooth ile iki kol bağlayın.
+Önce 1. kol, sonra 2. kol üzerinde START tuşuna basın.", 30, Color(0.89, 0.94, 1))
+		msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		duo_status = _label(vb, "", 33, Color.WHITE)
+		duo_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var note := _label(vb, "İki ayrı cihaz olarak algılanması gerekir. Aynı kol iki oyuncu olamaz.", 24, Color(0.65, 0.79, 0.95))
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		duo_go = _button(vb, "TAKIMLARI SEÇ", _confirm_duo, 740)
+		duo_cancel = _button(vb, "GERİ", _close_duo, 740)
+		duo_go.focus_neighbor_bottom = duo_go.get_path_to(duo_cancel)
+		duo_cancel.focus_neighbor_top = duo_cancel.get_path_to(duo_go)
+		GS.pad_pair_changed.connect(_duo_refresh)
+	duo_layer.visible = true
+	duo_panel.visible = true
+	_duo_refresh()
+	if duo_go.disabled:
+		duo_cancel.grab_focus()
+	else:
+		duo_go.grab_focus()
+
+func _duo_refresh() -> void:
+	if not is_instance_valid(duo_panel) or not duo_panel.visible:
+		return
+	var names: Array[String] = []
+	for i in 2:
+		var n: String = GS.pad_name(i)
+		names.append("%d. OYUNCU: %s" % [i + 1, "START bekleniyor" if GS.two_pads[i] < 0 else ("%s (#%d)" % [n if not n.is_empty() else "Oyun kolu", GS.two_pads[i]])])
+	duo_status.text = "
+".join(names)
+	duo_go.disabled = not GS.pads_ready()
+	if not duo_go.disabled:
+		duo_go.grab_focus()
+	else:
+		duo_cancel.grab_focus()
+
+func _close_duo() -> void:
+	if duo_panel:
+		duo_panel.visible = false
+		duo_layer.visible = false
+	GS.clear_pair()
+	if cur_page != "main":
+		show_page("main")
+	else:
+		duo_btn.grab_focus()
+
+func _confirm_duo() -> void:
+	if not GS.pads_ready():
+		return
+	duo_layer.visible = false
+	duo_panel.visible = false
+	GS.local_two = true
+	GS.pad_join_open = false
+	GS.flush_pad_edges()
+	GS.match_kind = "friendly"
+	if duo_resume:
+		_start_quick()
+	else:
+		show_page("teams")
