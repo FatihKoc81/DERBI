@@ -4,8 +4,8 @@ F() { n=$1; b=$2; shift 2; mkdir -p shots/$IS; timeout 600 env DERBI_MOBILE=1 "$
 D() { timeout 300 env DERBI_MOBILE=1 xvfb-run -a -s "-screen 0 800x720x24" godot --rendering-driver vulkan --rendering-method mobile --resolution 800x720 --fixed-fps 30 --write-movie /tmp/$1.avi --path $2 --script res://scripts/_donus_film.gd 2>&1 | grep -E "SCRIPT|Invalid" -A3 >> shots/$IS/log.txt; }
 sed -i 's/compress\/mode=2/compress\/mode=0/' {native,eski}/assets/saha/*.import {native,eski}/assets/players/tex/*.import; timeout 200 godot --headless --path native --import >/dev/null 2>&1; mkdir -p shots/$IS
 case $IS in
-goruntu) F menu _menu_film DURUS=1;;
-calim) F d1 _film BOLUM=durus TOD=2 Q=1 PARCA=0-110;;
-hizeski) F d2 _film BOLUM=durus TOD=2 Q=1 PARCA=110-220;;
-hizyeni) F d3 _film BOLUM=durus TOD=2 Q=1 PARCA=220-330;;
+goruntu) :;;
+calim) :;;
+hizeski) F d2 _film BOLUM=durus TOD=2 Q=1 PARCA=90-220;;
+hizyeni) F d3 _film BOLUM=durus TOD=2 Q=1 PARCA=200-330;;
 esac
