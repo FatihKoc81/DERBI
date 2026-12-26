@@ -1,8 +1,0 @@
-eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi            149.4 ms  çizim 52+0 üçgen 109062
-yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi            123.6 ms  çizim 52+0 üçgen 109062
-eski hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-eski hepsi            123.8 ms  çizim 52+0 üçgen 109062
-yeni hepsi-ölçek 0.69999998807907 boy (2400, 1080)
-yeni hepsi            124.5 ms  çizim 51+0 üçgen 106663
