@@ -1,0 +1,87 @@
+name: DERBI Gamepad Plus Test80 exact publication
+on:
+  push:
+    branches: ["candidate/derbi-gamepad-plus-80"]
+    paths: [".github/workflows/derbi-gamepad-plus-release80.yml"]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: derbi-permanent-test
+  cancel-in-progress: false
+jobs:
+  publish-test-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify exact immutable signed build and all gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/FatihKoc81/DERBI/actions"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/51954078786" > run.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/51954078786/jobs" > jobs.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/artifacts/17914248696" > artifact.json
+          python - <<'PY'
+          import json
+          r=json.load(open("run.json"))
+          assert r["head_sha"]=="f040f111f7b84d6f7ec8133d8efd13706deefcaf"
+          assert r["conclusion"]=="success"
+          jobs={j["name"]:j["conclusion"] for j in json.load(open("jobs.json"))["jobs"]}
+          assert all(jobs.get(n)=="success" for n in ("build","regression","native-upgrade")), jobs
+          a=json.load(open("artifact.json"))
+          assert a["id"]==17914248696 and a["digest"]=="sha256:04c3631c90f180180a09e80fddbcc3bf73dc2d9b5186906e7ffccdcc8f57b102"
+          assert a["workflow_run"]["head_sha"]==r["head_sha"] and a["workflow_run"]["id"]==r["id"]
+          PY
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/artifacts/17914248696/zip" -o signed.zip
+          echo "04c3631c90f180180a09e80fddbcc3bf73dc2d9b5186906e7ffccdcc8f57b102  signed.zip" | sha256sum -c -
+          unzip -oq signed.zip
+          echo "ac8dd1129181238a275c12d4e9e3ee1f0879562b4bba55a3f099fcf95a9e21d8  DERBI-Test.apk" | sha256sum -c -
+          grep -F 'certificate SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0' cert.txt
+          grep -F "name='com.derbi.mobile.test' versionCode='80' versionName='3.40.0'" package.txt
+          cp DERBI-Test.apk DERBI-3.40.0-Test.apk
+      - name: Verify existing stable feed has not changed
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/"
+          curl -fsSL "${API}derbi-test-latest" > prior.json
+          python -c 'import json;d=json.load(open("prior.json")); assert "versionCode=76" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:9f42dd7b4b0e50c07d097906571646285c94ea5b37e5fb1115d61efa4edfc034")]'
+          curl -fsSL "${API}derbi-test-3.37.0-v76" > rollback.json
+          python -c 'import json;d=json.load(open("rollback.json")); assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-3.37.0-Test.apk","sha256:9f42dd7b4b0e50c07d097906571646285c94ea5b37e5fb1115d61efa4edfc034")]'
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "${API}derbi-test-3.40.0-v80")" = 404
+      - name: Publish immutable exact Gamepad Plus Test APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derbi-test-3.40.0-v80
+          target_commitish: f040f111f7b84d6f7ec8133d8efd13706deefcaf
+          name: DERBİ 3.40.0 Test APK — Gamepad Plus
+          body: "Test only. com.derbi.mobile.test versionCode=80. Original Test certificate. Gamepad Plus: local two-player independent controllers, pairing, reconnect, real match controls. Godot and native upgrade verified. No Play changes. Signed source f040f111f7b84d6f7ec8133d8efd13706deefcaf."
+          prerelease: true
+          make_latest: false
+          files: DERBI-3.40.0-Test.apk
+          fail_on_unmatched_files: true
+      - name: Verify immutable public APK and compare predecessor again
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 "https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.40.0-v80/DERBI-3.40.0-Test.apk" -o immutable.apk
+          cmp immutable.apk DERBI-Test.apk
+          curl -fsSL "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/derbi-test-latest" > prior.json
+          python -c 'import json;d=json.load(open("prior.json")); assert "versionCode=76" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:9f42dd7b4b0e50c07d097906571646285c94ea5b37e5fb1115d61efa4edfc034")]'
+      - name: Advance only dedicated Test updater channel
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derbi-test-latest
+          target_commitish: f040f111f7b84d6f7ec8133d8efd13706deefcaf
+          name: DERBİ 3.40.0 Test APK — Gamepad Plus
+          body: "Test only. com.derbi.mobile.test versionCode=80. Original Test certificate. Gamepad Plus. Signed source f040f111f7b84d6f7ec8133d8efd13706deefcaf. No Play changes."
+          prerelease: true
+          make_latest: false
+          files: DERBI-Test.apk
+          fail_on_unmatched_files: true
+      - name: Verify live stable APK exactly matches signed artifact
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-latest/DERBI-Test.apk -o stable.apk
+          cmp stable.apk DERBI-Test.apk
+          sha256sum stable.apk
