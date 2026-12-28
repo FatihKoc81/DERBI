@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.fatihkoc.kolmapper.qaprobe">
+<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="28"/>
+<application android:label="Offline UI verification probe"/>
+<instrumentation android:name=".UiProbe" android:targetPackage="com.fatihkoc.kolmapper.qaprobe"/>
+</manifest>
