@@ -1,5 +1,6 @@
 package com.fatihkoc.kolmapper;
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.view.*;
@@ -7,7 +8,8 @@ import android.view.accessibility.*;
 import java.util.*;
 
 public class MapperService extends AccessibilityService {
-    static MapperService instance;
+    static volatile MapperService instance;
+    static boolean isReady(){return instance!=null;}
     static volatile boolean learning=false;
     static volatile String last="", learnedId="", learnedLabel="";
     static volatile long learnedAt=0;
@@ -19,10 +21,23 @@ public class MapperService extends AccessibilityService {
     static String row(String d,String key){return "map:"+d+":"+key;}
     static boolean allowedDevice(InputDevice d){return d!=null&&!d.isVirtual()&&d.getId()>=0;}
     @Override public void onServiceConnected(){
-        super.onServiceConnected();p=getSharedPreferences("map",MODE_PRIVATE);instance=this;
+        super.onServiceConnected();
+        p=getSharedPreferences("map",MODE_PRIVATE);
+        AccessibilityServiceInfo info=getServiceInfo();
+        if(info!=null&&(info.getCapabilities()&AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS)!=0){
+            if((info.flags&AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS)==0){
+                info.flags|=AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
+                setServiceInfo(info);
+            }
+            instance=this;
+            android.util.Log.i("FKOL","Accessibility service connected; key filter requested");
+        }else{
+            if(instance==this)instance=null;
+            android.util.Log.w("FKOL","Accessibility service connected without key filter capability");
+        }
     }
-    @Override public boolean onUnbind(android.content.Intent i){instance=null;learning=false;held.clear();return super.onUnbind(i);}
-    @Override public void onDestroy(){instance=null;learning=false;held.clear();super.onDestroy();}
+    @Override public boolean onUnbind(android.content.Intent i){if(instance==this)instance=null;learning=false;held.clear();return super.onUnbind(i);}
+    @Override public void onDestroy(){if(instance==this)instance=null;learning=false;held.clear();super.onDestroy();}
     @Override public void onAccessibilityEvent(AccessibilityEvent e){}
     @Override public void onInterrupt(){held.clear();}
     @Override protected boolean onKeyEvent(KeyEvent e) {
