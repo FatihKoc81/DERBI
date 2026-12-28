@@ -15,6 +15,7 @@ var duration_idx := 1
 var camera_mode := 0
 const DEFAULT_QUALITY := 0  # New installs: DÜŞÜK; stored choices remain authoritative.
 var quality := DEFAULT_QUALITY
+var pad_audit_enabled := false  # Opt-in temporary CI log; normal gameplay unaffected.
 var night := false
 var time_of_day := 2           # 0 gündüz, 1 akşam, 2 gece
 var weather := 0               # 0 açık, 1 yağmur
@@ -80,6 +81,7 @@ var goals_against := 0
 var last_result: Dictionary = {}
 
 func _ready() -> void:
+	pad_audit_enabled = OS.has_feature("android") and "--derbi-pad-audit" in OS.get_cmdline_user_args()
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	home_team = Ligler.varsayilan()[0]
 	away_team = Ligler.varsayilan()[1]
@@ -344,6 +346,9 @@ func _bind(action: String, events: Array, deadzone := 0.25) -> void:
 func setup_input() -> void:
 	_setup_input()
 
+func _android_digital_triggers() -> bool:
+	return OS.has_feature("android") or OS.get_environment("DERBI_DIGITAL_TRIGGER_TEST") == "1"
+
 func _setup_input() -> void:
 	_bind("move_left", [_key(KEY_A), _key(KEY_LEFT), _axis(JOY_AXIS_LEFT_X, -1.0), _btn(JOY_BUTTON_DPAD_LEFT)], 0.2)
 	_bind("move_right", [_key(KEY_D), _key(KEY_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0), _btn(JOY_BUTTON_DPAD_RIGHT)], 0.2)
@@ -357,11 +362,19 @@ func _setup_input() -> void:
 	_bind("through_ball", [_key(KEY_I), _btn(JOY_BUTTON_Y)])
 	_bind("switch_player", [_key(KEY_Q), _btn(JOY_BUTTON_LEFT_SHOULDER)])
 	_bind("sprint", [_key(KEY_SHIFT), _btn(JOY_BUTTON_RIGHT_SHOULDER)], 0.3)
-	_bind("finesse", [_key(KEY_E), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.3)
+	var finesse_events := [_key(KEY_E), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)]
+	# Android Godot maps canonical digital L2 to raw button 15. Native bridge
+	# suppresses the controller Share key which otherwise has that same index.
+	if _android_digital_triggers():
+		finesse_events.append(_btn(JOY_BUTTON_MISC1))
+	_bind("finesse", finesse_events, 0.3)
 	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P), _btn(JOY_BUTTON_START)])
 	_bind("camera", [_key(KEY_C), _btn(JOY_BUTTON_BACK)])
 	# 3.27 (sahip 2026-12-19): R2 çalım (makas, Marsilya, elastiko, taban çekiş, vücut çalımı, geri çekme); depar R1
-	_bind("skill", [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_STICK), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.35)
+	var skill_events := [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_STICK), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)]
+	if _android_digital_triggers():
+		skill_events.append(_btn(JOY_BUTTON_PADDLE1))
+	_bind("skill", skill_events, 0.35)
 	# Menü gezinmesi: Godot varsayılanı yalnız kol 0'ı dinler ve A düğmesi yoktur; Android'de Bluetooth kol başka
 	# numara alınca menüler kola hiç tepki vermiyordu. Tüm kollar (device -1) + A/B bağlanır.
 	_bind("ui_accept", [_key(KEY_ENTER), _key(KEY_KP_ENTER), _key(KEY_SPACE), _btn(JOY_BUTTON_A)], 0.5)
@@ -530,6 +543,14 @@ func _process(_delta: float) -> void:
 			pad_pair_changed.emit()
 
 func _input(e: InputEvent) -> void:
+	if pad_audit_enabled and (e is InputEventJoypadButton or (e is InputEventJoypadMotion and e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT])):
+		var matched := PackedStringArray()
+		for a in ["pass_ball", "shoot", "lob", "through_ball", "switch_player", "sprint", "finesse", "skill", "pause", "camera", "move_left", "move_right", "move_up", "move_down", "ui_accept", "ui_cancel"]:
+			if e.is_action(a): matched.append(a)
+		if e is InputEventJoypadButton:
+			print("DERBI_PAD_EVENT device=%d button=%d pressed=%s actions=%s" % [e.device, e.button_index, str(e.pressed), ",".join(matched)])
+		else:
+			print("DERBI_PAD_AXIS device=%d axis=%d value=%.2f actions=%s" % [e.device, e.axis, e.axis_value, ",".join(matched)])
 	route_pad_event(e)
 
 # One shared route for autoload, menu and match: the same InputEvent object is handled once.
@@ -591,8 +612,8 @@ func _pad_action_buttons(action: String) -> Array:
 		"through_ball": return [JOY_BUTTON_Y]
 		"switch_player": return [JOY_BUTTON_LEFT_SHOULDER]
 		"sprint": return [JOY_BUTTON_RIGHT_SHOULDER]
-		"finesse": return [-100 - JOY_AXIS_TRIGGER_LEFT]
-		"skill": return [JOY_BUTTON_RIGHT_STICK, -100 - JOY_AXIS_TRIGGER_RIGHT]
+		"finesse": return [-100 - JOY_AXIS_TRIGGER_LEFT, JOY_BUTTON_MISC1] if _android_digital_triggers() else [-100 - JOY_AXIS_TRIGGER_LEFT]
+		"skill": return [JOY_BUTTON_RIGHT_STICK, -100 - JOY_AXIS_TRIGGER_RIGHT, JOY_BUTTON_PADDLE1] if _android_digital_triggers() else [JOY_BUTTON_RIGHT_STICK, -100 - JOY_AXIS_TRIGGER_RIGHT]
 		"pause": return [JOY_BUTTON_START]
 		"camera": return [JOY_BUTTON_BACK]
 	return []
