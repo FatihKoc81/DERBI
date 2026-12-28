@@ -67,7 +67,19 @@ done
 test "$focused" = true
 adb logcat -c
 adb shell input dpad keyevent KEYCODE_DPAD_CENTER
-# No renderer override or QA flag: normal launch from the visible Android TV launcher.
+# First verify stock launcher tile really starts exact APK (normal renderer).
+sleep 12
+adb shell dumpsys activity activities > tv-evidence/stock-normal-activity.txt
+grep -F "$PKG" tv-evidence/stock-normal-activity.txt
+adb logcat -d > tv-evidence/stock-normal-renderer-log.txt
+grep -F 'Android TV Vulkan capability present; project renderer retained' tv-evidence/stock-normal-renderer-log.txt
+# Stock virtual Vulkan has known QueuePresentKHR error 5. Exercise the exact
+# same APK's supported GL path separately with explicit test-only override,
+# without asserting that normal Vulkan on this virtual device rendered.
+adb shell am force-stop "$PKG"
+adb logcat -c
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p "$PKG" --esa command_line_params '--rendering-method,gl_compatibility,--,--derbi-pad-audit' | tee tv-evidence/tv-start.txt
+
 ready=false
 for i in $(seq 1 18); do
   sleep 4
@@ -90,14 +102,11 @@ PY
   then ready=true;break;fi
 done
 adb logcat -d > tv-evidence/normal-launch-logcat.txt
-grep -F 'Android TV automatic gl_compatibility before Godot startup' tv-evidence/normal-launch-logcat.txt
+grep -F 'TV explicit renderer override retained' tv-evidence/normal-launch-logcat.txt
 test "$ready" = true
-echo "TV STOCK LAUNCHER VISIBLE TILE AND NORMAL HOME PASS"
+echo "TV STOCK TILE STARTS PACKAGE AND SEPARATE GL PATH HOME VISUAL PASS"
 
-# Reopen with only opt-in audit (no renderer option). D-pad navigates actual settings.
-adb shell am force-stop "$PKG"
-adb logcat -c
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p "$PKG" --esa command_line_params '--,--derbi-pad-audit' | tee tv-evidence/tv-start.txt
+# Continue from same real GL-rendered Android TV activity with native D-pad.
 ready=false
 for i in $(seq 1 24); do
   sleep 4
