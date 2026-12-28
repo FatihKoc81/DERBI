@@ -46,16 +46,18 @@ jobs:
           for mode in fresh restart legacy; do grep -F "DERBI GRAPHICS VALIDATION OK: $mode" "graphics-$mode.log"; done
           cp DERBI-Test.apk DERBI-3.40.4-Test.apk
       - name: Verify stable feed and immutable predecessor unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           API="https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/"
-          curl -fsSL "${API}derbi-test-latest" > prior.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "${API}derbi-test-latest" > prior.json
           python -c 'import json;d=json.load(open("prior.json")); assert "versionCode=83" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:499f1ec1655a439f889cd62080ef921b4cd051faf7f7151982fcd2b0e2ffbeb4")]'
-          curl -fsSL "${API}derbi-test-3.40.3-v83" > rollback.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "${API}derbi-test-3.40.3-v83" > rollback.json
           python -c 'import json;d=json.load(open("rollback.json")); assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-3.40.3-Test.apk","sha256:499f1ec1655a439f889cd62080ef921b4cd051faf7f7151982fcd2b0e2ffbeb4")]'
           curl --proto '=https' --proto-redir '=https' -fsSL --retry 4 --max-time 180 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-latest/DERBI-Test.apk -o stable-before.apk
           echo "499f1ec1655a439f889cd62080ef921b4cd051faf7f7151982fcd2b0e2ffbeb4  stable-before.apk" | sha256sum -c -
-          test "$(curl -sS -o /dev/null -w '%{http_code}' "${API}derbi-test-3.40.4-v84")" = 404
+          test "$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -o /dev/null -w '%{http_code}' "${API}derbi-test-3.40.4-v84")" = 404
       - name: Publish immutable exact signed Test APK
         uses: softprops/action-gh-release@v2
         with:
@@ -68,12 +70,14 @@ jobs:
           files: DERBI-3.40.4-Test.apk
           fail_on_unmatched_files: true
       - name: Verify immutable public APK and compare predecessor again
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           status=$(curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 4 --retry-all-errors --max-time 180 "https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.40.4-v84/DERBI-3.40.4-Test.apk" -o immutable.apk --write-out '%{http_code}')
           test "$status" = 200
           cmp immutable.apk DERBI-Test.apk
-          curl -fsSL "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/derbi-test-latest" > prior.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/derbi-test-latest" > prior.json
           python -c 'import json;d=json.load(open("prior.json")); assert "versionCode=83" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:499f1ec1655a439f889cd62080ef921b4cd051faf7f7151982fcd2b0e2ffbeb4")]'
       - name: Advance only dedicated Test updater channel
         uses: softprops/action-gh-release@v2
@@ -87,13 +91,15 @@ jobs:
           files: DERBI-Test.apk
           fail_on_unmatched_files: true
       - name: Verify stable public APK matches signed bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           verified=false
           for attempt in $(seq 1 12); do
             if status=$(curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 120 "https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-latest/DERBI-Test.apk" -o stable.apk --write-out '%{http_code}') &&
               test "$status" = 200 && cmp -s stable.apk DERBI-Test.apk &&
-              curl -fsSL "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/derbi-test-latest" > stable.json &&
+              curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/derbi-test-latest" > stable.json &&
               python -c 'import json;d=json.load(open("stable.json")); assert "versionCode=84" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:2ea8fb5f2049a0a09c399ce4468719e4fa0a10322cc13527632631d18d52651c")]'; then
               verified=true
               break
