@@ -1,13 +1,17 @@
 package com.derbi.padfixture;
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 
-/** Native Android InputManager test with the same real uinput controller
- * identity, but keyboard-stamped canonical BUTTON codes as hybrid devices do. */
+/** Native Activity dispatcher test using actual registered uinput controller device ID.
+ * AOSP InputDispatcher remaps UiAutomation-injected IDs to virtual keyboard, so
+ * the hybrid-source subtest deliberately exercises Activity.dispatchKeyEvent
+ * on UI thread. Real physical HID test separately exercises full OS path.
+ * This ephemeral fixture is same-signed only in CI, never distributed. */
 public final class DerbiPadInstrumentation extends Instrumentation {
     private Bundle args;
     @Override public void onCreate(Bundle arguments) {
@@ -29,6 +33,13 @@ public final class DerbiPadInstrumentation extends Instrumentation {
             result.putString("stream", "FAIL missing real Android HID device\n");
             finish(Activity.RESULT_CANCELED, result); return;
         }
+        Intent intent = new Intent(Intent.ACTION_MAIN)
+            .setClassName("com.derbi.mobile.test", "com.godot.game.GodotApp")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra("command_line_params", new String[] {"--rendering-method", "gl_compatibility", "--", "--derbi-pad-audit"});
+        final Activity game = startActivitySync(intent);
+        waitForIdleSync();
+        SystemClock.sleep(16000);
         int src = "gamepad".equals(args.getString("source")) ? InputDevice.SOURCE_GAMEPAD : InputDevice.SOURCE_KEYBOARD;
         String raw = args.getString("keys");
         boolean success = true;
@@ -38,15 +49,19 @@ public final class DerbiPadInstrumentation extends Instrumentation {
             long down = SystemClock.uptimeMillis();
             KeyEvent pressed = new KeyEvent(down, down, KeyEvent.ACTION_DOWN, key, 0, 0,
                 device.getId(), 0, 0, src);
-            boolean pd = getUiAutomation().injectInputEvent(pressed, true);
+            final boolean[] dispatched = new boolean[2];
+            runOnMainSync(() -> dispatched[0] = game.dispatchKeyEvent(pressed));
+            boolean pd = dispatched[0];
             SystemClock.sleep(140);
             KeyEvent released = new KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, key, 0, 0,
                 device.getId(), 0, 0, src);
-            boolean pu = getUiAutomation().injectInputEvent(released, true);
+            runOnMainSync(() -> dispatched[1] = game.dispatchKeyEvent(released));
+            boolean pu = dispatched[1];
             out.append("key=").append(key).append(" down=").append(pd).append(" up=").append(pu).append("\n");
             success &= pd && pu;
             SystemClock.sleep(250);
         }
+        SystemClock.sleep(3000);
         result.putString("stream", out.toString());
         finish(success ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
     }
