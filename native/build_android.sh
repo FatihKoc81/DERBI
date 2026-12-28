@@ -46,6 +46,33 @@ if [[ "$(grep '^gradle_build/use_gradle_build=' "$PROJECT/export_presets.cfg" | 
   BDIR="$PROJECT/android/build"
   test -f "$BDIR/AndroidManifest.xml"
   cp "$PROJECT/prepare_tv_manifest.py" "$BDIR/derbi-tv-manifest.py"
+  # Activity hook uses the exact pinned Godot 4.5.1 Java API and keeps real device IDs.
+  APPDIR="$BDIR/src/com/godot/game"
+  test -f "$APPDIR/GodotApp.java"
+  cp "$PROJECT/android_tv/GamepadKeyRouter.java" "$APPDIR/GamepadKeyRouter.java"
+  python3 - "$APPDIR/GodotApp.java" <<'PYAPP'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+s = p.read_text()
+assert "public class GodotApp extends GodotActivity" in s
+assert "dispatchKeyEvent(" not in s
+at = s.rfind("}")
+assert at > 0
+hook = """
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        boolean audit = false;
+        String[] args = getIntent().getStringArrayExtra("command_line_params");
+        if (args != null) for (String arg : args) {
+            if ("--derbi-pad-audit".equals(arg)) audit = true;
+        }
+        if (GamepadKeyRouter.route(getGodot(), event, audit)) return true;
+        return super.dispatchKeyEvent(event);
+    }
+"""
+p.write_text(s[:at] + hook + s[at:])
+PYAPP
   python3 "$BDIR/derbi-tv-manifest.py" base "$BDIR/AndroidManifest.xml"
   # A drawable 320x180 px TV banner based only on existing DERBİ logo, not generic icon.
   mkdir -p "$BDIR/res/drawable-xhdpi"
