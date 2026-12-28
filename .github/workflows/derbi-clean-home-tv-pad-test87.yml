@@ -8,13 +8,14 @@ permissions:
   contents: read
 concurrency:
   group: derbi-clean-home-tv-pad-test87
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - name: Install exact Godot 4.5.1
         run: |
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
@@ -120,6 +121,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - name: Install exact Godot 4.5.1
         run: |
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
@@ -144,6 +146,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: actions/download-artifact@v4
         with:
           name: DERBI-CleanHome-Test87
@@ -183,6 +186,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - name: Install exact Godot and virtual display software renderer
         run: |
           curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
@@ -217,6 +221,7 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: actions/download-artifact@v4
         with:
           name: DERBI-CleanHome-Test87
@@ -253,6 +258,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: actions/download-artifact@v4
         with:
           name: DERBI-CleanHome-Test87
