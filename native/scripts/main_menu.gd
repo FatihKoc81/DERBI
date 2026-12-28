@@ -1209,6 +1209,15 @@ func _input(e: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_close_duo()
 		return
+	# Consume a real B/Back press immediately, not only in the frame poll.
+	# Slow TV render frames can receive down/up together. The existing guard
+	# prevents a single press from cascading through multiple pages.
+	if not (updater and updater.is_open()) and e.is_action_pressed("ui_cancel") and not e.is_echo() and cur_page != "main":
+		get_viewport().set_input_as_handled()
+		duo_back_guard = true
+		GS.save()
+		show_page("forma" if pages["plan"].visible else ("teams" if pages["forma"].visible else (taktik_don if pages["tactics"].visible else (sec_don if pages["sec"].visible else "main"))))
+		return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		sec_kolla = false
 	elif e is InputEventJoypadButton or e is InputEventJoypadMotion or e is InputEventKey:
