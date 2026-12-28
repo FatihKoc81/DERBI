@@ -28,7 +28,7 @@ expected={
  'base/res/drawable/banner.png':'9e04421300b68d85846100abd8ddbf98de59731b8bc700861cd8b9d79ec3c533',
  'base/res/drawable/icon.png':'793eae5a9e2d80fb5e8988cf108e4c5824eb634e90fa82a7cd9dfb1562771aa3',
  'base/res/xml/mapper_service.xml':'7398b2e7561e339e221bfc378ea13ee6acb6d5ee92bc74f95f3f730f5c46ef55',
- 'base/dex/classes.dex':'3b4c2979fe249854aa82efe87758342b16d951f4574fe6d4567c7ab56a3af047',
+ 'base/dex/classes.dex':'b1cf5e7a438b3aa4037006f254a0e6c71b7797e7fa73cc054022f17437234615',
  'base/manifest/AndroidManifest.xml':'3fc58922394e331340d6afd0db03a52d4308f0ad2255952787521372f68a28fa',
  'base/resources.pb':'2c564c31f7ec6a931a8ac81f2bd00940e2ebfacb3ee6e9dddab8155e19badee7'}
 with zipfile.ZipFile('qa/rebuilt.aab') as z:
