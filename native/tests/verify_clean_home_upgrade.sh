@@ -8,7 +8,7 @@ old_uid="$(adb shell pm list packages -U "$pkg" | grep "$pkg" | tr -d '\r')"
 old_time="$(adb shell dumpsys package "$pkg" | grep -m1 'firstInstallTime=' | tr -d '\r')"
 test -n "$old_uid"; test -n "$old_time"
 adb install -r DERBI-Test.apk
-test "$(adb shell dumpsys package "$pkg" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1 | tr -d '\r')" = 86
+test "$(adb shell dumpsys package "$pkg" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1 | tr -d '\r')" = 87
 test "$old_uid" = "$(adb shell pm list packages -U "$pkg" | grep "$pkg" | tr -d '\r')"
 test "$old_time" = "$(adb shell dumpsys package "$pkg" | grep -m1 'firstInstallTime=' | tr -d '\r')"
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
@@ -18,7 +18,7 @@ adb shell dumpsys activity activities | grep -E "ResumedActivity.*$pkg|mResumedA
 adb exec-out screencap -p > native-gamepad-plus.png
 adb logcat --pid="$pid" -d > native-gamepad-plus.log
 ! grep -E 'FATAL EXCEPTION|SCRIPT ERROR|Parse Error' native-gamepad-plus.log
-echo "NATIVE TEST 84->86 UPGRADE PASS"
+echo "NATIVE TEST 84->87 UPGRADE PASS"
 
 # Exercise a genuinely clean app launch on this disposable CI Android emulator.
 adb shell am force-stop "$pkg"
