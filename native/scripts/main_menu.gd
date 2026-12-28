@@ -21,7 +21,6 @@ var update_btn: Button
 var _confirm := ""            # "YENİ LİG" gibi geri alınamaz işlem için ikinci basış
 var logo_big: TextureRect
 var logo_small: TextureRect
-var profile: Control
 var home_bg: TextureRect
 var home_fill: TextureRect
 var home_info: Control
@@ -179,6 +178,9 @@ func _ready() -> void:
 	home_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	home_bg.stretch_mode = TextureRect.STRETCH_SCALE
 	home_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var clean_header := ShaderMaterial.new()
+	clean_header.shader = preload("res://shaders/home_clean_header.gdshader")
+	home_bg.material = clean_header
 	layer.add_child(home_bg)
 	get_viewport().size_changed.connect(_layout_home)
 	# Menü düzeni 1920 genişliğe göre çizilir; geniş (20:9) ekranda ortalanır
@@ -206,12 +208,6 @@ func _ready() -> void:
 	logo_small.position = Vector2(40, 16)
 	logo_small.size = Vector2(150, 150)
 	ui.add_child(logo_small)
-	profile = Control.new()
-	profile.position = Vector2(40, 34)
-	profile.size = Vector2(440, 96)
-	profile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ui.add_child(profile)
-	profile.draw.connect(_draw_profile)
 	chips = HBoxContainer.new()
 	chips.add_theme_constant_override("separation", 14)
 	chips.anchor_left = 1
@@ -287,7 +283,6 @@ func show_page(name: String) -> void:
 		home_fill.visible = name == "main"
 	if logo_big:
 		logo_big.visible = false
-		profile.visible = false
 		logo_small.visible = name not in ["main", "teams", "forma", "plan", "squad", "sec"]
 		chips.visible = name in ["league", "cup"]
 	if name == "main":
@@ -488,32 +483,9 @@ func _draw_home_info() -> void:
 	var f := ThemeDB.fallback_font
 	var lg: Dictionary = GS.league
 	var ti: int = int(lg.team) if not lg.is_empty() else GS.home_team
+	# Home header has only the selected team's badge and name. No status or stat chips.
 	UiArt.crest(c, o + Vector2(190, 56) * sc, 60.0 * sc, ti, false)
-	c.draw_string(f, o + Vector2(235, 51) * sc, Teams.ad_buyuk(ti), HORIZONTAL_ALIGNMENT_LEFT, 260.0 * sc, int(24 * sc), Color.WHITE)
-	var sub := "ÇEVRİMDIŞI  •  KARİYER"
-	if not lg.is_empty():
-		sub = "SEZON %d  •  %d. SIRA" % [int(lg.season), Competition.position_of(lg, ti)]
-	c.draw_circle(o + Vector2(242, 72) * sc, 4.5 * sc, Color(0.25, 0.95, 0.35))
-	c.draw_string(f, o + Vector2(257, 79) * sc, sub, HORIZONTAL_ALIGNMENT_LEFT, 240.0 * sc, int(18 * sc), Color(0.9, 0.93, 1.0))
-	var chip := [["REKOR: %dG %dB %dM" % [GS.wins, GS.draws, GS.losses], 1170.0, 190.0],
-		["GOL: %d - %d" % [GS.goals_for, GS.goals_against], 1445.0, 125.0],
-		["KUPALAR: %d" % (int(GS.trophies.lig) + int(GS.trophies.kupa)), 1652.0, 125.0]]
-	for it in chip:
-		c.draw_string(f, o + Vector2(it[1], 55) * sc, it[0], HORIZONTAL_ALIGNMENT_LEFT, float(it[2]) * sc, int(21 * sc), Color.WHITE)
-
-func _draw_profile() -> void:
-	var c := profile
-	var lg: Dictionary = GS.league
-	var ti: int = int(lg.team) if not lg.is_empty() else GS.home_team
-	UiArt.glass(c, Rect2(Vector2.ZERO, c.size), 48, Color(0.05, 0.09, 0.2, 0.85), Color(0.02, 0.04, 0.1, 0.9), Color(0.5, 0.7, 1.0, 0.35))
-	UiArt.crest(c, Vector2(48, 48), 70, ti, false)
-	var f := ThemeDB.fallback_font
-	c.draw_string(f, Vector2(96, 42), Teams.ad_buyuk(ti), HORIZONTAL_ALIGNMENT_LEFT, 330, 26, Color.WHITE)
-	var sub := "ÇEVRİMDIŞI  •  KARİYER"
-	if not lg.is_empty():
-		sub = "SEZON %d  •  %d. SIRA" % [int(lg.season), Competition.position_of(lg, ti)]
-	c.draw_circle(Vector2(104, 66), 6, Color(0.3, 0.9, 0.45))
-	c.draw_string(f, Vector2(118, 74), sub, HORIZONTAL_ALIGNMENT_LEFT, 310, 20, Color(0.75, 0.85, 1.0))
+	c.draw_string(f, o + Vector2(235, 65) * sc, Teams.ad_buyuk(ti), HORIZONTAL_ALIGNMENT_LEFT, 322.0 * sc, int(26 * sc), Color.WHITE)
 
 func _chip(text: String, col: Color) -> void:
 	var p := PanelContainer.new()
@@ -538,8 +510,6 @@ func _refresh_info() -> void:
 	if tiles.is_empty():
 		return
 	tiles["quick"].get_meta("status").text = "Hemen sahaya çık"
-	if profile:
-		profile.queue_redraw()
 	if home_info:
 		home_info.queue_redraw()
 	var lg: Dictionary = GS.league
