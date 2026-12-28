@@ -48,3 +48,5 @@ jobs:
         with:
           name: f-kol-v4-evidence-${{ matrix.api }}-${{ matrix.target }}
           path: diagnostics/f-kol-play/mapper-evidence/
+
+# Retest exact production bundle; fix QA dialog selection only.
