@@ -1102,7 +1102,9 @@ func _sec_liste() -> void:
 	var pg: Control = pages["sec"]
 	var sag: Control = pg.get_meta("sag")
 	for ch in sag.get_children():
-		sag.remove_child(ch)
+		# Eski sekme kendi dokunma olayını bitirene kadar ağaçta kalsın.
+		# Hemen kaldırılırsa Godot 4.5 olay işleme sırasında can_process hatası verir.
+		if ch is Control: ch.hide()
 		ch.queue_free()
 	var ub: Array = pg.get_meta("ulkeler")
 	var ulke: Dictionary = Ligler.ulkeler[sec_ulke]
