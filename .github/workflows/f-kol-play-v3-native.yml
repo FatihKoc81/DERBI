@@ -2,7 +2,7 @@ name: F KOL Play consent and Android TV test
 on:
   push:
     branches: [verify/f-kol-play-v3]
-    paths: [.github/workflows/f-kol-play-v3-native.yml]
+    paths: [.github/workflows/f-kol-play-v3-native.yml, diagnostics/f-kol-play/verify-v3.sh]
 permissions:
   contents: read
 jobs:
