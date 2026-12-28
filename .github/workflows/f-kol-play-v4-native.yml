@@ -13,6 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {api: 28, target: android-tv, arch: x86, profile: tv_1080p, physical: 0}
+          - {api: 31, target: android-tv, arch: x86, profile: tv_1080p, physical: 0}
           - {api: 32, target: google_apis, arch: x86_64, profile: pixel_5, physical: 1}
           - {api: 24, target: google_apis, arch: x86_64, profile: pixel, physical: 0}
     env:
