@@ -2,7 +2,7 @@ name: Foreground gamepad diagnostics native TV smoke test
 on:
   push:
     branches: [verify/w5g-foreground-diagnostic]
-    paths: [.github/workflows/w5g-foreground-diagnostic.yml]
+    paths: [.github/workflows/w5g-foreground-diagnostic.yml, diagnostics/gamepad/verify.sh]
 permissions:
   contents: read
 jobs:
