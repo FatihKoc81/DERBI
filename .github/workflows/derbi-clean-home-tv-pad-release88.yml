@@ -1,0 +1,122 @@
+name: DERBI 3.40.8 Test88 exact publication
+on:
+  push:
+    branches: ["candidate/derbi-clean-home-tv-pad-88"]
+    paths: [".github/workflows/derbi-clean-home-tv-pad-release88.yml"]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: derbi-permanent-test
+  cancel-in-progress: false
+jobs:
+  publish-test-only:
+    if: github.repository == 'FatihKoc81/DERBI' && github.ref == 'refs/heads/candidate/derbi-clean-home-tv-pad-88' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify exact immutable signed build and all gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          changes="$(gh api repos/FatihKoc81/DERBI/compare/c296804a9787379523af28a59151c507a83b107c...$GITHUB_SHA --jq '.files[].filename' | sort)"
+          test "$changes" = ".github/workflows/derbi-clean-home-tv-pad-release88.yml"
+          API="https://api.github.com/repos/FatihKoc81/DERBI/actions"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/52300484826" > run.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/52300484826/jobs" > jobs.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/artifacts/18053260118" > artifact.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/52302561911" > pad-run.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/52302561911/jobs" > pad-jobs.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/52303206558" > tv-run.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/52303206558/jobs" > tv-jobs.json
+          python - <<'PY'
+          import json
+          r=json.load(open("run.json"))
+          assert r["head_sha"]=="c296804a9787379523af28a59151c507a83b107c"
+          # Main CI native GPU fixture was software-Vulkan limited and original digital
+          # fixture used unmapped Linux BTN_DPAD; exact-byte supplemental gates below.
+          assert r["status"]=="completed"
+          jobs={j["name"]:j["conclusion"] for j in json.load(open("jobs.json"))["jobs"]}
+          assert all(jobs.get(n)=="success" for n in ("build","regression","home-visual","native-upgrade")), jobs
+          pr=json.load(open("pad-run.json"))
+          assert pr["head_sha"]=="8d172d473ba97414fa1ba350595818070abc6b8f" and pr["status"]=="completed"
+          assert any(j["id"]==161752802724 and j["name"]=="native-pad" and j["conclusion"]=="success" for j in json.load(open("pad-jobs.json"))["jobs"])
+          tr=json.load(open("tv-run.json"))
+          assert tr["head_sha"]=="298ed2e02b0279216ca80108a5ef62526e8f268c" and tr["status"]=="completed"
+          assert any(j["id"]==161754948599 and j["name"]=="native-tv-no-vulkan (28)" and j["conclusion"]=="success" for j in json.load(open("tv-jobs.json"))["jobs"])
+          a=json.load(open("artifact.json"))
+          assert a["id"]==18053260118 and a["digest"]=="sha256:2639fce7bef36764f86dc271099011cc1e9343e27232f5580f3ab47287e55aae"
+          assert a["workflow_run"]["head_sha"]==r["head_sha"] and a["workflow_run"]["id"]==r["id"]
+          PY
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/artifacts/18053260118/zip" -o signed.zip
+          echo "2639fce7bef36764f86dc271099011cc1e9343e27232f5580f3ab47287e55aae  signed.zip" | sha256sum -c -
+          unzip -oq signed.zip
+          echo "bee7b8f58c6e51840740b3fbdb1c162533fa9164b451c69423e76f1157c088d1  DERBI-Test.apk" | sha256sum -c -
+          grep -F 'certificate SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0' cert.txt
+          grep -F "name='com.derbi.mobile.test' versionCode='88' versionName='3.40.8'" package.txt
+          for mode in fresh restart legacy; do grep -F "DERBI GRAPHICS VALIDATION OK: $mode" "graphics-$mode.log"; done
+          cp DERBI-Test.apk DERBI-3.40.8-Test.apk
+      - name: Verify stable feed and immutable predecessor unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "${API}derbi-test-latest" > prior.json
+          python -c 'import json;d=json.load(open("prior.json")); assert "versionCode=84" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:2ea8fb5f2049a0a09c399ce4468719e4fa0a10322cc13527632631d18d52651c")]'
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "${API}derbi-test-3.40.4-v84" > rollback.json
+          python -c 'import json;d=json.load(open("rollback.json")); assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-3.40.4-Test.apk","sha256:2ea8fb5f2049a0a09c399ce4468719e4fa0a10322cc13527632631d18d52651c")]'
+          curl --proto '=https' --proto-redir '=https' -fsSL --retry 4 --max-time 180 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-latest/DERBI-Test.apk -o stable-before.apk
+          echo "2ea8fb5f2049a0a09c399ce4468719e4fa0a10322cc13527632631d18d52651c  stable-before.apk" | sha256sum -c -
+          test "$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -o /dev/null -w '%{http_code}' "${API}derbi-test-3.40.8-v88")" = 404
+      - name: Publish immutable exact signed Test APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derbi-test-3.40.8-v88
+          target_commitish: c296804a9787379523af28a59151c507a83b107c
+          name: DERBİ 3.40.8 Test APK — TV, Gamepad ve Sade Ana Sayfa
+          body: "Test only. com.derbi.mobile.test versionCode=88. Original Test certificate. Ana sayfa üst REKOR/GOL/KUPALAR kaldırıldı; sol üst takım arması/adı. Android TV Leanback launcher ve banner; destekli Vulkan korunur, gerekirse GL. Gerçek stok Android TV API28 ana ekranından normal açılış ve kumanda ile ayarlar geçildi; API31 emülatörde Vulkan görüntü sınırlaması; fiziksel TCL doğrulanmadı. Standart, dijital ve karma kaynaklı Android gamepad tüm 16 eylem ve gerçek maç pası/depar/penaltı testleri geçti. Yeni kurulum DÜŞÜK grafik; kayıtlı tercihler korunur. Signed source c296804a9787379523af28a59151c507a83b107c. No Play changes."
+          prerelease: true
+          make_latest: false
+          files: DERBI-3.40.8-Test.apk
+          fail_on_unmatched_files: true
+      - name: Verify immutable public APK and compare predecessor again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status=$(curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 4 --retry-all-errors --max-time 180 "https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.40.8-v88/DERBI-3.40.8-Test.apk" -o immutable.apk --write-out '%{http_code}')
+          test "$status" = 200
+          cmp immutable.apk DERBI-Test.apk
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/derbi-test-latest" > prior.json
+          python -c 'import json;d=json.load(open("prior.json")); assert "versionCode=84" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:2ea8fb5f2049a0a09c399ce4468719e4fa0a10322cc13527632631d18d52651c")]'
+      - name: Advance only dedicated Test updater channel
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: derbi-test-latest
+          target_commitish: c296804a9787379523af28a59151c507a83b107c
+          name: DERBİ 3.40.8 Test APK — TV, Gamepad ve Sade Ana Sayfa
+          body: "Test only. com.derbi.mobile.test versionCode=88. Original Test certificate. Ana sayfa üst REKOR/GOL/KUPALAR kaldırıldı; sol üst takım arması/adı. Android TV Leanback launcher ve banner; destekli Vulkan korunur, gerekirse GL. Gerçek stok Android TV API28 ana ekranından normal açılış ve kumanda ile ayarlar geçildi; API31 emülatörde Vulkan görüntü sınırlaması; fiziksel TCL doğrulanmadı. Standart, dijital ve karma kaynaklı Android gamepad tüm 16 eylem ve gerçek maç pası/depar/penaltı testleri geçti. Yeni kurulum DÜŞÜK grafik; kayıtlı tercihler korunur. Signed source c296804a9787379523af28a59151c507a83b107c. No Play changes."
+          prerelease: true
+          make_latest: false
+          files: DERBI-Test.apk
+          fail_on_unmatched_files: true
+      - name: Verify stable public APK matches signed bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verified=false
+          for attempt in $(seq 1 12); do
+            if status=$(curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --max-time 120 "https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-latest/DERBI-Test.apk" -o stable.apk --write-out '%{http_code}') &&
+              test "$status" = 200 && cmp -s stable.apk DERBI-Test.apk &&
+              curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/derbi-test-latest" > stable.json &&
+              python -c 'import json;d=json.load(open("stable.json")); assert "versionCode=88" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:bee7b8f58c6e51840740b3fbdb1c162533fa9164b451c69423e76f1157c088d1")]'; then
+              verified=true
+              break
+            fi
+            sleep 5
+          done
+          test "$verified" = true
+          sha256sum stable.apk
