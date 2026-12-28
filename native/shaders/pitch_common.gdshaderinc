@@ -1,5 +1,6 @@
-// Saha (3.34): kareli biçilmiş, eşit aydınlanan parlak çim; aşınma ve çizgiler hazır dokudan (tools/textures/saha_tribun.py).
-// Işık hesabı yok (unshaded): ekranda görülen renk doğrudan buradaki renktir.
+// Çatı gölgesi ve çim rengi, saha ve oyuncuların düşen gölgeleri arasında paylaşılır.
+#include "res://shaders/roof_shadow.gdshaderinc"
+uniform float flood = 0.0;
 uniform float half_x = 54.0;
 uniform float half_z = 35.0;
 uniform vec3 acik : source_color = vec3(0.404, 0.63, 0.267);
@@ -21,14 +22,24 @@ vec3 cim_rengi(vec2 p, out float L, out vec4 na, out vec4 nb) {
 	float f = abs(fract(u * 0.5 + 0.25) - 0.5) * 2.0;
 	float w = 0.03 + fwidth(u) * 0.8;
 	float s = smoothstep(0.5 - w, 0.5 + w, f);
-	float uz = smoothstep(14.0, -26.0, p.y);
+	float uz = 1.0 - smoothstep(-26.0, 14.0, p.y);
 	vec3 col = mix(koyu, acik, mix(0.5, s, mix(0.92, 0.3, uz)));
-	col *= mix(1.05, 0.86, uz);
+	// Çapraz biçim izleri ve projektör dağılımı. Pikseller arasında rastgelelik yok.
+	float cross_cut = smoothstep(0.44, 0.56, abs(fract((p.y + 0.18 * na.g) / 11.65 + 0.25) - 0.5) * 2.0);
+	col *= mix(1.02, 0.91, uz) * (0.968 + 0.064 * cross_cut);
+	vec2 field = p / vec2(54.0, 35.0);
+	float falloff = 1.0 - smoothstep(0.48, 1.56, dot(field, field));
+	vec2 rig = abs(field) - vec2(0.55, 0.44);
+	float coverage = max(0.0, 1.0 - dot(rig, rig) * 2.25);
+	float light = 0.86 + 0.10 * falloff + 0.12 * coverage;
+	col *= mix(vec3(1.0), vec3(0.958, 1.0, 1.006) * light, flood);
 	float yakin = 1.0 - smoothstep(0.012, 0.09, aa);
 	col *= 1.0 + (na.r - 0.5) * 0.2 + (na.g - 0.5) * 0.1 + (nb.g - 0.5) * 0.12 + ((nb.b - 0.5) * 0.16 + (nb.a - 0.5) * 0.12) * (0.35 + 0.65 * yakin);
 	if (yakin > 0.0) {
 		vec4 nc = texture(cim, p * vec2(1.9, 1.7));
-		col *= 1.0 + ((nc.b - 0.5) * 0.34 + (nc.a - 0.5) * 0.34) * yakin;
+		float blades = (nc.b - 0.5) * 0.47 + (nc.a - 0.5) * 0.43;
+		col *= 1.0 + blades * yakin;
+		col += vec3(0.048, 0.054, 0.020) * smoothstep(0.58, 0.91, nc.a) * yakin;
 	}
 	vec2 q = abs(p);
 	vec3 mp = texture(saha, q / vec2(61.44, 42.24), -1.6).rgb;
@@ -44,5 +55,8 @@ vec3 cim_rengi(vec2 p, out float L, out vec4 na, out vec4 nb) {
 	d += 0.012; d -= clamp(fd * 0.9 - 0.06, 0.0, 0.2);             // uzakta en az bir piksel kalın: kesik kesik görünmez
 	L = (1.0 - smoothstep(-min(fd, 0.18), min(fd, 0.18), d)) * mix(1.0, 0.82, smoothstep(0.08, 0.25, fd)) * min(1.0, 0.3 / fd) * step(q.x, 60.0) * step(q.y, 41.5);
 	L *= 0.94 + 0.08 * nb.g;
-	return mix(col, cizgi, L * 0.96);
+	float shade = roof_shadow(vec3(p.x, 0.0, p.y));
+	vec3 tint = roof_tint(shade);
+	if (!OUTPUT_IS_SRGB) tint *= mix(vec3(1.0), tint, 0.55);
+	return mix(col, cizgi, L * 0.96) * tint;
 }

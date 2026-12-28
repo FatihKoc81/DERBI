@@ -225,8 +225,8 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	sun.light_color = [Color(1.0, 0.97, 0.9), Color(1.0, 0.9, 0.78), Color(0.98, 0.99, 1.0)][t]
 	sun.light_energy = [1.35, 1.25, 1.25][t] * (0.85 if rain else 1.0)
 	fill.rotation_degrees = Vector3(-32, -20, 0)
-	fill.light_color = Color(0.95, 0.97, 1.0)
-	fill.light_energy = 0.75
+	fill.light_color = Color(0.86, 0.92, 1.0) if t == 2 else Color(0.95, 0.975, 1.0)
+	fill.light_energy = 0.91 if t == 2 else 0.68
 	sun.shadow_enabled = real_sun_shadow(q)
 	sun.shadow_opacity = 0.8 if t != 2 else 0.7
 	sun.shadow_blur = 1.2
@@ -236,7 +236,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	root.add_child(fill)
 	# 3.3: çatı gölgesi için güneş yönü (ışık -Z yönünde gider; güneşe doğru +Z)
 	var to_sun := Basis.from_euler(sun.rotation).z.normalized()
-	var roof_k := 0.0      # 3.34: sahada çatı gölgesi yok
+	var roof_k: float = [0.61, 0.45, 0.0][t] * (0.26 if rain else 1.0)
 	RenderingServer.global_shader_parameter_set("sun_g", Vector4(to_sun.x, to_sun.y, to_sun.z, roof_k))
 	out["sun"] = sun
 	out["env"] = env
@@ -260,11 +260,12 @@ static func saha_renk(mat: ShaderMaterial) -> void:
 	var t := tod()
 	mat.set_shader_parameter("cim", load("res://assets/saha/cim.png"))
 	mat.set_shader_parameter("saha", load("res://assets/saha/saha.png"))
+	mat.set_shader_parameter("flood", [0.0, 0.46, 1.0][t])
 	var k := 0.84 if rain else 1.0
-	mat.set_shader_parameter("acik", ([Color(0.31, 0.56, 0.23), Color(0.31, 0.525, 0.225), Color(0.275, 0.53, 0.23)][t] as Color) * k)
-	mat.set_shader_parameter("koyu", ([Color(0.24, 0.47, 0.185), Color(0.24, 0.435, 0.18), Color(0.205, 0.435, 0.185)][t] as Color) * k)
+	mat.set_shader_parameter("acik", ([Color(0.305, 0.59, 0.285), Color(0.315, 0.568, 0.254), Color(0.255, 0.56, 0.295)][t] as Color) * k)
+	mat.set_shader_parameter("koyu", ([Color(0.229, 0.497, 0.227), Color(0.228, 0.465, 0.204), Color(0.175, 0.456, 0.232)][t] as Color) * k)
 	mat.set_shader_parameter("koyuluk", koyult(0.5))      # yalnız oyuncu gölgesi okur
-	mat.set_shader_parameter("dis", ([Color(0.45, 0.6, 0.22), Color(0.44, 0.55, 0.22), Color(0.385, 0.55, 0.205)][t] as Color) * k)
+	mat.set_shader_parameter("dis", ([Color(0.28, 0.50, 0.24), Color(0.28, 0.44, 0.20), Color(0.17, 0.39, 0.21)][t] as Color) * k)
 
 static func _goal(root: Node3D, side: float) -> ShaderMaterial:
 	var white := _m(Color(0.97, 0.97, 0.97), 0.25, 0.15)
@@ -385,7 +386,7 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	stand_mat.set_shader_parameter("away_a", away_a)
 	stand_mat.set_shader_parameter("away_b", away_b)
 	stand_mat.set_shader_parameter("away_x", -(A0 - 3.0))
-	stand_mat.set_shader_parameter("light_k", koyult([1.0, 0.92, 0.95][t]))
+	stand_mat.set_shader_parameter("light_k", koyult([0.93, 0.82, 0.74][t]))
 	gr.instance(root, stand_mat)
 	var bm := ShaderMaterial.new()
 	bm.shader = load("res://shaders/basamak.gdshader")
@@ -403,7 +404,7 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	rmat.set_shader_parameter("c2", home_b)
 	rmat.set_shader_parameter("style", 1.0)
 	rmat.set_shader_parameter("speed", 0.12)
-	rmat.set_shader_parameter("bright", 0.85 if t == 0 else 1.5)
+	rmat.set_shader_parameter("bright", 0.78 if t == 0 else 0.90)
 	rib.instance(root, rmat)
 	out["ribbon"] = rmat
 	# VIP camları (en üst sıra ile çatı arası)
@@ -515,7 +516,7 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	var cm := ShaderMaterial.new()
 	cm.shader = load("res://shaders/crowd.gdshader")
 	cm.set_shader_parameter("atlas", load("res://assets/saha/seyirci.png"))
-	cm.set_shader_parameter("light_k", koyult([1.05, 0.96, 1.0][tod()]))
+	cm.set_shader_parameter("light_k", koyult([0.98, 0.86, 0.81][tod()]))
 	var mms := []
 	for k in 2:
 		var sira: Array = uz if k == 0 else yn
@@ -693,6 +694,7 @@ static func _roof(root: Node3D, q: int, out: Dictionary) -> void:
 static func _pano_mat(sira: float, akis := 0.0) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://shaders/pano.gdshader")
+	m.set_shader_parameter("parlak", 0.78 if tod() == 2 else 0.91)
 	m.set_shader_parameter("atlas", load("res://assets/saha/pano.png"))
 	m.set_shader_parameter("sira", sira)
 	m.set_shader_parameter("sonra", sira)

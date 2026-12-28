@@ -59,9 +59,14 @@ void fragment(){
 	float fw = fwidth(m) + 0.002;
 	float b = smoothstep(0.945 - fw, 0.945 + fw, m);
 	float h = smoothstep(0.915 - fw, 0.915 + fw, m) - b;
-	vec3 col = mix(vec3(0.93, 0.93, 0.92), vec3(0.05, 0.06, 0.1), b);
+	// İnce panel ekleri yakında belirgin, yayın mesafesinde top beyaz kalır.
+	float far_ball = smoothstep(0.012, 0.1, fwidth(m));
+	float seam = (1.0 - smoothstep(0.001, 0.004 + fw, abs(m - 0.904))) * (1.0 - far_ball);
+	vec3 col = mix(vec3(0.96, 0.965, 0.965), vec3(0.03, 0.052, 0.11), b * (1.0 - far_ball * 0.52));
+	col *= 1.0 - seam * 0.26;
 	col = mix(col, vec3(0.1, 0.5, 0.62), h * 0.55);
 	ALBEDO = col;
+	EMISSION = col * far_ball * 0.34;
 	ROUGHNESS = mix(0.38, 0.12, wet);
 	SPECULAR = mix(0.55, 0.8, wet);
 }

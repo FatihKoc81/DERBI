@@ -3,7 +3,6 @@ render_mode unshaded, shadows_disabled, cull_disabled;
 // Oyuncunun yere düşen tek, net gölgesi (3.34): gövdenin ağı ışık yönünde yere yatırılır; üst üste gelen parçalar iki kez
 // kararmasın diye saydam değil, sahanın kendi rengi koyulaştırılarak çizilir. Gölge haritası gerekmez.
 #include "res://shaders/pitch_common.gdshaderinc"
-global uniform vec4 sun_g;
 uniform float koyuluk = 0.5;
 uniform float boy = 1.0;                                  // gece projektör ışığı tepeden gelir: kısa ve açık gölge
 void vertex() {

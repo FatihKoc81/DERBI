@@ -26,7 +26,7 @@ var _knob: Panel
 var _stick_base: Panel
 var _btns := {}
 var _attacking := true
-const SKOR_H := 36
+const SKOR_H := 52
 var kunye: Control                 # 3.36: altta iki oyuncu künyesi (sen solda, rakip sağda): arma, numara, soyadı, kondisyon
 var _kun := [null, null]
 const STICK_HOME := Vector2(324, 804)
@@ -44,6 +44,7 @@ var tag: Control                 # kontrol edilen oyuncunun üstünde: ad + kond
 var _sub_pick: Footballer = null
 var _tidx := [0, 1]               # kulüp sırası (arma çizimi için)
 var bug_box: HBoxContainer
+var passing_mark: Control
 var guc: Control                 # vuruş gücü (oyuncunun ayağının altında)
 var duo_tag: Label
 var duo_wait: PanelContainer
@@ -85,60 +86,48 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs:
 		_tidx = [gs.home_team, gs.away_team]
-	# Skor tabelası (3.36, sol üst): iki satırlık küçük kutu, altında saat; solunda DERBİ işareti (kendi tasarımımız)
+	# Tek satırlı yayın skoru. Forma şeridi ve arma aynı tarafta kalır.
+	var ink := Color(0.035, 0.061, 0.109, 0.94)
+	var mint := Color(0.2, 0.98, 0.77)
 	var bug := HBoxContainer.new()
-	bug.position = Vector2(110, 26)
+	bug.position = Vector2(104, 32)
 	bug.add_theme_constant_override("separation", 0)
+	bug.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bug)
 	bug_box = bug
-	var isaret := PanelContainer.new()
-	isaret.add_theme_stylebox_override("panel", _sb(Color(0.05, 0.62, 0.42), 0))
-	isaret.custom_minimum_size = Vector2(46, 0)
-	var isc := Control.new()
-	isc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	isaret.add_child(isc)
-	isc.draw.connect(func(): _derbi_isareti(isc, Rect2(Vector2(7, isc.size.y * 0.5 - 15), Vector2(32, 29)), Color.WHITE))
-	bug.add_child(isaret)
-	var sut := VBoxContainer.new()
-	sut.add_theme_constant_override("separation", 0)
-	bug.add_child(sut)
-	for side in 2:
-		var t: Dictionary = home if side == 0 else away
-		var sat := HBoxContainer.new()
-		sat.add_theme_constant_override("separation", 0)
-		sut.add_child(sat)
-		var serit := ColorRect.new()
-		serit.color = t.shirt
-		serit.custom_minimum_size = Vector2(7, SKOR_H)
-		sat.add_child(serit)
-		var ad := _cell(sat, t.short, Color(0.05, 0.065, 0.11, 0.93), 84)
-		sat.add_child(_flag(t, side))
-		var sk := _cell(sat, "0", Color(0.05, 0.065, 0.11, 0.93), 44)
-		sk.add_theme_font_override("font", load("res://assets/fonts/InterDisplay-Bold.otf"))
-		for l in [ad, sk]:
-			l.add_theme_font_size_override("font_size", 27)
-			l.add_theme_constant_override("outline_size", 0)
-		if side == 0:
-			home_lbl = ad
-			score_lbl = sk
-		else:
-			away_lbl = ad
-			away_score_lbl = sk
-	var cp := PanelContainer.new()
-	cp.add_theme_stylebox_override("panel", _sb(Color(0.93, 0.95, 0.97, 0.95), 0))
-	cp.custom_minimum_size = Vector2(0, 30)
-	sut.add_child(cp)
-	clock_lbl = _label(cp, "00:00", 22, Color(0.05, 0.07, 0.12))
-	clock_lbl.add_theme_constant_override("outline_size", 0)
-	clock_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	clock_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# Uzatma: saatin yanında "+3:12" ve dördüncü hakem tabelası "+4"
-	extra_lbl = _label(root, "", 24, Color(1, 1, 1))
-	extra_lbl.position = Vector2(110 + 46 + 175 + 12, 26 + SKOR_H * 2)
-	added_lbl = _label(root, "", 26, Color(0.3, 1.0, 0.4))
-	added_lbl.add_theme_stylebox_override("normal", _sb(Color(0.02, 0.02, 0.03, 0.9), 6, Color(0.3, 1.0, 0.4, 0.8), 2))
-	added_lbl.position = Vector2(110 + 46 + 175 + 14, 34)
+	clock_lbl = _cell(bug, "00:00", ink, 110, mint)
+	var left := _strip(home.shirt)
+	left.custom_minimum_size = Vector2(7, SKOR_H)
+	bug.add_child(left)
+	bug.add_child(_flag(home, 0))
+	home_lbl = _cell(bug, home.short, ink, 76)
+	score_lbl = _cell(bug, "0", mint, 43, ink)
+	var sep := _cell(bug, "–", mint, 21, ink)
+	away_score_lbl = _cell(bug, "0", mint, 43, ink)
+	away_lbl = _cell(bug, away.short, ink, 76)
+	bug.add_child(_flag(away, 1))
+	var right := _strip(away.shirt)
+	right.custom_minimum_size = Vector2(7, SKOR_H)
+	bug.add_child(right)
+	for l in [clock_lbl, home_lbl, away_lbl, score_lbl, away_score_lbl, sep]:
+		l.add_theme_font_override("font", load("res://assets/fonts/InterDisplay-Bold.otf"))
+		l.add_theme_font_size_override("font_size", 32 if l == score_lbl or l == away_score_lbl else 27)
+		l.add_theme_constant_override("outline_size", 0)
+	# Uzatma süresi ve akan uzatma saati
+	added_lbl = _label(root, "", 24, ink)
+	added_lbl.add_theme_constant_override("outline_size", 0)
+	added_lbl.add_theme_stylebox_override("normal", _sb(Color(1.0, 0.8, 0.3), 1))
+	added_lbl.position = Vector2(104, 87)
 	added_lbl.visible = false
+	extra_lbl = _label(root, "", 24)
+	extra_lbl.position = Vector2(180, 86)
+	extra_lbl.add_theme_stylebox_override("normal", _sb(ink, 1))
+	extra_lbl.add_theme_constant_override("outline_size", 0)
+	passing_mark = Control.new()
+	passing_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	passing_mark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	passing_mark.draw.connect(_draw_pass_mark)
+	root.add_child(passing_mark)
 	# Olay kartları (sarı/kırmızı kart, oyuncu değişikliği) sol orta
 	event_box = VBoxContainer.new()
 	event_box.position = Vector2(110, 160)
@@ -598,7 +587,7 @@ func halftime_show(title: String, names: Array, score: Array, rows: Array) -> vo
 	create_tween().tween_property(half_panel, "modulate:a", 1.0, 0.35)
 	var hp := half_panel
 	hp.draw.connect(func():
-		var f := ThemeDB.fallback_font
+		var f := hp.get_theme_default_font()
 		var w := hp.size.x
 		UiArt.glass(hp, Rect2(Vector2.ZERO, hp.size), 22, Color(0.04, 0.08, 0.18, 0.93), Color(0.01, 0.02, 0.06, 0.95), Color(0.45, 0.65, 1.0, 0.45))
 		hp.draw_rect(Rect2(0, 0, w, 6), Color(0.95, 0.75, 0.15))
@@ -612,7 +601,7 @@ func halftime_show(title: String, names: Array, score: Array, rows: Array) -> vo
 		var cb: Color = _kit_col(1)
 		for i in rows.size():
 			var r: Array = rows[i]
-			var y := 250.0 + i * 62.0
+			var y := 238.0 + i * 62.0
 			hp.draw_string(f, Vector2(0, y + 20), str(r[0]).replace("i", "İ").to_upper(), HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.75, 0.82, 0.95))
 			hp.draw_string(f, Vector2(40, y + 22), str(r[3]), HORIZONTAL_ALIGNMENT_LEFT, 120, 26, Color.WHITE)
 			hp.draw_string(f, Vector2(w - 160, y + 22), str(r[4]), HORIZONTAL_ALIGNMENT_RIGHT, 120, 26, Color.WHITE)
@@ -620,9 +609,9 @@ func halftime_show(title: String, names: Array, score: Array, rows: Array) -> vo
 			var bw := w - 80.0
 			var fa := float(r[1]) / tot if float(r[1]) + float(r[2]) > 0.0 else 0.5
 			hp.draw_rect(Rect2(40, y + 34, bw, 10), Color(1, 1, 1, 0.08))
-			hp.draw_rect(Rect2(40, y + 34, bw * fa - 2, 10), ca)
-			hp.draw_rect(Rect2(40 + bw * fa + 2, y + 34, bw * (1.0 - fa) - 2, 10), cb)
-		hp.draw_string(f, Vector2(0, hp.size.y - 22), "İkinci yarı birazdan  •  PAS / A: geç", HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(1, 1, 1, 0.55)))
+			hp.draw_rect(Rect2(40, y + 34, maxf(0.0, bw * fa - 2), 10), ca)
+			hp.draw_rect(Rect2(40 + bw * fa + 2, y + 34, maxf(0.0, bw * (1.0 - fa) - 2), 10), cb)
+		hp.draw_string(f, Vector2(0, hp.size.y - 22), "Devam etmek için dokun veya A tuşuna bas", HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(1, 1, 1, 0.55)))
 
 func _kit_col(side: int) -> Color:
 	var c: Color = match_node.team_data[side].get("shirt", Color(0.3, 0.5, 1.0)) if match_node else Color(0.3, 0.5, 1.0)
@@ -680,13 +669,17 @@ var _cine := false
 ## 3.16.0: seremoni, gol sevinci ve tekrar yayın gibi temiz görünür: mini harita ve oyuncu kutuları gizli (her kare çağrılır).
 func cine(on: bool) -> void:
 	gec_btn.visible = match_node.state in ["intro", "replay"] and match_node.state_t > 0.6
-	bug_box.visible = not match_node.state in ["intro", "replay"]
+	bug_box.visible = match_node.state not in ["intro", "replay", "halftime", "fulltime", "et_break"]
 	if on == _cine:
 		return
 	_cine = on
 	radar.visible = not on and so_panel == null and match_node.GS.radar
-	touch_root.visible = touch_root.visible and not on
-	if not on:
+	if on:
+		_release_touch()
+		for c in [touch_root, tag, guc, power_bar, kunye, passing_mark, sayac, added_lbl, extra_lbl, duo_tag]:
+			if c: c.visible = false
+	else:
+		extra_lbl.visible = true
 		_apply_touch_visibility()
 
 func refresh(delta: float) -> void:
@@ -711,15 +704,40 @@ func refresh(delta: float) -> void:
 	_update_tag(m, c)
 	if m.local_two:
 		_update_duo_tag(m)
+	passing_mark.visible = m.preview_receiver != null and m.holder != null and m.preview_owner == m.holder and m.state == "play"
+	if passing_mark.visible: passing_mark.queue_redraw()
 	radar.queue_redraw()
 	_update_touch_labels(m)
+
+# Aynı kararın göstergesi. Ayak pasında alıcı, ara pasta ayrıca buluşma noktası.
+func _draw_pass_mark() -> void:
+	var m = match_node
+	if m == null or m.state != "play" or m.holder == null or m.holder != m.preview_owner: return
+	var rec: Footballer = m.preview_receiver
+	if not is_instance_valid(rec) or rec.sent_off or m._seat_value(m.holder.team, "charging") != m.preview_kind: return
+	var pt := _ekran(m.camera, rec.position)
+	if pt == Vector2.INF: return
+	var c := Color(1.0, 0.73, 0.18) if m.preview_danger else Color(0.38, 1.0, 0.85)
+	var back := Color(0.015, 0.034, 0.062, 0.83)
+	var radius := clampf(pt.distance_to(_ekran(m.camera, rec.position + Vector3.UP * 1.78)) * 0.41, 18.0, 46.0)
+	passing_mark.draw_set_transform(pt, 0.0, Vector2(1.0, 0.42))
+	for i in 2:
+		var a := PI * i + 0.19
+		passing_mark.draw_arc(Vector2.ZERO, radius, a, a + PI - 0.38, 24, back, 8, true)
+		passing_mark.draw_arc(Vector2.ZERO, radius, a, a + PI - 0.38, 24, c, 4, true)
+	passing_mark.draw_set_transform(Vector2.ZERO)
+	if m.preview_kind == "through_ball":
+		var meet := _ekran(m.camera, m.preview_point)
+		if meet != Vector2.INF and pt.distance_to(meet) > radius * 1.4:
+			passing_mark.draw_circle(meet, 9.0, back)
+			passing_mark.draw_circle(meet, 6.0, c)
 
 func _ekran(cam: Camera3D, wp: Vector3) -> Vector2:
 	return Vector2.INF if cam.is_position_behind(wp) else cam.unproject_position(wp)
 
 func _update_tag(m, c: Footballer) -> void:
 	var cam: Camera3D = m.camera
-	var oyun: bool = cam != null and m.state in ["play", "restart"]
+	var oyun: bool = cam != null and m.state in ["play", "restart"] and not _cine
 	var show: bool = oyun and c != null and not c.sent_off
 	var sp := _ekran(cam, c.position + Vector3(0, 2.02 * c.model.scale.y, 0)) if show else Vector2.INF
 	tag.visible = show and sp != Vector2.INF
@@ -776,23 +794,26 @@ func _process(delta: float) -> void:
 ## Künye: 300x40 yarı saydam kutu, üstünde kondisyon çizgisi, dış ucunda arma. Dokunmatik tuşlar açıkken sağdaki tuşların soluna kayar.
 func _kunye_ciz() -> void:
 	var f: Font = load("res://assets/fonts/InterDisplay-SemiBold.otf")
-	var w := 290.0
-	var y := kunye.size.y - 92.0
+	var w := 260.0
+	var y := kunye.size.y - 78.0
 	for i in 2:
 		var p: Footballer = _kun[i]
 		if p == null or not is_instance_valid(p):
 			continue
 		var x := 150.0 if i == 0 else kunye.size.x - 150.0 - w
 		if i == 1 and touch_root.visible:
-			x = kunye.size.x * 0.5 + 200.0
-		var r := Rect2(x, y, w, 40)
-		kunye.draw_rect(r, Color(0.03, 0.1, 0.09, 0.62))
+			x = kunye.size.x * 0.5 + 157.0
+			w = minf(252.0, kunye.size.x - 680.0 - x)
+		if w < 155.0: continue
+		var r := Rect2(x, y, w, 44)
+		kunye.draw_rect(r, Color(0.025, 0.05, 0.095, 0.78))
 		var st := clampf(p.stamina, 0.0, 1.0)
 		var sc := Color(0.1, 0.86, 0.78) if st > 0.45 else (Color(1.0, 0.76, 0.15) if st > 0.22 else Color(1.0, 0.32, 0.22))
 		kunye.draw_rect(Rect2(x, y, w, 5), Color(0, 0, 0, 0.45))
 		kunye.draw_rect(Rect2(x + (0.0 if i == 0 else w * (1.0 - st)), y, w * st, 5), sc)
-		var ad := "%d  %s" % [p.number, _soyad(p.pname).to_upper()] if i == 0 else "%s  %d" % [_soyad(p.pname).to_upper(), p.number]
-		kunye.draw_string(f, Vector2(x + 14, y + 32), ad, HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT, w - 28, 24, Color(1, 1, 1, 0.95))
+		var nm := _soyad(p.pname).replace("i", "İ").to_upper()
+		var ad := "%d   %s" % [p.number, nm] if i == 0 else "%s   %d" % [nm, p.number]
+		kunye.draw_string(f, Vector2(x + 14, y + 33), ad, HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT, w - 28, 22 if w < 200.0 else 24, Color(1, 1, 1, 0.95))
 		UiArt.crest(kunye, Vector2(x - 28 if i == 0 else x + w + 28, y + 21), 44, _tidx[p.team], false)
 
 func _draw_radar() -> void:
@@ -993,8 +1014,8 @@ func _draw_touch_btn(c: Control, i: int) -> void:
 	var col: Color = d[6]
 	var on := _btn_down.has(i)
 	var ctr := Vector2(r, r)
-	c.draw_circle(ctr, r - 2, Color(0.1, 0.13, 0.11, 0.56) if not on else Color(col.darkened(0.45), 0.8), true, -1.0, true)
-	c.draw_arc(ctr, r - 3, 0, TAU, 72, Color(col, 0.95), 3.5 if not on else 6.0, true)
+	c.draw_circle(ctr, r - 2, Color(0.025, 0.05, 0.095, 0.40) if not on else Color(col.darkened(0.45), 0.8), true, -1.0, true)
+	c.draw_arc(ctr, r - 3, 0, TAU, 72, Color(col, 0.75), 3.0 if not on else 6.0, true)
 	c.draw_arc(ctr, r - 8, 0, TAU, 72, Color(0, 0, 0, 0.22), 6.0, true)
 	if r >= 90:
 		for a in ([-PI * 0.5, 0.0, PI] if r > 110 else [-PI * 0.5]):
@@ -1004,7 +1025,7 @@ func _draw_touch_btn(c: Control, i: int) -> void:
 			c.draw_colored_polygon(PackedVector2Array([t - v * 13, t + v * 13, t + u * 10]), Color(col, 0.9))
 	var k: String = d[0] if _attacking else DEF_ICONS[i]
 	var n: int = IKON[k]
-	var s := r * (1.42 if r < 110 else 1.5)
+	var s := r * (1.27 if r < 110 else 1.32)
 	c.draw_texture_rect_region(_ikon_tex, Rect2(ctr + Vector2(-s * 0.5, -s * 0.6), Vector2(s, s)), Rect2((n % 3) * 256 + 1, (n / 3) * 256 + 1, 254, 254))
 	if k == "switch":
 		var m := ctr + Vector2(0, -s * 0.1)
@@ -1021,7 +1042,7 @@ func _draw_touch_btn(c: Control, i: int) -> void:
 	var f := c.get_theme_default_font()
 	var txt: String = d[2] if _attacking else d[3]
 	var sat := txt.split("\n")
-	var fs := 19 if r >= 90 else 16
+	var fs := 21 if r >= 90 else 17
 	for q in sat.size():
 		c.draw_string(f, Vector2(0, ctr.y + r * (0.66 if sat.size() == 1 else 0.6) + q * 19), sat[q], HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, Color(1, 1, 1, 0.95))
 
@@ -1050,17 +1071,16 @@ func _build_touch() -> void:
 	_stick_base.add_child(arrows)
 	arrows.draw.connect(func():
 		var cc := Vector2(126, 126)
-		arrows.draw_circle(cc, 124, Color(0.06, 0.12, 0.07, 0.34), true, -1.0, true)
-		arrows.draw_arc(cc, 100, 0, TAU, 64, Color(0.02, 0.06, 0.03, 0.22), 14.0, true))
+		arrows.draw_circle(cc, 124, Color(0.025, 0.05, 0.095, 0.27), true, -1.0, true)
+		arrows.draw_arc(cc, 119, 0, TAU, 64, Color(0.9, 1.0, 0.97, 0.43), 3.0, true))
 	_knob = Panel.new()
 	_knob.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_knob.size = Vector2(180, 180)
 	_knob.draw.connect(func():
 		var kc := Vector2(90, 90)
-		_knob.draw_circle(kc, 88, Color(0.86, 0.88, 0.87, 0.92), true, -1.0, true)
-		_knob.draw_circle(kc, 74, Color(0.93, 0.94, 0.94, 0.95), true, -1.0, true)
-		_knob.draw_arc(kc, 74, 0, TAU, 64, Color(0.72, 0.75, 0.74, 0.8), 2.5, true)
-		_derbi_isareti(_knob, Rect2(kc - Vector2(30, 26), Vector2(60, 52)), Color(0.78, 0.81, 0.8)))
+		_knob.draw_circle(kc, 72, Color(0.035, 0.069, 0.11, 0.55), true, -1.0, true)
+		_knob.draw_arc(kc, 71, 0, TAU, 64, Color(0.88, 0.98, 1.0, 0.66), 3.5, true)
+		_derbi_isareti(_knob, Rect2(kc - Vector2(26, 22), Vector2(52, 44)), Color(0.91, 0.99, 0.99, 0.8)))
 	_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(_knob)
 	_place_stick(STICK_HOME)
@@ -1118,7 +1138,7 @@ func _update_touch_visibility() -> void:
 	_apply_touch_visibility()
 
 func _apply_touch_visibility() -> void:
-	if match_node and match_node.local_two:
+	if _cine or (match_node and match_node.local_two):
 		touch_root.visible = false
 		_release_touch()
 		return
@@ -1419,14 +1439,26 @@ func show_results(r: Dictionary) -> void:
 	for g in r.scorers:
 		goals += "%s %s %d'\n" % ["◀" if g.team == 0 else "▶", g.name, g.minute]
 	if goals != "":
-		var gl := _label(vb, goals.strip_edges(), 24, Color(0.85, 0.9, 1.0))
+		var scroll := ScrollContainer.new()
+		scroll.custom_minimum_size = Vector2(0, mini(r.scorers.size(), 3) * 34)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		vb.add_child(scroll)
+		var gl := _label(scroll, goals.strip_edges(), 23, Color(0.85, 0.9, 1.0))
+		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ok_pass: Array = r.get("completed", [0,0])
+	var sv: Array = r.get("saves", [0,0])
 	var rows := [] if pk else [["Topla oynama", "%%%d" % r.poss[0], "%%%d" % r.poss[1]], ["Şut", str(r.shots[0]), str(r.shots[1])], ["İsabetli şut", str(r.on_target[0]), str(r.on_target[1])],
-			["Pas", str(r.passes[0]), str(r.passes[1])], ["Korner", str(r.corners[0]), str(r.corners[1])], ["Faul", str(r.fouls[0]), str(r.fouls[1])],
+			["Kurtarış", str(sv[0]), str(sv[1])], ["Başarılı pas", "%d/%d" % [ok_pass[0], r.passes[0]], "%d/%d" % [ok_pass[1], r.passes[1]]], ["Korner", str(r.corners[0]), str(r.corners[1])], ["Faul", str(r.fouls[0]), str(r.fouls[1])],
 			["Kart", _cards_txt(r, 0), _cards_txt(r, 1)]]
 	for row in rows:
-		var l := _label(vb, "%s     %s     %s" % [row[1], row[0], row[2]], 28)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var line := HBoxContainer.new()
+		vb.add_child(line)
+		for col in [1, 0, 2]:
+			var val := _label(line, str(row[col]), 24 if col == 0 else 26, Color(0.75, 0.84, 0.92) if col == 0 else Color.WHITE)
+			val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			val.add_theme_constant_override("outline_size", 0)
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 20)

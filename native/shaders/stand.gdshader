@@ -58,5 +58,9 @@ void fragment() {
 			}
 		}
 	}
-	ALBEDO = col;
+	// Derin sıralar daha loş, ilk sıra saha ışığını alır.
+	float canopy = smoothstep(2.0, 19.0, wp.y);
+	float level = mix(0.96, 0.61, canopy);
+	vec3 base = mix(vec3(dot(col, vec3(0.26, 0.62, 0.12))), col, 0.87);
+	ALBEDO = base * level + (OUTPUT_IS_SRGB ? vec3(0.014, 0.023, 0.038) : vec3(0.001, 0.002, 0.004));
 }

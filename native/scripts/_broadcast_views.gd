@@ -18,6 +18,7 @@ func _shot(label: String) -> void:
 func _run() -> void:
 	var gs = root.get_node("GameState")
 	gs.demo = false
+	gs.commentary_voice = false
 	gs.human_side = 0
 	gs.quality = int(OS.get_environment("Q"))
 	gs.time_of_day = int(OS.get_environment("TOD"))

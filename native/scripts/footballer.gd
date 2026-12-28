@@ -299,7 +299,10 @@ func tick(delta: float) -> void:
 	phase_s = phase_s + delta if shield_t > 0.0 else 0.0
 	model.shield = move_toward(model.shield, 1.0 if shield_t > 0.0 else 0.0, delta * 6.0)
 	var spd := Vector2(vel.x, vel.z).length()
-	phase += delta * ((4.6 + 0.75 * spd) if spd > 0.3 else 2.2)
+	# Yorgunluk ve boy adım ritmini hafifçe değiştirir. Küçük adımda döngü aniden sıçramaz.
+	var gait := lerpf(2.2, 4.6 + 0.75 * spd, smoothstep(0.12, 0.88, spd))
+	var cadence := clampf(1.0 / maxf(model.scale.y, 0.85), 0.93, 1.08)
+	phase += delta * gait * lerpf(1.0, cadence * (1.0 + 0.035 * (1.0 - energy)), smoothstep(1.0, 4.0, spd))
 	if delta > 0.0:
 		var turn := wrapf(facing - _prev_facing, -PI, PI) / delta
 		var accel := (spd - _prev_speed) / delta

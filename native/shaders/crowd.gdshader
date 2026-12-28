@@ -24,7 +24,7 @@ void vertex() {
 	sirt = step(1.5, c.z);
 	float ph = c.y * 6.2831853;
 	vec3 o = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	gol = vec3(light_k);
+	gol = vec3(light_k * mix(1.02, 0.67, smoothstep(2.0, 16.0, o.y)));
 	float ang = atan(o.z, o.x);
 	float w = 0.0;
 	if (wave > -5.0) {
@@ -37,7 +37,7 @@ void vertex() {
 	float active = step(0.5 - ex * 0.45, fract(c.y * 7.31));
 	float hop = max(0.0, sin(TIME * (5.0 + c.y * 3.0) + ph)) * party * active;
 	VERTEX.y += hop * 0.24 + w * 0.42;
-	VERTEX.x += sin(TIME * (1.3 + c.y) + ph) * 0.025;
+	VERTEX.x += sin(TIME * (1.3 + c.y) + ph) * (0.021 + 0.058 * ex);
 	arms = clamp(max(party * active, w) + step(0.985, c.y) * 0.6, 0.0, 1.0);
 }
 
