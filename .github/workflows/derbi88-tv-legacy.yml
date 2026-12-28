@@ -1,4 +1,4 @@
-name: DERBI 88 exact signed legacy no-Vulkan TV gates
+name: DERBI 88 exact signed legacy no-Vulkan TV API24 remote compatibility
 on:
   push:
     branches: [verify/derbi88-tv-legacy]
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [24, 28]
+        api: [24]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
