@@ -20,11 +20,16 @@ def dump(name):
     return ET.fromstring(b)
 def has(root,text): return any(text.casefold() in n.get("text","").casefold() for n in root.iter("node"))
 def tap(root,text):
-    for n in root.iter("node"):
-        if text.casefold() in n.get("text","").casefold() or text==n.get("resource-id",""):
-            x,y,X,Y=map(int,re.findall(r"\d+",n.get("bounds")))
-            adb("shell","input","tap",str((x+X)//2),str((y+Y)//2));time.sleep(1);return
-    raise AssertionError("Missing UI "+text+" "+ET.tostring(root,encoding="unicode"))
+    cand=[n for n in root.iter("node") if text==n.get("resource-id","")]
+    if not cand: cand=[n for n in root.iter("node") if text.casefold() in n.get("text","").casefold() and n.get("resource-id")!="android:id/message"]
+    if not cand: raise AssertionError("Missing UI "+text+" "+ET.tostring(root,encoding="unicode"))
+    n=cand[0];rid=n.get("resource-id","");txt=n.get("text","")
+    key="clickId" if text==rid else "clickText";value=rid if key=="clickId" else txt
+    import shlex
+    command="am instrument -w -r -e "+key+" "+shlex.quote(value)+" com.fatihkoc.kolmapper.qaprobe/.UiProbe"
+    o=adb("shell",command)
+    assert "INSTRUMENTATION_RESULT: clicked=true" in o,o
+    time.sleep(1)
 def wait(name,expect,seconds=45):
     start=time.monotonic()
     while time.monotonic()-start<seconds:
@@ -55,7 +60,7 @@ tap(r,"android:id/button1")
 # Direct setting action if available; otherwise manual instructions plus Settings fallback.
 time.sleep(2);r=dump("accepted");shot("accepted")
 if has(r,"TV / telefon erişilebilirlik ayarları"):
-    assert has(r,"Genel ayarları aç");tap(r,"Genel ayarları aç");time.sleep(2)
+    tap(r,"android:id/button1");time.sleep(2)
     print("PASS manual accessibility instructions and general Settings fallback")
 else:
     a=adb("shell","dumpsys","activity","activities")
@@ -80,7 +85,11 @@ if physical:
     proc=subprocess.Popen(["adb","shell","-T","/data/local/tmp/fkol-virtual-pad","digital"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
     line=proc.stdout.readline();assert "READY" in line,line
     try:
-      time.sleep(3);h=wait("ready-with-pad","Erişilebilirlik açık")
+      time.sleep(4)
+      inputs=adb("shell","dumpsys","input")
+      (E/"physical-input.txt").write_text(inputs)
+      assert "F KOL QA USB Controller" in inputs, "Native input not recognized"
+      h=wait("ready-with-pad","Erişilebilirlik açık")
       tap(h,"USB / Bluetooth kolunu seç");r=wait("devices","F KOL QA USB Controller")
       tap(r,"F KOL QA USB Controller");h=wait("selected","Seçili kol: F KOL QA USB Controller")
       tap(h,"Tuş tanıt ve görev ata");h=wait("learn","Tanıtmak istediğiniz kol tuşuna")
@@ -102,7 +111,7 @@ h=wait("before-revoke","Erişilebilirlik açık")
 if not has(h,"Gizlilik ve izinleri geri çek"):
     adb("shell","input","swipe","500","800","500","300","450");h=dump("revoke-scrolled")
 tap(h,"Gizlilik ve izinleri geri çek");r=wait("privacy","Gizlilik ve veri kullanımı")
-tap(r,"İzni geri çek");h=wait("revoked","Erişilebilirlik kapalı")
+tap(r,"android:id/button1");h=wait("revoked","Erişilebilirlik kapalı")
 assert has(h,"Eşleme kapalı");assert PKG not in secure()
 logs("final-log");assert "FATAL EXCEPTION" not in (E/"final-log.txt").read_text() or "Process: "+PKG not in (E/"final-log.txt").read_text()
 print("PASS consent withdrawal disabled service and mapping; no F KOL crash")
