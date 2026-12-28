@@ -31,6 +31,22 @@ var time_rate := 1.0
 var score := [0, 0]
 var stats := {"completed": [0, 0], "saves": [0, 0], "shots": [0, 0], "on_target": [0, 0], "passes": [0, 0], "poss": [0.0, 0.0], "fouls": [0, 0], "corners": [0, 0]}
 var scorers: Array = []
+# Kayıt vuruş anında yapılır. Yön devre değişse bile ev sahibi soldaki kaleye hücum eder.
+var shot_map: Array = []
+
+func _record_shot(p: Footballer) -> void:
+	if shootout: return
+	stats.shots[p.team] += 1
+	p.ms.sut += 1
+	var side := (-1.0 if p.team == 0 else 1.0) * dir_of(p.team)
+	shot_map.append({"team": p.team, "x": clampf(ball.position.x * side / HX, -1, 1),
+		"z": clampf(ball.position.z * side / HZ, -1, 1), "outcome": "miss"})
+
+func _mark_shot(team: int, outcome: String) -> void:
+	if shootout or not shot_live or shot_by == null or shot_by.team != team or shot_map.is_empty(): return
+	var mark: Dictionary = shot_map.back()
+	if mark.team == team and mark.outcome == "miss": mark.outcome = outcome
+
 
 var holder: Footballer = null
 var referee: Footballer
@@ -1814,6 +1830,7 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 		var rel := flat(ball.position - p.position)
 		if rel.length() > 0.85:
 			ball.position = Vector3(p.position.x, ball.position.y, p.position.z) + rel.normalized() * 0.85
+	if kind == "shot": _record_shot(p)
 	holder = null
 	last_touch = p
 	last_kicker = p
@@ -1854,7 +1871,7 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 
 ## 3.30: canlı şut gol olduysa ya da kaleci kurtardıysa isabetli sayılır (şut başına bir kez)
 func _count_on_target(team: int) -> void:
-	if shot_by == null or shot_by.team != team:
+	if shootout or not shot_live or shot_by == null or shot_by.team != team:
 		shot_by = null
 		return
 	stats.on_target[team] += 1
@@ -2118,10 +2135,8 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 		v = fk.v
 		spin = fk.spin
 		tgt = fk.tgt
-	stats.shots[p.team] += 1
 	if GS.pad_audit_enabled and _human_side(p.team):
 		print("DERBI_PAD_EXEC shot recorded")
-	p.ms.sut += 1
 	shot_by = p
 	shot_live = true
 	shot_team = p.team
@@ -2320,8 +2335,6 @@ func _header_seat(p: Footballer) -> void:
 			tgt = Vector3(g.x, rng.randf_range(0.25, 1.6), side * (GOAL_W - 1.1) + rng.randf_range(-herr, herr))
 			hsp = rng.randf_range(14.0, 18.5)
 		var v := (tgt - ball.position).normalized() * hsp * clampf(1.15 - hd * 0.02, 0.8, 1.05)
-		stats.shots[p.team] += 1
-		p.ms.sut += 1
 		shot_by = p
 		shot_live = true
 		shot_team = p.team
@@ -3601,13 +3614,14 @@ func _keeper_ai(k: Footballer, delta: float) -> void:
 
 func _keeper_save(k: Footballer, catch: bool) -> void:
 	keeper_plan.clear()
-	if shot_live:
+	if shot_live and not shootout and shot_by != null and shot_by.team != k.team:
+		_mark_shot(1 - k.team, "save")
 		_count_on_target(1 - k.team)
+		stats.saves[k.team] += 1
+		k.ms.kurtaris += 1
 	shot_by = null
 	shot_live = false
 	last_touch = k
-	k.ms.kurtaris += 1
-	stats.saves[k.team] += 1
 	if catch:
 		holder = k
 		keeper_hold = 1.4
@@ -4152,6 +4166,7 @@ func _goal(team: int) -> void:
 		return
 	state = "goal"
 	state_t = 0.0
+	_mark_shot(team, "goal")
 	_count_on_target(team)
 	score[team] += 1
 	half_stats.goals += 1
@@ -4744,7 +4759,7 @@ func _finish(pens := []) -> void:
 	var result := {"home": team_data[0].name, "away": team_data[1].name, "home_idx": GS.home_team, "away_idx": GS.away_team,
 		"score": score.duplicate(), "scorers": scorers.duplicate(), "pens": pens, "winner": winner, "kind": match_kind,
 		"shots": stats.shots.duplicate(), "on_target": stats.on_target.duplicate(), "passes": stats.passes.duplicate(),
-		"completed": stats.completed.duplicate(), "saves": stats.saves.duplicate(),
+		"completed": stats.completed.duplicate(), "saves": stats.saves.duplicate(), "shot_map": shot_map.duplicate(true),
 		"fouls": stats.fouls.duplicate(), "corners": stats.corners.duplicate(), "cards": cards.duplicate(), "subs": sub_log.duplicate(),
 		"poss": [roundi(stats.poss[0] / maxf(total, 0.01) * 100.0), roundi(stats.poss[1] / maxf(total, 0.01) * 100.0)],
 		"motm": {"name": motm.pname, "team": motm.team, "rating": snappedf(motm.rating, 0.1)} if motm else {}, "ratings": ratings,

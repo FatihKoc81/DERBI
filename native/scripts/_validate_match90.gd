@@ -123,8 +123,28 @@ func _run() -> void:
 	m.state_t = 3.0
 	m.dokun()
 	check(m.dokunuldu, "touch to continue")
+	m.state = "play"
+	m.shot_live = true
+	m.shot_by = p
+	m.attack_dir = [1.0,-1.0]
+	m.ball.position = Vector3(38.0,0.12,8.0)
+	m._record_shot(p)
+	m._mark_shot(0,"save")
+	m._mark_shot(0,"goal")
+	check(m.shot_map.size() == 1 and m.shot_map[0].outcome == "save", "count a shot only once")
+	m.ball.position = -m.ball.position
+	m.attack_dir = [-1.0,1.0]
+	m._record_shot(p)
+	m._mark_shot(0,"goal")
+	check(m.shot_map[1].x == m.shot_map[0].x and m.shot_map[1].z == m.shot_map[0].z and m.shot_map[1].x < 0,"halves are aligned")
+	m.shootout = true
+	m._record_shot(p)
+	check(m.shot_map.size() == 2 and m.stats.shots[0] == 2,"shootout is separate")
 	m.queue_free()
+	# Hızlandırılmış fizik gerçek zamandan önce biter. Ses iş parçacığına kapanma süresi ver.
 	await process_frame
-	await process_frame
+	for tick in 10:
+		OS.delay_msec(16)
+		await process_frame
 	if errors == 0: print("MATCH 90 OK ", checks, " checks")
 	quit(1 if errors > 0 else 0)

@@ -804,7 +804,9 @@ func _kunye_ciz() -> void:
 		if i == 1 and touch_root.visible:
 			x = kunye.size.x * 0.5 + 157.0
 			w = minf(252.0, kunye.size.x - 680.0 - x)
-		if w < 155.0: continue
+		if w < 155.0:
+			# 16:9 dokunmatik ekranda sağda düğmeye girmeden yalnız ad ve numara.
+			w = 158.0
 		var r := Rect2(x, y, w, 44)
 		kunye.draw_rect(r, Color(0.025, 0.05, 0.095, 0.78))
 		var st := clampf(p.stamina, 0.0, 1.0)
@@ -814,7 +816,8 @@ func _kunye_ciz() -> void:
 		var nm := _soyad(p.pname).replace("i", "İ").to_upper()
 		var ad := "%d   %s" % [p.number, nm] if i == 0 else "%s   %d" % [nm, p.number]
 		kunye.draw_string(f, Vector2(x + 14, y + 33), ad, HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT, w - 28, 22 if w < 200.0 else 24, Color(1, 1, 1, 0.95))
-		UiArt.crest(kunye, Vector2(x - 28 if i == 0 else x + w + 28, y + 21), 44, _tidx[p.team], false)
+		if w > 158.0:
+			UiArt.crest(kunye, Vector2(x - 28 if i == 0 else x + w + 28, y + 21), 44, _tidx[p.team], false)
 
 func _draw_radar() -> void:
 	var m = match_node
@@ -1411,71 +1414,190 @@ func _cards_txt(r: Dictionary, t: int) -> String:
 				red += 1
 	return "%d S / %d K" % [y, red]
 
-func show_results(r: Dictionary) -> void:
-	for c in result_panel.get_children():
-		c.queue_free()
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	result_panel.add_child(vb)
-	var t := _label(vb, str(r.get("title", "")) if str(r.get("title", "")) != "" else "MAÇ SONUCU", 40, Color(1, 0.9, 0.5))
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var pk: bool = r.get("kind", "") == "penalties"
-	var s := _label(vb, "%s  %d - %d  %s" % [r.home, r.score[0], r.score[1], r.away], 46)
-	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var pens: Array = r.get("pens", [])
-	if pk:
-		s.text = "%s  %d - %d  %s" % [r.home, pens[0], pens[1], r.away] if not pens.is_empty() else s.text
-	elif not pens.is_empty():
-		var pl := _label(vb, "Penaltılar: %d - %d" % [pens[0], pens[1]], 30, Color(1, 0.85, 0.4))
-		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	elif r.get("et", false):
-		var el := _label(vb, "Uzatmalar sonunda", 26, Color(1, 0.85, 0.4))
-		el.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var motm: Dictionary = r.get("motm", {})
-	if not motm.is_empty() and not pk:
-		var ml := _label(vb, "MAÇIN OYUNCUSU: %s  (%.1f)" % [motm.name, motm.rating], 28, Color(0.5, 1.0, 0.7))
-		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var goals := ""
-	for g in r.scorers:
-		goals += "%s %s %d'\n" % ["◀" if g.team == 0 else "▶", g.name, g.minute]
-	if goals != "":
-		var scroll := ScrollContainer.new()
-		scroll.custom_minimum_size = Vector2(0, mini(r.scorers.size(), 3) * 34)
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		vb.add_child(scroll)
-		var gl := _label(scroll, goals.strip_edges(), 23, Color(0.85, 0.9, 1.0))
-		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var ok_pass: Array = r.get("completed", [0,0])
-	var sv: Array = r.get("saves", [0,0])
-	var rows := [] if pk else [["Topla oynama", "%%%d" % r.poss[0], "%%%d" % r.poss[1]], ["Şut", str(r.shots[0]), str(r.shots[1])], ["İsabetli şut", str(r.on_target[0]), str(r.on_target[1])],
-			["Kurtarış", str(sv[0]), str(sv[1])], ["Başarılı pas", "%d/%d" % [ok_pass[0], r.passes[0]], "%d/%d" % [ok_pass[1], r.passes[1]]], ["Korner", str(r.corners[0]), str(r.corners[1])], ["Faul", str(r.fouls[0]), str(r.fouls[1])],
-			["Kart", _cards_txt(r, 0), _cards_txt(r, 1)]]
-	for row in rows:
-		var line := HBoxContainer.new()
-		vb.add_child(line)
-		for col in [1, 0, 2]:
-			var val := _label(line, str(row[col]), 24 if col == 0 else 26, Color(0.75, 0.84, 0.92) if col == 0 else Color.WHITE)
-			val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			val.add_theme_constant_override("outline_size", 0)
-	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 20)
-	vb.add_child(hb)
-	var b1: Button
-	if str(r.get("comp", "")) != "":
-		# Lig / kupa maçı tekrar oynanamaz: sonuç işlendi, menüdeki tabloya dönülür
-		b1 = _menu_button(hb, "DEVAM", func(): match_node.quit_to_menu())
-		b1.custom_minimum_size = Vector2(520, 84)
+# İki devrenin şutları aynı hücum yönüne dönüştürüldü. Renk takımı, şekil sonucu gösterir.
+const REPORT_COLORS := [Color(0.14, 0.94, 0.81), Color(1.0, 0.76, 0.27)]
+const REPORT_DIM := Color(0.70, 0.78, 0.86)
+func _report_text(c: Control, s: String, x: float, y: float, w: float, sz: int, color := Color.WHITE, align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	var f := c.get_theme_default_font()
+	while sz > 17 and f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x > w: sz -= 1
+	c.draw_string(f, Vector2(x,y), s, align, w, sz, color)
+
+func _shot_symbol(c: Control, pos: Vector2, outcome: String, col: Color) -> void:
+	var bg := Color(0.01,0.06,0.10,0.98)
+	c.draw_circle(pos, 11, bg, true, -1, true)
+	if outcome == "goal":
+		c.draw_circle(pos, 9, col, true, -1, true)
+		c.draw_circle(pos, 3, bg, true, -1, true)
+	elif outcome == "save":
+		c.draw_arc(pos, 7.5, 0, TAU, 24, col, 3.3, true)
 	else:
-		b1 = _menu_button(hb, "RÖVANŞ", func(): match_node.restart_match())
-		b1.custom_minimum_size = Vector2(380, 84)
-		var b2 := _menu_button(hb, "ANA MENÜ", func(): match_node.quit_to_menu())
-		b2.custom_minimum_size = Vector2(380, 84)
+		for side in [-1.0,1.0]:
+			var d := Vector2(5.0,side * 5.0)
+			c.draw_line(pos - d, pos + d, col, 3.0, true)
+
+func _report_pitch(c: Control, data: Array) -> void:
+	var box := Rect2(798,242,564,356)
+	var mid := box.get_center()
+	var line := Color(0.54,0.80,0.77,0.53)
+	_report_text(c,"ŞUT HARİTASI",box.position.x,217,box.size.x,26)
+	_report_text(c,"‹  " + str(_home.short),box.position.x,217,122,25,REPORT_COLORS[0],HORIZONTAL_ALIGNMENT_LEFT)
+	_report_text(c,str(_away.short) + "  ›",box.end.x-122,217,122,25,REPORT_COLORS[1],HORIZONTAL_ALIGNMENT_RIGHT)
+	c.draw_rect(box, Color(0.034,0.185,0.192))
+	for i in 5:
+		c.draw_rect(Rect2(box.position.x + box.size.x * (0.2*i),box.position.y,box.size.x * 0.1,box.size.y),Color(0.08,0.33,0.33,0.33))
+	c.draw_rect(box,line,false,2.0)
+	c.draw_line(Vector2(mid.x,box.position.y),Vector2(mid.x,box.end.y),line,2)
+	c.draw_arc(mid,47,0,TAU,64,line,2,true)
+	c.draw_circle(mid,3,line)
+	for team in 2:
+		var sign_x := -1.0 if team == 0 else 1.0
+		var goal := mid + Vector2(box.size.x * 0.5 * sign_x,0)
+		for sz in [Vector2(86,205), Vector2(29,94)]:
+			c.draw_rect(Rect2(goal - Vector2(sz.x*team, sz.y*0.5),sz),line,false,2)
+		c.draw_rect(Rect2(goal.x-10*(1-team),goal.y-19,10,38),line,false,2)
+		var dot := goal - Vector2(58*sign_x,0)
+		c.draw_circle(dot,2.5,line)
+		var ang := PI * team
+		c.draw_arc(dot,47,ang-0.93,ang+0.93,22,line,2.0,true)
+	for outcome in ["miss","save","goal"]:
+		for mark in data:
+			if mark.outcome == outcome:
+				var location := mid + Vector2(mark.x,mark.z) * box.size * 0.5
+				_shot_symbol(c, location, outcome, REPORT_COLORS[mark.team])
+	if data.is_empty():
+		c.draw_rect(Rect2(mid - Vector2(122,29),Vector2(244,58)),Color(0.04,0.1,0.16,0.92))
+		_report_text(c,"Şut çekilmedi",mid.x-116,mid.y+8,232,25)
+	for item in [["goal","Gol",844],["save","Kurtarış",978],["miss","Diğer şutlar",1156]]:
+		_shot_symbol(c, Vector2(item[2],636),item[0],Color.WHITE)
+		_report_text(c,item[1],item[2]+21,644,155,24,REPORT_DIM,HORIZONTAL_ALIGNMENT_LEFT)
+
+func _draw_report(c: Control, r: Dictionary) -> void:
+	var mint: Color = REPORT_COLORS[0]
+	var gold: Color = REPORT_COLORS[1]
+	var line := Color(0.26,0.39,0.50,0.45)
+	c.draw_rect(Rect2(38,0,686,5),mint)
+	c.draw_rect(Rect2(724,0,686,5),gold)
+	var title := str(r.get("title",""))
+	if title == "": title = "MAÇ SONUCU"
+	var pens: Array = r.get("pens",[])
+	if not pens.is_empty():
+		title += "   •   Penaltılar  %d – %d" % [pens[0],pens[1]]
+	elif r.get("et",false):
+		title += "   •   Uzatmalar sonunda"
+	_report_text(c,title,64,52,1320,28,REPORT_DIM)
+	for i in 2:
+		UiArt.crest(c,Vector2(525 if i == 0 else 923,106),84,_tidx[i],false)
+		_report_text(c,r.home if i == 0 else r.away,38 if i == 0 else 990,121,420,42,Color.WHITE,HORIZONTAL_ALIGNMENT_RIGHT if i == 0 else HORIZONTAL_ALIGNMENT_LEFT)
+	_report_text(c,"%d  –  %d" % [r.score[0],r.score[1]],572,132,304,74)
+	c.draw_line(Vector2(54,164),Vector2(1394,164),line,2)
+	c.draw_line(Vector2(722,196),Vector2(722,650),line,2)
+	var ok: Array = r.get("completed",[0,0])
+	var save: Array = r.get("saves",[0,0])
+	var cards := [0,0]
+	for card in r.get("cards",[]): cards[card.team] += 1
+	var rows := [
+		["Topla oynama",r.poss,"%%%d" % r.poss[0],"%%%d" % r.poss[1]],
+		["Şut",r.shots], ["İsabetli şut",r.on_target], ["Kurtarış",save],
+		["Başarılı pas",ok,"%d/%d" % [ok[0], r.passes[0]],"%d/%d" % [ok[1], r.passes[1]]],
+		["Korner",r.corners], ["Faul",r.fouls], ["Kart",cards,_cards_txt(r,0),_cards_txt(r,1)]]
+	for i in rows.size():
+		var row: Array = rows[i]
+		var values: Array = row[1]
+		var y := 218.0 + 58.5*i
+		_report_text(c,row[0],206,y,310,26,REPORT_DIM)
+		for t in 2:
+			var value := str(row[2+t]) if row.size()>2 else str(values[t])
+			_report_text(c,value,60 if t == 0 else 527,y,138,29,Color.WHITE,HORIZONTAL_ALIGNMENT_LEFT if t == 0 else HORIZONTAL_ALIGNMENT_RIGHT)
+		c.draw_rect(Rect2(60,y+12,605,6),line)
+		var total := float(values[0])+float(values[1])
+		if total>0:
+			var a := 605.0*float(values[0])/total
+			if a>0: c.draw_rect(Rect2(60,y+12,maxf(1,a-2),6),mint)
+			if a<605: c.draw_rect(Rect2(62+a,y+12,maxf(1,603-a),6),gold)
+	_report_pitch(c,r.get("shot_map",[]))
+	c.draw_line(Vector2(54,682),Vector2(1394,682),line,2)
+	var best: Dictionary = r.get("motm",{})
+	if not best.is_empty():
+		_report_text(c,"MAÇIN OYUNCUSU",60,721,466,22,REPORT_DIM,HORIZONTAL_ALIGNMENT_LEFT)
+		_report_text(c,"%s   %.1f" % [best.name,best.rating],60,761,514,32,REPORT_COLORS[best.team],HORIZONTAL_ALIGNMENT_LEFT)
+	if r.scorers.is_empty():
+		_report_text(c,"Gol olmadı",598,745,790,26,REPORT_DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+
+func _match_report(r: Dictionary) -> void:
+	result_panel.offset_left = -730
+	result_panel.offset_right = 730
+	result_panel.offset_top = -454
+	result_panel.offset_bottom = 454
+	result_panel.add_theme_stylebox_override("panel",_sb(Color(0.027,0.058,0.103,0.975),28,Color(0.17,0.29,0.40),2))
+	var sheet := Control.new()
+	sheet.custom_minimum_size = Vector2(1448,894)
+	result_panel.add_child(sheet)
+	sheet.draw.connect(_draw_report.bind(sheet,r))
+	if not r.scorers.is_empty():
+		var scroll := ScrollContainer.new()
+		scroll.position = Vector2(594,699)
+		scroll.size = Vector2(798,79)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sheet.add_child(scroll)
+		var goals := PackedStringArray()
+		for g in r.scorers:
+			goals.append("%d′   %s   ·   %s" % [g.minute,g.name,_home.short if g.team==0 else _away.short])
+		var gl := _label(scroll,"\n".join(goals),25)
+		gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		gl.add_theme_constant_override("outline_size",0)
+		gl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var hb := HBoxContainer.new()
+	hb.position = Vector2(54,795)
+	hb.size = Vector2(1340,86)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation",24)
+	sheet.add_child(hb)
+	_result_buttons(hb,r)
+
+func _result_buttons(hb: HBoxContainer, r: Dictionary) -> void:
+	var b1: Button
+	if str(r.get("comp","")) != "":
+		b1 = _menu_button(hb,"DEVAM",func(): match_node.quit_to_menu())
+	else:
+		b1 = _menu_button(hb,"RÖVANŞ",func(): match_node.restart_match())
+		b1.custom_minimum_size = Vector2(380,84)
+		var b2 := _menu_button(hb,"ANA MENÜ",func(): match_node.quit_to_menu())
+		b2.custom_minimum_size = Vector2(380,84)
+	for b in hb.get_children():
+		b.add_theme_stylebox_override("focus",_sb(REPORT_COLORS[0],14))
+		b.add_theme_color_override("font_focus_color",Color(0.025,0.08,0.13))
 	result_panel.visible = true
 	b1.grab_focus()
 	touch_root.visible = false
+
+func show_results(r: Dictionary) -> void:
+	for c in result_panel.get_children():
+		result_panel.remove_child(c)
+		c.queue_free()
+	banner("",0)
+	say_lbl.visible = false
+	if r.get("kind","") != "penalties":
+		_match_report(r)
+		return
+	result_panel.offset_left = -534
+	result_panel.offset_right = 534
+	result_panel.offset_top = -242
+	result_panel.offset_bottom = 242
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation",36)
+	result_panel.add_child(vb)
+	var title := _label(vb,"PENALTI ATIŞLARI",36,REPORT_DIM)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pens: Array = r.get("pens",[])
+	if pens.is_empty(): pens = r.score
+	var score_line := _label(vb,"%s    %d – %d    %s" % [_home.short,pens[0],pens[1],_away.short],64)
+	score_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation",22)
+	vb.add_child(hb)
+	_result_buttons(hb,r)
 
 func _update_duo_tag(m: Node) -> void:
 	if not duo_tag:

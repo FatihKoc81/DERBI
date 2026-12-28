@@ -513,6 +513,14 @@ func _run() -> void:
 		f.append("Top sahibi az değişti: %d" % holders)
 	if not (states.has("r_throw_in") or states.has("r_goal_kick") or states.has("r_corner") or states.has("r_free_kick") or states.has("goal") or st.on_target[0] + st.on_target[1] > 0):
 		f.append("Hiç duran top, gol ya da isabetli şut olmadı")
+	var mapped := [0,0]
+	var on_goal := [0,0]
+	for entry in m.shot_map:
+		mapped[entry.team] += 1
+		if entry.outcome != "miss": on_goal[entry.team] += 1
+	if mapped != st.shots or on_goal != st.on_target:
+		f.append("Şut haritası ve maç sayacı farklı")
+	print("SHOT MAP ",mapped," on target ",on_goal)
 	if m.hud.result_panel.visible == false:
 		f.append("Sonuç ekranı görünmedi")
 	if not f.is_empty():
@@ -1493,5 +1501,10 @@ func _run() -> void:
 		return
 	print("OFFBALL OK")
 	pm2.queue_free()
+	# Hızlandırılmış fizik gerçek zamandan önce biter. Ses iş parçacığına kapanma süresi ver.
+	await process_frame
+	for tick in 10:
+		OS.delay_msec(16)
+		await process_frame
 	print("VALIDATION PASSED")
 	quit(0)

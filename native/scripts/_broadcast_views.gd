@@ -62,5 +62,31 @@ func _run() -> void:
 	m._end_half()
 	for i in 50: await physics_frame
 	await _shot("half")
-	RenderingServer.render_loop_enabled = true
+	m.queue_free()
+	await process_frame
+	if OS.get_environment("Q") == "2":
+		# Maç raporu için baştan sona oynanmış gerçek bir simülasyon.
+		gs.demo = true
+		gs.duration_idx = 0
+		seed(453)
+		var demo = load("res://scenes/Match.tscn").instantiate()
+		root.add_child(demo)
+		demo.rng.seed = 456
+		for i in 5: await physics_frame
+		demo.skip_intro()
+		for i in 19000:
+			await physics_frame
+			if demo.state == "fulltime": break
+		if demo.state != "fulltime" or not demo.hud.result_panel.visible:
+			quit(1)
+			return
+		for i in 12: await physics_frame
+		print("FULL GAME ", demo.score, " shots ", demo.stats.shots, " map ", demo.shot_map)
+		await _shot("report")
+		demo.queue_free()
+	# Hızlandırılmış fizik gerçek zamandan önce biter. Ses iş parçacığına kapanma süresi ver.
+	await process_frame
+	for tick in 10:
+		OS.delay_msec(16)
+		await process_frame
 	quit(0)

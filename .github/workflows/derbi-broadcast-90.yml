@@ -28,7 +28,9 @@ jobs:
             export Q TOD DOK RAIN SHOT_DIR="$PWD/views/$label"
             mkdir -p "$SHOT_DIR"
             timeout 240 xvfb-run -a --server-args="-screen 0 2000x1080x24" godot --path native --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --resolution "$dims" --script res://scripts/_broadcast_views.gd 2>&1 | tee "$SHOT_DIR/run.log"
-            test "$(grep -c CAPTURE "$SHOT_DIR/run.log")" -eq 5
+            expected=5
+            if [[ "$Q" = 2 ]]; then expected=6; fi
+            test "$(grep -c CAPTURE "$SHOT_DIR/run.log")" -eq "$expected"
             if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:' "$SHOT_DIR/run.log"; then exit 1; fi
           done
       - uses: actions/upload-artifact@v4
