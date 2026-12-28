@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(0xff10171e);
         page=vertical();page.setPadding(28,20,28,24);sc.addView(page);setContentView(sc);
         page.addView(label("F KOL  •  Oyun kolu eşleme",30,teal));
-        page.addView(label("Android TV ve telefon  |  İç test 1.1  |  Ücretsiz, çevrimdışı",16,white));
+        page.addView(label("Android TV ve telefon  |  İç test 1.1.1  |  Ücretsiz, çevrimdışı",16,white));
         state=label("",19,teal);page.addView(state);
         page.addView(button("1. Erişilebilirlik ayarlarını aç",this::requestConsent));
         page.addView(button("2. USB / Bluetooth kolunu seç",this::choose));

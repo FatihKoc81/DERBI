@@ -1,5 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.fatihkoc.kolmapper" android:versionCode="2" android:versionName="1.1">
-<uses-sdk android:minSdkVersion="21" android:targetSdkVersion="36"/>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.fatihkoc.kolmapper" android:versionCode="3" android:versionName="1.1.1">
+<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <uses-feature android:name="android.software.leanback" android:required="false"/>
 <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
