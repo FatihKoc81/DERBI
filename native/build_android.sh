@@ -27,12 +27,43 @@ GAME_CODE="$(grep '^const VERSION_CODE := ' "$PROJECT/scripts/game_state.gd" | a
 VERSION_DIR="$("$GODOT_BIN" --version | sed 's/\.official.*//')"
 TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/$VERSION_DIR"
 mkdir -p "$TEMPLATE_DIR"
-if [[ ! -s "$TEMPLATE_DIR/android_debug.apk" ]]; then
+if [[ ! -s "$TEMPLATE_DIR/android_debug.apk" || ! -s "$TEMPLATE_DIR/android_source.zip" ]]; then
   TPZ="$RUNNER_TEMP/godot-templates.tpz"
   curl -fsSL "https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_export_templates.tpz" -o "$TPZ"
   unzip -oq "$TPZ" "templates/android_*" -d "$RUNNER_TEMP/godot-templates"
   cp "$RUNNER_TEMP/godot-templates/templates/"android_* "$TEMPLATE_DIR/"
   echo "$VERSION_DIR" > "$TEMPLATE_DIR/version.txt"
+fi
+
+# The TV launcher category is supported by Godot 4.5.1 only with its Gradle template.
+# Set up the Test package's own build tree; Android Play AAB script remains untouched.
+if [[ "$(grep '^gradle_build/use_gradle_build=' "$PROJECT/export_presets.cfg" | head -1 | cut -d= -f2)" == true ]]; then
+  rm -rf "$PROJECT/android/build"
+  mkdir -p "$PROJECT/android/build"
+  unzip -oq "$TEMPLATE_DIR/android_source.zip" -d "$PROJECT/android/build"
+  echo "$VERSION_DIR" > "$PROJECT/android/.build_version"
+  touch "$PROJECT/android/build/.gdignore"
+  BDIR="$PROJECT/android/build"
+  test -f "$BDIR/AndroidManifest.xml"
+  cp "$PROJECT/prepare_tv_manifest.py" "$BDIR/derbi-tv-manifest.py"
+  python3 "$BDIR/derbi-tv-manifest.py" base "$BDIR/AndroidManifest.xml"
+  # A drawable 320x180 px TV banner based only on existing DERBİ logo, not generic icon.
+  mkdir -p "$BDIR/res/drawable-xhdpi"
+  convert -size 320x180 gradient:'#112242-#030811' \\
+    \\( "$PROJECT/assets/logo_cut.png" -resize 160x160 \\) \\
+    -gravity center -compose over -composite "PNG32:$BDIR/res/drawable-xhdpi/derbi_tv_banner.png"
+  test "$(identify -format '%wx%h' "$BDIR/res/drawable-xhdpi/derbi_tv_banner.png")" = 320x180
+  # The exporter writes src/release/AndroidManifest.xml immediately before invoking gradlew.
+  # Patch that generated XML before Gradle merges it, retaining all package/signing metadata.
+  mv "$BDIR/gradlew" "$BDIR/gradlew.godot"
+  cat > "$BDIR/gradlew" <<'WRAPPER'
+#!/usr/bin/env bash
+set -euo pipefail
+BDIR="$(cd "$(dirname "$0")" && pwd)"
+python3 "$BDIR/derbi-tv-manifest.py" generated "$BDIR/src/release/AndroidManifest.xml"
+exec "$BDIR/gradlew.godot" "$@"
+WRAPPER
+  chmod +x "$BDIR/gradlew" "$BDIR/gradlew.godot"
 fi
 
 CONFIG_DIR="$HOME/.config/godot"
