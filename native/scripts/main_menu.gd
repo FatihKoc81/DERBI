@@ -2213,8 +2213,9 @@ func _build_settings() -> void:
 	updater.closed.connect(func(): if pages["settings"].visible: update_btn.grab_focus())
 
 func _kol_help() -> void:
-	var t := "A pas • X şut / kayarak • B orta / ayakta müdahale • Y ara pas • A+X faulsüz top kapma • R2 çalım • R1 depar" if GS.pad_layout == 0 else "A pas • B şut / kayarak • X orta / ayakta müdahale • Y ara pas • A+B faulsüz top kapma • R2 çalım • R1 depar"
-	(settings_btns["kol_help"] as Label).text = t + "\nRB koş • LB oyuncu değiştir • LT teknik"
+	var t := "A pas • X şut/kayarak • B orta/ayakta • Y ara pas • A+X baskı • R1 depar" if GS.pad_layout == 0 else "A pas • B şut/kayarak • X orta/ayakta • Y ara pas • A+B baskı • R1 depar"
+	var combo := "R2+X" if GS.pad_layout == 0 else "R2+B"
+	(settings_btns["kol_help"] as Label).text = t + "\nL1 değiştir • L2 sol / R2 sağ çalım • " + combo + " özel şut • L2/R2 basılı: top koru"
 	if info_lbl:
 		info_lbl.text = _controls_line()
 

@@ -67,6 +67,34 @@ try:
         time.sleep(delay)
     def tap(code,delay=.7):cmd("tap "+str(code),delay)
     def axis(code,v,delay=.45):cmd("axis "+str(code)+" "+str(v),delay)
+    def native_match_fixture(digital=False):
+        adb("shell","am","force-stop",PKG);adb("logcat","-c")
+        adb("shell","am","start","-W","-n",PKG+"/com.godot.game.GodotApp","--esa","command_line_params","--rendering-method,gl_compatibility,--script,res://scripts/native_match_chords_test.gd,--,--derbi-pad-audit",timeout=120)
+        for action,code in [("pass_ball",304),("through_ball",308),("lob",305),("shoot",307)]:
+            wait_text("NATIVE MATCH FIXTURE READY "+action,120)
+            cmd("key "+str(code)+" 1",.55);cmd("key "+str(code)+" 0",.55)
+        wait_text("NATIVE MATCH FIXTURE READY defensive_chord",40)
+        cmd("key 304 1",.03);cmd("key 307 1",.5)
+        cmd("key 304 0",.15);cmd("key 307 0",.35)
+        def trigger(left,on,delay=.05):
+            if digital:cmd("key "+str(312 if left else 313)+" "+str(int(on)),delay)
+            else:axis(2 if left else 5,255 if on else 0,delay)
+        for left in [True,False]:
+            wait_text("NATIVE MATCH FIXTURE READY "+("left_feint" if left else "right_feint"),45)
+            trigger(left,True,.65);trigger(left,False,.35)
+        for stage in ["chip","bicycle"]:
+            wait_text("NATIVE MATCH FIXTURE READY special_"+stage,45)
+            trigger(False,True,.04);cmd("key 307 1",.65)
+            cmd("key 307 0",.10);trigger(False,False,.25)
+        # Script exits on success, so use complete native logcat instead of PID filter.
+        deadline=time.monotonic()+45
+        while time.monotonic()<deadline:
+            h=adb("logcat","-d",timeout=40).stdout.decode("utf-8","replace")
+            if "NATIVE MATCH CHORDS ALL PASS" in h:break
+            time.sleep(.5)
+        (EV/("native-match-chords-"+("digital" if digital else "analog")+".log")).write_text(h)
+        assert "NATIVE MATCH CHORDS ALL PASS" in h and "NATIVE MATCH FIXTURE FAIL" not in h,h[-4000:]
+        print("PASS actual native "+("digital" if digital else "analog")+" gamepad match chords, individual actions and special trajectories",flush=True)
     def hybrid(keys,source="keyboard"):
         a=adb("shell","am","instrument","-w","-r","-e","source",source,"-e","keys",",".join(map(str,keys)),"com.derbi.padfixture/.DerbiPadInstrumentation",timeout=180)
         print(a.stdout.decode("utf-8","replace"),flush=True)
@@ -122,6 +150,7 @@ try:
     screenshot("native-penalty-shot")
     log("native-penalty.log")
     print("PASS physical X actually executes penalty shot (explicit press, recorded shot)",flush=True)
+    native_match_fixture(False)
     # The physical HID test above used Android InputReader/OS dispatch.
     # For hybrid-only source mismatch, Android InputDispatcher rewrites injected
     # device IDs. The internal, same-signed fixture dispatches Android KeyEvents
@@ -145,6 +174,7 @@ try:
     for code in [304,305,307,308,310,311,312,313,314,315,317,318,103,108,105,106]:tap(code)
     physical_digital=log("native-digital-physical.log")
     assert_actions(physical_digital,"real digital-only HID physical keys")
+    native_match_fixture(True)
     adb("shell","am","force-stop",PKG)
     adb("logcat","-c")
     # A -> teams, B -> home, then navigate to actual match. The repeated

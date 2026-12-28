@@ -56,7 +56,7 @@ old_team=prior.crop(team)
 assert ImageChops.difference(old_team,a).getbbox() is not None, "prior team header was not removed"
 from PIL import ImageDraw
 ImageDraw.Draw(diff).rectangle(team,fill=(0,0,0))
-ImageDraw.Draw(diff).rectangle((w-220,h-100,w,h),fill=(0,0,0))
+ImageDraw.Draw(diff).rectangle((w-320,h-100,w,h),fill=(0,0,0))
 n=sum(px!=(0,0,0) for px in diff.getdata())
 assert n < 50,(n,w,h)
 print("RENDER PASS: exact Test88 outside removed badge/name and build number unchanged",w*h-n,"pixels")

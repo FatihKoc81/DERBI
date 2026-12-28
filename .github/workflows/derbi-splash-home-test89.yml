@@ -25,13 +25,14 @@ jobs:
       - name: Verify exact previous stable APK and safe updater
         env:
           FIXTURE_CODE: "88"
-          FIXTURE_BYTES: "97913896"
+          FIXTURE_BYTES: "114074400"
           FIXTURE_SHA: "bee7b8f58c6e51840740b3fbdb1c162533fa9164b451c69423e76f1157c088d1"
         run: |
           set -euo pipefail
           export FIXTURE_APK="$RUNNER_TEMP/derbi88.apk"
           curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.40.8-v88/DERBI-3.40.8-Test.apk -o "$FIXTURE_APK"
           echo "$FIXTURE_SHA  $FIXTURE_APK" | sha256sum -c -
+          cp native/scripts/_native_match_chords.gd native/scripts/native_match_chords_test.gd
           godot --headless --editor --path native --quit
           timeout 120 godot --headless --path native --script res://scripts/_validate_updater.gd | tee updater.log
           grep -F "UPDATER VALIDATION OK" updater.log
