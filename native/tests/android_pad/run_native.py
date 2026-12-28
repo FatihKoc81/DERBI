@@ -142,7 +142,7 @@ try:
     tap(304);wait_text("DERBI_PAD_MENU page=forma")
     tap(304);wait_text("DERBI_PAD_MENU page=plan")
     tap(304);wait_text("DERBI_PAD_MATCH_READY kind=friendly",120)
-    for code in [304,305,307,308,310,311,312,313,314,315,317,318,544,545,546,547]:tap(code)
+    for code in [304,305,307,308,310,311,312,313,314,315,317,318,103,108,105,106]:tap(code)
     physical_digital=log("native-digital-physical.log")
     assert_actions(physical_digital,"real digital-only HID physical keys")
     adb("shell","am","force-stop",PKG)

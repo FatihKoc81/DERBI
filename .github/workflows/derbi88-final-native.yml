@@ -1,0 +1,112 @@
+name: DERBI 88 exact signed native digital and no-Vulkan TV gates
+on:
+  push:
+    branches: [verify/derbi88-final-native]
+    paths: [.github/workflows/derbi88-final-native.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-tv-no-vulkan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-CleanHome-Test88
+          run-id: 52300484826
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-Test88-home-visual-evidence
+          run-id: 52300484826
+          path: visual-reference
+          github-token: ${{ github.token }}
+      - name: Exact signed APK and Mesa native rendering
+        run: |
+          set -euo pipefail
+          echo "bee7b8f58c6e51840740b3fbdb1c162533fa9164b451c69423e76f1157c088d1  DERBI-Test.apk" | sha256sum -c -
+          sudo apt-get update -q
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-tur python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+          Xvfb :99 -screen 0 1920x1080x24 +extension GLX +render -noreset >/tmp/derbi-xvfb.log 2>&1 &
+          sleep 2
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native Android TV 12 real no-Vulkan profile, stock launcher and D-pad
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu host -feature -Vulkan -writable-system -no-snapshot -noaudio -no-boot-anim
+          script: bash native/tests/configure_tv_no_vulkan.sh && bash native/tests/verify_android_tv.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Test88-exact-tv-no-vulkan-evidence
+          path: tv-evidence/
+          if-no-files-found: warn
+  native-pad:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-CleanHome-Test88
+          run-id: 52300484826
+          github-token: ${{ github.token }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Restore original Test cert only for ephemeral same-signed instrumentation
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
+          fail-on-cache-miss: true
+      - name: Build separate registered HID and instrumentation test fixture
+        run: |
+          set -euo pipefail
+          echo "bee7b8f58c6e51840740b3fbdb1c162533fa9164b451c69423e76f1157c088d1  DERBI-Test.apk" | sha256sum -c -
+          if ! find "$ANDROID_HOME/ndk" -name x86_64-linux-android26-clang -print -quit 2>/dev/null | grep -q clang; then
+            sdkmanager 'ndk;27.2.12479018'
+          fi
+          bash native/tests/android_pad/build_fixture.sh
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real Android InputReader HID and mixed-source canonical button path
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 native/tests/android_pad/run_native.py pad-evidence
+      - name: Remove same-signed emulator instrumentation APK before any artifact upload
+        if: always()
+        run: rm -f pad-fixture/pad-fixture.apk pad-fixture/pad-fixture.apk.idsig
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Test88-exact-final-pad-evidence
+          path: pad-evidence/
+          if-no-files-found: warn

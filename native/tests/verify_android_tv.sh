@@ -70,21 +70,27 @@ adb shell input dpad keyevent KEYCODE_DPAD_CENTER
 # No renderer override or QA flag: normal launch from the visible Android TV launcher.
 ready=false
 for i in $(seq 1 18); do
-  sleep 5
+  sleep 4
   adb exec-out screencap -p > tv-evidence/game-home.png
-  if tesseract tv-evidence/game-home.png stdout --psm 11 -l tur+eng 2>/dev/null > tv-evidence/game-home-ocr.txt &&
-    python3 - <<'PY'
-import unicodedata
-from PIL import Image
-s=''.join(c for c in unicodedata.normalize('NFKD',open('tv-evidence/game-home-ocr.txt').read()).casefold() if not unicodedata.combining(c)).replace("ı","i")
-im=Image.open('tv-evidence/game-home.png').convert('RGB')
-assert max(x[1] for x in im.getextrema()) > 150
-assert ('hizli' in s or 'vitrin' in s or 'penaltilar' in s) and ('ayar' in s or 'derbi' in s),s
+  if python3 - <<'PY'
+from PIL import Image, ImageChops, ImageStat
+p='tv-evidence/game-home.png'
+ref=Image.open('visual-reference/visual-1920x1080/clean.png').convert('RGB')
+im=Image.open(p).convert('RGB')
+assert im.size == ref.size,(im.size,ref.size)
+# Real hardware-rendered static art in main logo and the bottom nav; not
+# OCR of stylized bitmap labels. Exclude team/version and active focus ring.
+for box in [(0,210,1920,530),(500,520,1800,900)]:
+    d=ImageChops.difference(im.crop(box).resize((64,32)),ref.crop(box).resize((64,32)))
+    mae=sum(ImageStat.Stat(d).mean)/3
+    print("Actual TV vs exact source art mean absolute difference",mae)
+    assert mae < 6,mae
+print("Full actual home art rendered, not a black or splash screen.")
 PY
   then ready=true;break;fi
 done
 adb logcat -d > tv-evidence/normal-launch-logcat.txt
-grep -E 'Android TV automatic gl_compatibility before Godot startup|Android TV Vulkan capability present; project renderer retained' tv-evidence/normal-launch-logcat.txt
+grep -F 'Android TV automatic gl_compatibility before Godot startup' tv-evidence/normal-launch-logcat.txt
 test "$ready" = true
 echo "TV STOCK LAUNCHER VISIBLE TILE AND NORMAL HOME PASS"
 
