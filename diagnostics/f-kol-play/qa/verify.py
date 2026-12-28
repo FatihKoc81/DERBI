@@ -8,9 +8,14 @@ def adb(*args,check=True):
     return p.stdout
 def shot(name): (E/(name+".png")).write_bytes(subprocess.check_output(["adb","exec-out","screencap","-p"]))
 def dump(name):
-    o=adb("shell","am","instrument","-w","-r","com.fatihkoc.kolmapper.qaprobe/.UiProbe")
-    m=re.search(r"INSTRUMENTATION_RESULT: xml=([A-Za-z0-9+/=]+)",o)
-    if not m: raise AssertionError("Probe failed: "+o)
+    for i in range(4):
+        o=adb("shell","am","instrument","-w","-r","com.fatihkoc.kolmapper.qaprobe/.UiProbe")
+        m=re.search(r"INSTRUMENTATION_RESULT: xml=([A-Za-z0-9+/=]+)",o)
+        if m:break
+        time.sleep(1)
+    if not m:
+        shot(name+"-probe-failed");logs(name+"-probe-log")
+        raise AssertionError("Probe failed: "+o)
     b=base64.b64decode(m.group(1));(E/(name+".xml")).write_bytes(b)
     return ET.fromstring(b)
 def has(root,text): return any(text.casefold() in n.get("text","").casefold() for n in root.iter("node"))
@@ -28,9 +33,14 @@ def wait(name,expect,seconds=45):
             if has(r,expect):return r
         except AssertionError:pass
         time.sleep(1)
-    shot(name+"-timeout");raise AssertionError("No "+expect)
+    shot(name+"-timeout");logs(name+"-timeout-log")
+    (E/(name+"-timeout-activity.txt")).write_text(adb("shell","dumpsys","activity","activities"))
+    (E/(name+"-timeout-accessibility.txt")).write_text(adb("shell","dumpsys","accessibility"))
+    raise AssertionError("No "+expect)
 def launch():
-    adb("shell","am","start","-W","-n",PKG+"/.MainActivity");time.sleep(2)
+    o=adb("shell","am","start","-W","-f","0x14000000","-n",PKG+"/.MainActivity")
+    (E/"main-start.txt").write_text(o)
+    time.sleep(2)
 def logs(name): (E/(name+".txt")).write_text(adb("logcat","-d","-s","FKOL","AndroidRuntime",check=False))
 def secure(): return adb("shell","settings","get","secure","enabled_accessibility_services")
 adb("shell","wm","density","160")
