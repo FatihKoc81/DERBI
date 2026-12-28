@@ -58,5 +58,7 @@ func _run() -> void:
 	print("AIM REPLAY positions=",data.size()," 0,4,9 degrees=",results)
 	m.queue_free()
 	await process_frame
-	await process_frame
+	for tick in 10:
+		OS.delay_msec(16)
+		await process_frame
 	quit()
