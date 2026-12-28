@@ -15,8 +15,13 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}
     @Override protected void onPause(){MapperService.learning=false;h.removeCallbacks(tick);super.onPause();}
     final Runnable tick=new Runnable(){public void run(){
-        boolean up=MapperService.instance!=null;
-        setTextIfChanged(state,(up?"● Erişilebilirlik açık":"○ Erişilebilirlik kapalı")+"   |   "+(p.getBoolean("enabled",false)?"Eşleme açık":"Eşleme kapalı"));
+        boolean up=MapperService.isReady();
+        boolean enabled=serviceEnabled();
+        boolean consent=p.getBoolean("consent",false);
+        boolean mapping=p.getBoolean("enabled",false);
+        String access=up?"● Erişilebilirlik açık":enabled?"◌ Erişilebilirlik etkin, hizmet bağlanıyor":"○ Erişilebilirlik kapalı";
+        String active=mapping&&consent?(up?"Eşleme açık":"Eşleme bekliyor"):"Eşleme kapalı";
+        setTextIfChanged(state,access+"   |   "+active);
         setTextIfChanged(info,MapperService.learning?"Tanıtmak istediğiniz kol tuşuna bir kez basın.":(MapperService.last.isEmpty()?"Bir tuş tanıtın.":MapperService.last));
         if(MapperService.learnedAt>shown){shown=MapperService.learnedAt;String id=MapperService.learnedId; if(!id.isEmpty())edit(id,MapperService.learnedLabel);}
         h.postDelayed(this,350);
@@ -29,13 +34,13 @@ public class MainActivity extends Activity {
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(0xff10171e);
         page=vertical();page.setPadding(28,20,28,24);sc.addView(page);setContentView(sc);
         page.addView(label("F KOL  •  Oyun kolu eşleme",30,teal));
-        page.addView(label("Android TV ve telefon  |  İç test 1.1.1  |  Ücretsiz, çevrimdışı",16,white));
+        page.addView(label("Android TV ve telefon  |  İç test 1.1.2  |  Ücretsiz, çevrimdışı",16,white));
         state=label("",19,teal);page.addView(state);
         page.addView(button("1. Erişilebilirlik ayarlarını aç",this::requestConsent));
         page.addView(button("2. USB / Bluetooth kolunu seç",this::choose));
         page.addView(button("3. Tuş tanıt ve görev ata",()->{
             if(!p.getBoolean("consent",false)){requestConsent();return;}
-            if(MapperService.instance==null){msg("Önce F KOL erişilebilirlik hizmetini etkinleştirin.");return;}
+            if(!MapperService.isReady()){msg(serviceEnabled()?"Hizmet henüz bağlanmadı. Biraz bekleyin.":"Önce F KOL erişilebilirlik hizmetini etkinleştirin.");return;}
             if(p.getString("device","").isEmpty()){choose();return;}
             MapperService.learning=true;info.setText("Koldaki tuşa basın. Normal kumandayı kullanabilirsiniz.");
         }));
@@ -50,18 +55,42 @@ public class MainActivity extends Activity {
     }
 
     void requestConsent(){
-        if(p.getBoolean("consent",false)){startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));return;}
+        if(p.getBoolean("consent",false)){openAccessibilitySettings();return;}
         new AlertDialog.Builder(this).setTitle("F KOL • Erişilebilirlik izni")
             .setMessage("F KOL, siz uygulamada olmasanız bile seçtiğiniz oyun kolunun tuş kodlarını algılamak, atanmış kısayolu engellemek ve sizin belirlediğiniz Geri / Ana Sayfa / Tamam gibi işlemleri gerçekleştirmek için Android Erişilebilirlik hizmetini kullanır. Tamam ataması, o anda odaklanmış erişilebilir öğeyi tıklamak için ekran öğesini geçici olarak inceler. Ekran metinleri, şifreler ve tuş geçmişi kaydedilmez. Yalnız sizin seçtiğiniz tuş atamaları cihazda saklanır; internet erişimi, veri aktarımı, reklam ve analiz yoktur. Onay vermezseniz genel eşleme çalışmaz. İzni uygulamadan veya Android ayarlarından istediğiniz an geri çekebilirsiniz.")
             .setNegativeButton("Şimdi değil",(d,w)->{})
-            .setPositiveButton("Kabul et ve ayarları aç",(d,w)->{p.edit().putBoolean("consent",true).apply();startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));})
+            .setPositiveButton("Kabul et ve ayarları aç",(d,w)->{p.edit().putBoolean("consent",true).apply();openAccessibilitySettings();})
+            .show();
+    }
+    // Only consider this app's own enabled component. An enabled setting is not
+    // proof that Android has bound the service or granted key filtering.
+    boolean serviceEnabled(){
+        try {
+            String enabled=Settings.Secure.getString(getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            ComponentName own=new ComponentName(this,MapperService.class);
+            if(enabled!=null)for(String item:enabled.split(":"))if(own.equals(ComponentName.unflattenFromString(item)))return true;
+        }catch(SecurityException ignored){}
+        return false;
+    }
+    boolean trySettings(String action){
+        try{startActivity(new Intent(action));return true;}
+        catch(ActivityNotFoundException|SecurityException e){return false;}
+    }
+    void openAccessibilitySettings(){
+        // Some Google TV builds do not export the standard accessibility intent.
+        if(trySettings(Settings.ACTION_ACCESSIBILITY_SETTINGS))return;
+        new AlertDialog.Builder(this)
+            .setTitle("TV / telefon erişilebilirlik ayarları")
+            .setMessage("Cihazınız doğrudan erişilebilirlik ekranını açmıyor. Kumandanızdan veya telefonunuzdan Ayarlar → Sistem (bazı cihazlarda Cihaz Tercihleri) → Erişilebilirlik → Hizmetler / İndirilen uygulamalar → F KOL tuş eşleme yolunu izleyin. Açmak veya kapatmak tamamen sizin seçiminizdir. Menünün adı modele göre değişebilir. Genel ayarlar da açılmazsa cihazın kendi Ayarlar menüsünü kullanın.")
+            .setNegativeButton("Kapat",null)
+            .setPositiveButton("Genel ayarları aç",(d,w)->{if(!trySettings(Settings.ACTION_SETTINGS))msg("Cihazın kendi Ayarlar menüsünden Erişilebilirlik bölümünü açın.");})
             .show();
     }
     void privacy(){
         new AlertDialog.Builder(this).setTitle("Gizlilik ve veri kullanımı")
           .setMessage("F KOL ücretsiz ve çevrimdışıdır. İnternet izni ve üçüncü taraf reklam/analiz SDK'sı bulunmaz. Seçtiğiniz cihaz ve tuş atamaları yalnız cihazınızda tutulur. Başka uygulamaların içerikleri kaydedilmez. İzni geri çekerek eşlemeyi hemen durdurabilirsiniz; cihazdaki atamaları ayrıca temizleyebilir veya uygulamayı kaldırabilirsiniz.")
           .setNegativeButton("Kapat",null)
-          .setPositiveButton("İzni geri çek",(d,w)->{p.edit().putBoolean("consent",false).putBoolean("enabled",false).apply();MapperService.learning=false;if(android.os.Build.VERSION.SDK_INT>=24&&MapperService.instance!=null)MapperService.instance.disableSelf();else startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));msg("Eşleme ve izin onayı kapatıldı.");})
+          .setPositiveButton("İzni geri çek",(d,w)->{p.edit().putBoolean("consent",false).putBoolean("enabled",false).apply();MapperService.learning=false;if(android.os.Build.VERSION.SDK_INT>=24&&MapperService.instance!=null)MapperService.instance.disableSelf();else if(serviceEnabled())openAccessibilitySettings();msg("Eşleme ve izin onayı kapatıldı.");})
           .show();
     }
     void choose(){
