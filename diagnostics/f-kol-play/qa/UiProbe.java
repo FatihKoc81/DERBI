@@ -25,7 +25,8 @@ public class UiProbe extends Instrumentation {
         Bundle result=new Bundle();
         try{
             UiAutomation ua=getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
-            AccessibilityNodeInfo root=ua.getRootInActiveWindow();
+            AccessibilityNodeInfo root=null;
+            for(int i=0;i<20 && root==null;i++){root=ua.getRootInActiveWindow();if(root==null)android.os.SystemClock.sleep(250);}
             if(root==null)throw new IllegalStateException("No active window");
             StringWriter out=new StringWriter();
             XmlSerializer x=Xml.newSerializer();x.setOutput(out);x.startDocument("UTF-8",true);x.startTag(null,"root");
