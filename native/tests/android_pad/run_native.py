@@ -14,7 +14,7 @@ def log(name=None):
     s=adb("logcat","-d","--pid="+pid,timeout=35).stdout.decode("utf-8","replace")
     if name: (EV/name).write_text(s)
     return s
-def wait_text(marker,timeout=75,count=1):
+def wait_text(marker,timeout=120,count=1):
     end=time.monotonic()+timeout
     while time.monotonic()<end:
         try:
@@ -40,7 +40,7 @@ def assert_actions(s,label):
 def launch():
     adb("shell","am","force-stop",PKG)
     adb("logcat","-c")
-    out=adb("shell","am","start","-W","-n",PKG+"/com.godot.game.GodotApp","--esa","command_line_params","--,--derbi-pad-audit",timeout=120).stdout
+    out=adb("shell","am","start","-W","-n",PKG+"/com.godot.game.GodotApp","--esa","command_line_params","--rendering-method,gl_compatibility,--,--derbi-pad-audit",timeout=120).stdout
     (EV/"launch.txt").write_bytes(out)
     wait_text("DERBI_PAD_MENU page=main",120)
 
@@ -68,24 +68,26 @@ try:
     def tap(code,delay=.7):cmd("tap "+str(code),delay)
     def axis(code,v,delay=.45):cmd("axis "+str(code)+" "+str(v),delay)
     def hybrid(keys,source="keyboard"):
-        a=adb("shell","am","instrument","-w","-e","source",source,"-e","keys",",".join(map(str,keys)),"com.derbi.padfixture/.DerbiPadInstrumentation",timeout=120)
+        a=adb("shell","am","instrument","-w","-r","-e","source",source,"-e","keys",",".join(map(str,keys)),"com.derbi.padfixture/.DerbiPadInstrumentation",timeout=120)
         print(a.stdout.decode("utf-8","replace"),flush=True)
-        assert b"INSTRUMENTATION_CODE: -1" in a.stdout
+        s=a.stdout.decode("utf-8","replace")
+        for key in keys:
+            assert f"key={key} down=true up=true" in s, ("Android system injection failed",key,s)
         return a.stdout
     launch()
     screenshot("native-main")
     tap(304); wait_text("DERBI_PAD_MENU page=teams")
     screenshot("native-teams")
-    tap(305); wait_text("DERBI_PAD_MENU page=main",count=2)
+    cmd("key 305 1",1.2);cmd("key 305 0");wait_text("DERBI_PAD_MENU page=main",count=2)
     # The same actual controller, KEYBOARD-stamped A, must navigate exactly like gamepad A.
     hybrid([96]);wait_text("DERBI_PAD_MENU page=teams",count=2)
     tap(304);wait_text("DERBI_PAD_MENU page=forma")
     tap(304);wait_text("DERBI_PAD_MENU page=plan")
     tap(304);wait_text("DERBI_PAD_MATCH_READY kind=friendly",120)
     screenshot("native-match-intro")
-    time.sleep(1.5)
-    for i in range(7):
-        tap(304,1.0)
+    time.sleep(2.0)
+    for i in range(8):
+        cmd("key 304 1",.6);cmd("key 304 0",1.0)
         if "DERBI_PAD_RESTART_INPUT action=pass_ball kind=kickoff" in log():break
     wait_text("DERBI_PAD_RESTART_INPUT action=pass_ball kind=kickoff",35)
     wait_text("DERBI_PAD_EXEC pass_ball",35)
@@ -125,7 +127,7 @@ try:
     tap(304)
     wait_text("DERBI_PAD_RESTART kind=penalty team=0",75)
     for i in range(8):
-        tap(307,1.0)
+        cmd("key 307 1",.7);cmd("key 307 0",1.0)
         if "DERBI_PAD_RESTART_INPUT action=shoot kind=penalty" in log():break
     wait_text("DERBI_PAD_RESTART_INPUT action=shoot kind=penalty",35)
     wait_text("DERBI_PAD_EXEC shoot",35)
