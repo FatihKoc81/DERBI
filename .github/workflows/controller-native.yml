@@ -46,3 +46,5 @@ jobs:
         with:
           name: controller-v1-evidence-${{ matrix.api }}-${{ matrix.target }}
           path: diagnostics/controller/mapper-evidence/
+
+# Exact payload unchanged. Retest Android locale-neutral privacy control and post-replacement relaunch.

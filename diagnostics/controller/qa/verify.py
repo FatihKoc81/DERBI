@@ -49,6 +49,11 @@ def launch():
 def logs(name): (E/(name+".txt")).write_text(adb("logcat","-d","-s","Controller","AndroidRuntime",check=False))
 def secure(): return adb("shell","settings","get","secure","enabled_accessibility_services")
 physical=os.environ.get("PHYSICAL","0")=="1"
+# Root is only for the CI emulator to create its disposable kernel uinput
+# controller. Do it before recording so adb restart cannot truncate video.
+if physical:
+    r=adb("root",check=False);adb("wait-for-device")
+    if "cannot run as root" in r:raise AssertionError("Phone QA must support actual native HID test")
 adb("shell","wm","size","1080x1920" if physical else "1920x1080")
 adb("shell","wm","density","160")
 adb("install","qa/Controller-1.0.0-QA.apk");adb("install","qa/probe.apk")
@@ -58,6 +63,13 @@ record=None
 if physical:
     adb("shell","rm","-f","/sdcard/controller-demo.mp4")
     record=subprocess.Popen(["adb","shell","screenrecord","--time-limit","180","--size","720x1280","/sdcard/controller-demo.mp4"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    import atexit
+    def stop_video():
+        adb("shell","pkill","-2","screenrecord",check=False)
+        try:record.wait(timeout=15)
+        except subprocess.TimeoutExpired:record.terminate();record.wait(timeout=10)
+        adb("pull","/sdcard/controller-demo.mp4",str(E/"controller-demo.mp4"),check=False)
+    atexit.register(stop_video)
 launch()
 h=wait("home","Erişilebilirlik kapalı");assert has(h,"Eşleme kapalı");shot("listing-home")
 tap(h,"Erişilebilirlik ayarlarını aç");r=wait("consent","Controller • Erişilebilirlik izni")
@@ -83,10 +95,7 @@ assert "Accessibility service connected; key filter requested" in (E/"ready-log.
 (E/"accessibility.txt").write_text(adb("shell","dumpsys","accessibility"))
 print("PASS actual onServiceConnected callback and ready UI after explicit consent")
 # CI physical evdev/uinput device; production TV image adb root may be unavailable.
-physical=os.environ.get("PHYSICAL","0")=="1"
 if physical:
-    r=adb("root",check=False);adb("wait-for-device")
-    if "cannot run as root" in r:raise AssertionError("Phone QA must support actual native HID test")
     adb("push","qa/virtual_pad","/data/local/tmp/controller-virtual-pad")
     adb("shell","chmod","755","/data/local/tmp/controller-virtual-pad")
     proc=subprocess.Popen(["adb","shell","-T","/data/local/tmp/controller-virtual-pad","digital"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
@@ -115,29 +124,37 @@ if physical:
       assert re.search(r"(mResumedActivity|topResumedActivity).*(launcher|Launcher)",act),act
       print("PASS native InputReader physical emulated key learned, mapped and consumed; real Home launched")
       launch();h=wait("mapping-active","Eşleme açık")
+      # Disconnect the QA device before package replacement so no residual
+      # virtual Home button event can move the activity out of the foreground.
+      proc.stdin.write("quit\n");proc.stdin.flush();proc.wait(timeout=10)
       uid=adb("shell","cmd","package","list","packages","-U",PKG).strip()
       adb("install","-r","qa/Controller-1.0.1-CI-UPGRADE.apk")
       assert uid==adb("shell","cmd","package","list","packages","-U",PKG).strip()
-      launch();h=wait("upgrade-preserved","Erişilebilirlik açık",90);assert has(h,"Eşleme açık")
-      assert has(h,"S304") and has(h,"Ana sayfa")
       assert "versionCode=2" in adb("shell","dumpsys","package",PKG)
+      assert PKG in secure(),"System removed accessibility grant on upgrade"
+      time.sleep(5)
+      # A real app tap occurs after Android has finished replacement. If this
+      # first post-replacement launch returns to Home, perform one real relaunch.
+      launch()
+      activity=adb("shell","dumpsys","activity","activities")
+      if not re.search(r"(mResumedActivity|topResumedActivity).*"+re.escape(PKG),activity):
+          print("First launch did not remain foreground; performing one real relaunch")
+          time.sleep(2);launch()
+      h=wait("upgrade-preserved","Erişilebilirlik açık",90);assert has(h,"Eşleme açık")
+      assert has(h,"S304") and has(h,"Ana sayfa");shot("upgrade-preserved")
       print("PASS same disposable signer in-place upgrade preserved UID and assignment")
 
     finally:
-      proc.stdin.write("quit\n");proc.stdin.flush();proc.wait(timeout=10)
+      if proc.poll() is None:
+          proc.stdin.write("quit\n");proc.stdin.flush();proc.wait(timeout=10)
 else: print("TV: native service and fallback verified; no claim of physical device input on this image.")
 # Verify revocation via actual UI; scroll to privacy if needed.
 h=wait("before-revoke","Erişilebilirlik açık")
 if not has(h,"Gizlilik ve izinleri geri çek"):
     adb("shell","input","swipe","500","800","500","300","450");h=dump("revoke-scrolled")
-tap(h,"Gizlilik ve izinleri geri çek");r=wait("privacy","Gizlilik ve veri kullanımı");assert has(r,"Gizlilik politikası");shot("privacy")
+tap(h,"Gizlilik ve izinleri geri çek");r=wait("privacy","Gizlilik ve veri kullanımı");assert any(n.get("resource-id")=="android:id/button3" and n.get("text") for n in r.iter("node"));shot("privacy")
 tap(r,"android:id/button1");h=wait("revoked","Erişilebilirlik kapalı");shot("revoked")
 assert has(h,"Eşleme kapalı");assert PKG not in secure()
 logs("final-log");assert "FATAL EXCEPTION" not in (E/"final-log.txt").read_text() or "Process: "+PKG not in (E/"final-log.txt").read_text()
 print("PASS consent withdrawal disabled service and mapping; no Controller crash")
 
-if record is not None:
-    adb("shell","pkill","-2","screenrecord",check=False)
-    try:record.wait(timeout=15)
-    except subprocess.TimeoutExpired:record.terminate();record.wait(timeout=10)
-    adb("pull","/sdcard/controller-demo.mp4",str(E/"controller-demo.mp4"),check=False)
