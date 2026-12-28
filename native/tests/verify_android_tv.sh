@@ -9,7 +9,7 @@ adb shell getprop ro.product.cpu.abilist | tee tv-evidence/abi.txt
 adb install -g DERBI-Test.apk | tee tv-evidence/install.txt
 grep -q Success tv-evidence/install.txt
 adb shell dumpsys package "$PKG" > tv-evidence/package.txt
-grep -q 'versionCode=87' tv-evidence/package.txt
+grep -q 'versionCode=88' tv-evidence/package.txt
 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p "$PKG" | tee tv-evidence/resolve.txt
 grep -q "$PKG/" tv-evidence/resolve.txt
 adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER > tv-evidence/tv-launcher-app-list.txt
@@ -50,7 +50,7 @@ for i in $(seq 1 7); do
 import sys,xml.etree.ElementTree as E,unicodedata
 try:r=E.parse(sys.argv[1]).getroot()
 except Exception:raise SystemExit(1)
-def norm(x):return ''.join(c for c in unicodedata.normalize('NFKD',x).casefold() if not unicodedata.combining(c))
+def norm(x):return ''.join(c for c in unicodedata.normalize('NFKD',x).casefold() if not unicodedata.combining(c)).replace("ı","i")
 for n in r.iter('node'):
     if n.get('focused')=='true':
         if any('derbi' in norm(str(c.attrib)) for c in n.iter('node')): raise SystemExit(0)
@@ -76,7 +76,7 @@ for i in $(seq 1 18); do
     python3 - <<'PY'
 import unicodedata
 from PIL import Image
-s=''.join(c for c in unicodedata.normalize('NFKD',open('tv-evidence/game-home-ocr.txt').read()).casefold() if not unicodedata.combining(c))
+s=''.join(c for c in unicodedata.normalize('NFKD',open('tv-evidence/game-home-ocr.txt').read()).casefold() if not unicodedata.combining(c)).replace("ı","i")
 im=Image.open('tv-evidence/game-home.png').convert('RGB')
 assert max(x[1] for x in im.getextrema()) > 150
 assert ('hizli' in s or 'vitrin' in s or 'penaltilar' in s) and ('ayar' in s or 'derbi' in s),s
@@ -84,9 +84,9 @@ PY
   then ready=true;break;fi
 done
 adb logcat -d > tv-evidence/normal-launch-logcat.txt
-grep -F 'Android TV automatic gl_compatibility before Godot startup' tv-evidence/normal-launch-logcat.txt
+grep -E 'Android TV automatic gl_compatibility before Godot startup|Android TV Vulkan capability present; project renderer retained' tv-evidence/normal-launch-logcat.txt
 test "$ready" = true
-echo "TV STOCK LAUNCHER VISIBLE TILE AND NORMAL GL HOME PASS"
+echo "TV STOCK LAUNCHER VISIBLE TILE AND NORMAL HOME PASS"
 
 # Reopen with only opt-in audit (no renderer option). D-pad navigates actual settings.
 adb shell am force-stop "$PKG"
@@ -115,7 +115,7 @@ tesseract tv-evidence/game-settings.png stdout --psm 11 -l tur+eng 2>/dev/null |
 python3 - <<'PY'
 import unicodedata
 s=unicodedata.normalize("NFKD",open("tv-evidence/settings-ocr.txt").read()).casefold()
-s="".join(c for c in s if not unicodedata.combining(c))
+s="".join(c for c in s if not unicodedata.combining(c)).replace("ı","i")
 assert "grafik" in s or "kol duzeni" in s or "kare hizi" in s,s
 assert "dusuk" in s,"fresh Low quality did not appear in TV settings screenshot"
 print("TV REAL D-PAD SETTINGS AND FRESH LOW PASS")

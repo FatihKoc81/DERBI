@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 87
-const VERSION_NAME := "3.40.7"
+const VERSION_CODE := 88
+const VERSION_NAME := "3.40.8"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -89,6 +89,8 @@ func _ready() -> void:
 	_load_career()
 	_setup_input()
 	Input.joy_connection_changed.connect(_pad_connection)
+	for device in Input.get_connected_joypads():
+		_install_android_fallback_mapping(device)
 	hiz = Hiz.new()
 	add_child(hiz)
 	hiz.adim = clampi(_hiz0[0], 0, Hiz.OLCEK.size() - 1)
@@ -460,8 +462,26 @@ func _clear_pad(side: int) -> void:
 	pad_down[side].clear()
 	pad_up[side].clear()
 
+# Godot 4.5's Default Android Gamepad maps D-pad only to a HAT and
+# triggers only to analog axes. Generic digital-only/hybrid pads therefore
+# lose the canonical Android button indices after Java normalization.
+# Extend only the unknown-controller Android fallback, preserving every
+# stock analog mapping and all known vendor-specific mappings/seat IDs.
+func _install_android_fallback_mapping(device: int) -> void:
+	if not OS.has_feature("android") or Input.is_joy_known(device):
+		return
+	var guid := Input.get_joy_guid(device)
+	var name := Input.get_joy_name(device).replace(",", " ")
+	if guid.is_empty() or name.is_empty():
+		return
+	var mapping := "%s,%s,leftx:a0,lefty:a1,dpdown:h0.4,rightstick:b8,rightshoulder:b10,rightx:a2,start:b6,righty:a3,dpleft:h0.8,lefttrigger:a4,x:b2,dpup:h0.1,back:b4,leftstick:b7,leftshoulder:b9,y:b3,a:b0,dpright:h0.2,righttrigger:a5,b:b1,dpup:b11,dpdown:b12,dpleft:b13,dpright:b14,lefttrigger:b15,righttrigger:b16,platform:Android," % [guid, name]
+	Input.add_joy_mapping(mapping, true)
+	if pad_audit_enabled:
+		print("DERBI_PAD_FALLBACK_EXTENDED device=%d" % device)
+
 func _pad_connection(device: int, connected: bool) -> void:
 	if connected:
+		_install_android_fallback_mapping(device)
 		_capture_baseline(device)
 		pad_pair_changed.emit()
 		return

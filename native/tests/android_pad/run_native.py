@@ -68,7 +68,7 @@ try:
     def tap(code,delay=.7):cmd("tap "+str(code),delay)
     def axis(code,v,delay=.45):cmd("axis "+str(code)+" "+str(v),delay)
     def hybrid(keys,source="keyboard"):
-        a=adb("shell","am","instrument","-w","-r","-e","source",source,"-e","keys",",".join(map(str,keys)),"com.derbi.padfixture/.DerbiPadInstrumentation",timeout=120)
+        a=adb("shell","am","instrument","-w","-r","-e","source",source,"-e","keys",",".join(map(str,keys)),"com.derbi.padfixture/.DerbiPadInstrumentation",timeout=180)
         print(a.stdout.decode("utf-8","replace"),flush=True)
         s=a.stdout.decode("utf-8","replace")
         for key in keys:
@@ -128,7 +128,29 @@ try:
     # through the actual target Activity UI thread with the existing registered ID.
     adb("shell","am","force-stop",PKG)
     adb("logcat","-c")
-    keys=[96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22]
+    # Replace the analog/HAT fixture with a distinct real registered device
+    # that has only digital D-pad and L2/R2 keys (no trigger/HAT axes).
+    pad.stdin.write("quit\n");pad.stdin.flush();pad.wait(timeout=8)
+    time.sleep(2)
+    pad=subprocess.Popen(["adb","shell","-T","/data/local/tmp/derbi-virtual-pad","digital"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True,bufsize=1)
+    assert pad.stdout.readline().strip().startswith("READY DERBI QA USB Controller")
+    time.sleep(4)
+    (EV/"android-digital-input-devices.txt").write_bytes(adb("shell","dumpsys","input").stdout)
+    # Real digital-only native physical device in actual match first.
+    launch();wait_text("DERBI_PAD_FALLBACK_EXTENDED")
+    tap(304);wait_text("DERBI_PAD_MENU page=teams")
+    tap(304);wait_text("DERBI_PAD_MENU page=forma")
+    tap(304);wait_text("DERBI_PAD_MENU page=plan")
+    tap(304);wait_text("DERBI_PAD_MATCH_READY kind=friendly",120)
+    for code in [304,305,307,308,310,311,312,313,314,315,317,318,544,545,546,547]:tap(code)
+    physical_digital=log("native-digital-physical.log")
+    assert_actions(physical_digital,"real digital-only HID physical keys")
+    adb("shell","am","force-stop",PKG)
+    adb("logcat","-c")
+    # A -> teams, B -> home, then navigate to actual match. The repeated
+    # A entries ensure subsequent actions are audited during real gameplay,
+    # rather than the menu consuming D-pad/Cancel before autoload _input.
+    keys=[96,97,96,96,96,96,96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22]
     result=hybrid(keys)
     (EV/"hybrid-native-dispatch.txt").write_bytes(result)
     h=adb("logcat","-d",timeout=40).stdout.decode("utf-8","replace")
@@ -138,7 +160,7 @@ try:
         for action in (0,1):
             assert any(k==key and src==257 and dst==1025 and a==action for d,k,c,src,dst,a in routes),("hybrid key not routed",key,action)
     assert len({d for d,k,c,src,dst,a in routes if src==257})==1,"controller identity changed"
-    assert "DERBI_PAD_MENU page=teams" in h,"hybrid A did not navigate actual teams screen"
+    assert "DERBI_PAD_MENU page=teams" in h and "DERBI_PAD_MATCH_READY kind=friendly" in h,"hybrid A did not navigate actual match"
     assert_actions(h,"hybrid keyboard-stamped registered Android pad through target Activity")
     adb("uninstall","com.derbi.padfixture",timeout=60,check=False)
     print("DERBI NATIVE GAMEPAD VALIDATION OK",flush=True)

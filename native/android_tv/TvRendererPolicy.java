@@ -12,9 +12,9 @@ import java.util.Arrays;
 import java.util.List;
 
 /** TV-only initial renderer policy, applied before Godot creates any graphics surface.
- * Android TV software Vulkan can report support but stall on a black surface.
- * Compatibility renderer is already a supported project render path. Do not
- * change ordinary phone renderer, existing graphics preference, or input logic.
+ * Keep the already-working mobile renderer on Vulkan-capable physical TVs.
+ * Choose the supported Compatibility path only when the TV reports no
+ * Vulkan 1.0 hardware feature. Phone behavior and saved quality are unchanged.
  */
 public final class TvRendererPolicy {
     private TvRendererPolicy() {}
@@ -38,6 +38,11 @@ public final class TvRendererPolicy {
                 Log.i("DERBITvRenderer", "TV explicit renderer override retained");
                 return;
             }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 24
+                && pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, 0x00400000)) {
+            Log.i("DERBITvRenderer", "Android TV Vulkan capability present; project renderer retained");
+            return;
         }
         args.add(boundary, "--rendering-method");
         args.add(boundary + 1, "gl_compatibility");

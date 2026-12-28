@@ -52,16 +52,16 @@ public final class DerbiPadInstrumentation extends Instrumentation {
             final boolean[] dispatched = new boolean[2];
             runOnMainSync(() -> dispatched[0] = game.dispatchKeyEvent(pressed));
             boolean pd = dispatched[0];
-            SystemClock.sleep(140);
+            SystemClock.sleep(550);
             KeyEvent released = new KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, key, 0, 0,
                 device.getId(), 0, 0, src);
             runOnMainSync(() -> dispatched[1] = game.dispatchKeyEvent(released));
             boolean pu = dispatched[1];
             out.append("key=").append(key).append(" down=").append(pd).append(" up=").append(pu).append("\n");
             success &= pd && pu;
-            SystemClock.sleep(250);
+            SystemClock.sleep((key == 96 || key == 97) ? 3500 : 900);
         }
-        SystemClock.sleep(3000);
+        SystemClock.sleep(8000);
         result.putString("stream", out.toString());
         finish(success ? Activity.RESULT_OK : Activity.RESULT_CANCELED, result);
     }
