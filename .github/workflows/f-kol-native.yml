@@ -1,0 +1,34 @@
+name: F KOL standalone Android TV test
+on:
+  push:
+    branches: [verify/f-kol-mapper-v1]
+    paths: [.github/workflows/f-kol-native.yml]
+permissions:
+  contents: read
+jobs:
+  native-tv:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: APK exact digest and KVM setup
+        run: |
+          echo "42bcd18a9f662662ccd81013e977d0bdf0ade009319794f07f6c5168b33e4b87  diagnostics/f-kol/F-KOL-Test-1.0.apk" | sha256sum -c -
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash diagnostics/f-kol/verify.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f-kol-native-evidence
+          path: mapper-evidence/

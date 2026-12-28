@@ -1,0 +1,78 @@
+package com.fatihkoc.kolmapper;
+import android.app.*;
+import android.content.*;
+import android.os.*;
+import android.provider.Settings;
+import android.graphics.Color;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+public class MainActivity extends Activity {
+    SharedPreferences p; LinearLayout page, rows; TextView state, info, motion;
+    Handler h=new Handler(); long shown=0; String current="";
+    final int teal=0xff37ead2, white=Color.WHITE;
+    @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("map",MODE_PRIVATE);build();}
+    @Override protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}
+    @Override protected void onPause(){MapperService.learning=false;h.removeCallbacks(tick);super.onPause();}
+    final Runnable tick=new Runnable(){public void run(){
+        boolean up=MapperService.instance!=null;
+        state.setText((up?"● Erişilebilirlik açık":"○ Erişilebilirlik kapalı")+"   |   "+(p.getBoolean("enabled",false)?"Eşleme açık":"Eşleme kapalı"));
+        info.setText(MapperService.learning?"Tanıtmak istediğiniz kol tuşuna bir kez basın.":(MapperService.last.isEmpty()?"Bir tuş tanıtın.":MapperService.last));
+        if(MapperService.learnedAt>shown){shown=MapperService.learnedAt;String id=MapperService.learnedId; if(!id.isEmpty())edit(id,MapperService.learnedLabel);}
+        h.postDelayed(this,180);
+    }};
+    LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+    TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(8,8,8,8);return t;}
+    Button button(String name,Runnable r){Button b=new Button(this);b.setText(name);b.setAllCaps(false);b.setFocusable(true);b.setOnClickListener(v->r.run());return b;}
+    void build(){
+        ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(0xff10171e);
+        page=vertical();page.setPadding(28,20,28,24);sc.addView(page);setContentView(sc);
+        page.addView(label("F KOL  •  Oyun kolu eşleme",30,teal));
+        page.addView(label("Android TV ve telefon  |  Test 1.0  |  Ücretsiz, çevrimdışı",16,white));
+        state=label("",19,teal);page.addView(state);
+        page.addView(button("1. Erişilebilirlik ayarlarını aç",()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        page.addView(button("2. USB / Bluetooth kolunu seç",this::choose));
+        page.addView(button("3. Tuş tanıt ve görev ata",()->{
+            if(MapperService.instance==null){msg("Önce F KOL erişilebilirlik hizmetini etkinleştirin.");return;}
+            if(p.getString("device","").isEmpty()){choose();return;}
+            MapperService.learning=true;info.setText("Koldaki tuşa basın. Normal kumandayı kullanabilirsiniz.");
+        }));
+        page.addView(button("Eşlemeyi AÇ / KAPAT",()->{boolean v=!p.getBoolean("enabled",false);if(v&&p.getString("device","").isEmpty()){choose();return;}p.edit().putBoolean("enabled",v).apply();msg(v?"Eşleme açık":"Eşleme kapalı");}));
+        info=label("Bir tuş tanıtın.",18,teal);page.addView(info);
+        motion=label("Joystick: burada eksenleri hareket ettirin.",16,white);page.addView(motion);
+        page.addView(label("Tuş atamaları",22,white));rows=vertical();page.addView(rows);
+        page.addView(button("Tüm atamaları temizle",()->new AlertDialog.Builder(this).setMessage("Seçili kolun tüm eşlemeleri silinsin mi?").setNegativeButton("Vazgeç",null).setPositiveButton("Sil",(d,w)->{String prefix="map:"+p.getString("device","")+":";SharedPreferences.Editor ed=p.edit();for(String k:p.getAll().keySet())if(k.startsWith(prefix))ed.remove(k);ed.putBoolean("enabled",false).apply();refresh();}).show()));
+        page.addView(label("DİKKAT: Seçtiğiniz cihazlarda yalnız atanmış tuşlar eşlenir. İkinci kolu da seçip tanıtabilirsiniz; diğer kumandalar değişmez. 290 ile 291 gibi aynı fiziksel kodu gönderen hareketler ayrıştırılamaz. Android 12'de analog eksenlerin sistem geneline yeniden atanması desteklenmez; Tamam, odaklanmış erişilebilir öğeye tıklar. Oyun motoruna tuş aktarımı henüz yok; normal tuşları normal bırakın.",15,0xffb8c7d2));
+        refresh();
+    }
+    void choose(){
+        ArrayList<InputDevice> devs=new ArrayList<>();ArrayList<String> names=new ArrayList<>();
+        for(int id:InputDevice.getDeviceIds()){InputDevice d=InputDevice.getDevice(id);if(MapperService.allowedDevice(d)){devs.add(d);names.add(d.getName()+"  (ID "+id+", VID "+d.getVendorId()+", PID "+d.getProductId()+")");}}
+        if(devs.isEmpty()){msg("Takılı fiziksel kol bulunmadı.");return;}
+        new AlertDialog.Builder(this).setTitle("Eşlenecek fiziksel cihaz").setItems(names.toArray(new String[0]),(dlg,i)->{
+            InputDevice d=devs.get(i);p.edit().putString("device",d.getDescriptor()).putString("name",d.getName()).apply();MapperService.learning=false;refresh();msg(d.getName()+" seçildi. Önce tuş tanıtın.");
+        }).setNegativeButton("Vazgeç",null).show();
+    }
+    void edit(String id,String desc){
+        int from=p.getInt(MapperService.row(p.getString("device",""),id),0);
+        ArrayList<String> a=new ArrayList<>(Arrays.asList(MapperService.ACTIONS));if(Build.VERSION.SDK_INT<33)a.subList(9,a.size()).clear();
+        new AlertDialog.Builder(this).setTitle(desc+"\nGörev seçin").setSingleChoiceItems(a.toArray(new String[0]),from,(d,w)->{
+            p.edit().putInt(MapperService.row(p.getString("device",""),id),w).apply();d.dismiss();refresh();msg(id+" → "+MapperService.ACTIONS[w]);
+        }).setNegativeButton("Vazgeç",null).show();
+    }
+    void refresh(){
+        rows.removeAllViews();rows.addView(label("Seçili kol: "+p.getString("name","Seçilmedi"),18,teal));
+        String prefix="map:"+p.getString("device","")+":";TreeMap<String,Integer> all=new TreeMap<>();
+        for(Map.Entry<String,?> e:p.getAll().entrySet())if(e.getKey().startsWith(prefix)&&e.getValue() instanceof Integer)all.put(e.getKey().substring(prefix.length()),(Integer)e.getValue());
+        for(Map.Entry<String,Integer> e:all.entrySet()){String id=e.getKey();int n=e.getValue();if(n>=0&&n<MapperService.ACTIONS.length)rows.addView(button(id+"  →  "+MapperService.ACTIONS[n],()->edit(id,id)));}
+        if(all.isEmpty())rows.addView(label("Henüz atama yok.",16,white));
+    }
+    void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e){
+        if((e.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK&&e.getAction()==MotionEvent.ACTION_MOVE){
+            StringBuilder b=new StringBuilder("Joystick ");InputDevice d=e.getDevice();
+            if(d!=null)for(InputDevice.MotionRange r:d.getMotionRanges()){int axis=r.getAxis();if((r.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK)b.append(MotionEvent.axisToString(axis)).append("=").append(String.format(java.util.Locale.US,"%.2f",e.getAxisValue(axis))).append("  ");}
+            motion.setText(b.toString());return true;
+        }return super.dispatchGenericMotionEvent(e);
+    }
+}
