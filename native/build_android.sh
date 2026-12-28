@@ -49,8 +49,8 @@ if [[ "$(grep '^gradle_build/use_gradle_build=' "$PROJECT/export_presets.cfg" | 
   python3 "$BDIR/derbi-tv-manifest.py" base "$BDIR/AndroidManifest.xml"
   # A drawable 320x180 px TV banner based only on existing DERBİ logo, not generic icon.
   mkdir -p "$BDIR/res/drawable-xhdpi"
-  convert -size 320x180 gradient:'#112242-#030811' \\
-    \\( "$PROJECT/assets/logo_cut.png" -resize 160x160 \\) \\
+  convert -size 320x180 gradient:'#112242-#030811' \
+    \( "$PROJECT/assets/logo_cut.png" -resize 160x160 \) \
     -gravity center -compose over -composite "PNG32:$BDIR/res/drawable-xhdpi/derbi_tv_banner.png"
   test "$(identify -format '%wx%h' "$BDIR/res/drawable-xhdpi/derbi_tv_banner.png")" = 320x180
   # The exporter writes src/release/AndroidManifest.xml immediately before invoking gradlew.
