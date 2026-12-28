@@ -50,6 +50,7 @@ if [[ "$(grep '^gradle_build/use_gradle_build=' "$PROJECT/export_presets.cfg" | 
   APPDIR="$BDIR/src/com/godot/game"
   test -f "$APPDIR/GodotApp.java"
   cp "$PROJECT/android_tv/GamepadKeyRouter.java" "$APPDIR/GamepadKeyRouter.java"
+  cp "$PROJECT/android_tv/TvRendererPolicy.java" "$APPDIR/TvRendererPolicy.java"
   python3 - "$APPDIR/GodotApp.java" <<'PYAPP'
 import sys
 from pathlib import Path
@@ -57,6 +58,9 @@ p = Path(sys.argv[1])
 s = p.read_text()
 assert "public class GodotApp extends GodotActivity" in s
 assert "dispatchKeyEvent(" not in s
+assert "public void onCreate(Bundle savedInstanceState) {" in s
+s = s.replace("public void onCreate(Bundle savedInstanceState) {",
+    "public void onCreate(Bundle savedInstanceState) {\n        TvRendererPolicy.apply(this);", 1)
 at = s.rfind("}")
 assert at > 0
 hook = """
