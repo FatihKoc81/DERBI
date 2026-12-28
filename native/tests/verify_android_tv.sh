@@ -9,7 +9,7 @@ adb shell getprop ro.product.cpu.abilist | tee tv-evidence/abi.txt
 adb install -g DERBI-Test.apk | tee tv-evidence/install.txt
 grep -q Success tv-evidence/install.txt
 adb shell dumpsys package "$PKG" > tv-evidence/package.txt
-grep -q 'versionCode=85' tv-evidence/package.txt
+grep -q 'versionCode=86' tv-evidence/package.txt
 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p "$PKG" | tee tv-evidence/resolve.txt
 grep -q "$PKG/" tv-evidence/resolve.txt
 adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER > tv-evidence/tv-launcher-app-list.txt
