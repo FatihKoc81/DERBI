@@ -256,6 +256,8 @@ func _clear(c: Control) -> void:
 		c.remove_meta(m)
 
 func show_page(name: String) -> void:
+	if GS.pad_audit_enabled:
+		print("DERBI_PAD_MENU page=" + name)
 	_confirm = ""
 	cur_page = name
 	if name == "main":
