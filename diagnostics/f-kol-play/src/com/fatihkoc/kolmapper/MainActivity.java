@@ -9,7 +9,10 @@ import android.widget.*;
 import java.util.*;
 public class MainActivity extends Activity {
     SharedPreferences p; LinearLayout page, rows; TextView state, info, motion;
-    Handler h=new Handler(); long shown=0; String current="";
+    Handler h=new Handler(); String current="";
+    // The learned event belongs to the service process, not to one Activity.
+    // Do not reopen an old assignment when a mapped Home/Back recreates this UI.
+    static long shown=0;
     final int teal=0xff37ead2, white=Color.WHITE;
     @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("map",MODE_PRIVATE);build();}
     @Override protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}
