@@ -2772,7 +2772,7 @@ func _gain_seat(p: Footballer) -> void:
 			buffered = ""
 			charge = 0.45
 			if act == "special_finish":
-				_special_finish(p)
+				if not _special_finish(p): return
 			elif act == "shoot":
 				_human_shoot(0.7)
 			elif act == "lob" and absf(p.position.z) > 18.0 and rel_x(p.team, p.position.x) > 25.0:
@@ -3593,7 +3593,7 @@ func _ball_update(delta: float) -> void:
 			var near_goal := dist2d(p.position, opp_goal(p.team)) < 24.0
 			var want := false
 			if is_human(p):
-				var special := _seat_value(p.team, "buffered") == "special_finish" and _seat_value(p.team, "buffered_t") > 0.0
+				var special: bool = _seat_value(p.team, "buffered") == "special_finish" and _seat_value(p.team, "buffered_t") > 0.0
 				if special and near_goal and ball.position.y >= 0.65:
 					if _aerial_duel(p): return
 					var prev_seat := _seat_enter(p.team) if local_two else human_team

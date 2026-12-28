@@ -250,6 +250,9 @@ func _run() -> void:
 			else: axis(3,action_axis,1.0)
 			await frames(25)
 			ok(pp.last_skill==("ballroll" if left else "stepover") and signf(pp.skill_side)==(1.0 if left else -1.0),"real "+("digital" if digital else "analog")+" distinct "+("L2 left" if left else "R2 right")+" feint animation")
+			pp.skill_dur=0.0;pp.anim="run";pp.skill_cd=1.0
+			await frames(2)
+			ok(pp.shield_t>0.0 and pp.evade_t>0.0,"held "+("L2" if left else "R2")+" protects possessed ball")
 			if digital: btn(3,action_btn,false)
 			else: axis(3,action_axis,0.0)
 			await frames(3)

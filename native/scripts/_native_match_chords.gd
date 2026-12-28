@@ -105,6 +105,9 @@ func _run() -> void:
 		ready(stage)
 		await until(stage,func(): return p.skill_dur>0.0)
 		ok(p.last_skill==("ballroll" if left else "stepover") and signf(p.skill_side)==(1.0 if left else -1.0),"actual "+stage+" animation and direction")
+		p.skill_dur=0.0; p.anim="run"; p.skill_cd=1.0
+		await until(stage+" held protection",func():return p.shield_t>0.0 and p.evade_t>0.0,100)
+		ok(p.shield_t>0.0 and p.evade_t>0.0,"actual held trigger protection")
 		await until(stage+" release",func():return not Input.is_action_pressed("finesse" if left else "right_trigger"))
 	for stage in ["chip","bicycle"]:
 		p=setup(stage); s=m.stats.shots[0]

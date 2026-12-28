@@ -81,7 +81,7 @@ try:
             else:axis(2 if left else 5,255 if on else 0,delay)
         for left in [True,False]:
             wait_text("NATIVE MATCH FIXTURE READY "+("left_feint" if left else "right_feint"),45)
-            trigger(left,True,.65);trigger(left,False,.35)
+            trigger(left,True,1.05);trigger(left,False,.35)
         for stage in ["chip","bicycle"]:
             wait_text("NATIVE MATCH FIXTURE READY special_"+stage,45)
             trigger(False,True,.04);cmd("key 307 1",.65)
