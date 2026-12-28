@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.derbi.padfixture">
+  <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
+  <application android:debuggable="true" android:label="DERBI Native Controller Fixture" />
+  <instrumentation android:name=".DerbiPadInstrumentation" android:targetPackage="com.derbi.padfixture" />
+</manifest>
