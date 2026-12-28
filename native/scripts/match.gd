@@ -967,7 +967,13 @@ func _auto_switch(force := false) -> void:
 	if best and (controlled == null or _switch_cost(controlled, target) > bd + 4.0 or force):
 		_set_controlled(best)
 
+var _pad_audit_sprint := false
+
 func _human_update(delta: float) -> void:
+	if GS.pad_audit_enabled:
+		for action in ["pass_ball", "shoot", "lob", "through_ball", "switch_player", "sprint", "finesse", "skill", "pause", "camera"]:
+			if _just_pressed(action):
+				print("DERBI_PAD_MATCH action=" + action + " side=" + str(human_team))
 	if controlled == null:
 		return
 	var p := controlled
@@ -976,6 +982,10 @@ func _human_update(delta: float) -> void:
 	switch_cd = maxf(0.0, switch_cd - delta)
 	var stick := _stick()
 	var sprint := _pressed("sprint") and p.stamina > 0.05
+	if GS.pad_audit_enabled:
+		if sprint and stick.length() > 0.15 and not _pad_audit_sprint:
+			print("DERBI_PAD_EXEC sprint active movement")
+		_pad_audit_sprint = sprint and stick.length() > 0.15
 	if _just_pressed("switch_player"):
 		_manual_switch(stick)
 		p = controlled
@@ -1172,6 +1182,8 @@ func _manual_switch(stick: Vector3) -> void:
 			switch_cd = 2.5   # 2.18: otomatik değişim hemen geri almasın
 
 func _human_pass(kind: String) -> void:
+	if GS.pad_audit_enabled:
+		print("DERBI_PAD_EXEC " + kind)
 	var p := controlled
 	var stick := _stick()
 	var has_aim := stick.length() > 0.3
@@ -1592,6 +1604,8 @@ func _lane_safety(a: Vector3, b: Vector3, opp: int) -> float:
 	return clampf(worst, 0.0, 6.0)
 
 func _human_shoot(ch: float) -> void:
+	if GS.pad_audit_enabled:
+		print("DERBI_PAD_EXEC shoot")
 	var p := controlled
 	var stick := _stick()
 	var finesse := _pressed("finesse")
@@ -1934,6 +1948,8 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 		spin = fk.spin
 		tgt = fk.tgt
 	stats.shots[p.team] += 1
+	if GS.pad_audit_enabled and _human_side(p.team):
+		print("DERBI_PAD_EXEC shot recorded")
 	p.ms.sut += 1
 	shot_by = p
 	shot_live = true
