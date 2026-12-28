@@ -61,12 +61,12 @@ PY
     adb exec-out screencap -p > tv-evidence/tv-home-focused-derbi.png
     break
   fi
-  adb shell input dpad keyevent KEYCODE_DPAD_DOWN
+  adb shell input keyevent 20
   sleep 2
 done
 test "$focused" = true
 adb logcat -c
-adb shell input dpad keyevent KEYCODE_DPAD_CENTER
+adb shell input keyevent 23
 # No renderer override or QA flag: normal launch from the visible Android TV launcher.
 ready=false
 for i in $(seq 1 18); do
@@ -105,8 +105,8 @@ for i in $(seq 1 24); do
 done
 test "$ready" = true
 sleep 4
-for k in KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT KEYCODE_DPAD_DOWN KEYCODE_DPAD_CENTER; do
-  adb shell input dpad keyevent "$k"
+for k in 22 22 22 20 23; do
+  adb shell input keyevent "$k"
   sleep 1
 done
 ready=false
