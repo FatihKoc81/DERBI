@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 83
-const VERSION_NAME := "3.40.3"
+const VERSION_CODE := 84
+const VERSION_NAME := "3.40.4"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -13,7 +13,8 @@ const QUALITY_NAMES := ["DÜŞÜK", "ORTA", "YÜKSEK"]
 var difficulty := 1
 var duration_idx := 1
 var camera_mode := 0
-var quality := 2
+const DEFAULT_QUALITY := 0  # New installs: DÜŞÜK; stored choices remain authoritative.
+var quality := DEFAULT_QUALITY
 var night := false
 var time_of_day := 2           # 0 gündüz, 1 akşam, 2 gece
 var weather := 0               # 0 açık, 1 yağmur
@@ -205,7 +206,7 @@ func _load() -> void:
 	camera_mode = int(cfg.get_value("ayar", "kamera", camera_mode))
 	if not bool(cfg.get_value("ayar", "kamera3", false)):
 		camera_mode = 0          # 3.0.0: yeni varsayılan TV YAYINI kamerası (yakın konsol yayın açısı)
-	quality = int(cfg.get_value("ayar", "kalite", quality))
+	quality = int(cfg.get_value("ayar", "kalite", DEFAULT_QUALITY))
 	night = bool(cfg.get_value("ayar", "gece", night))
 	time_of_day = int(cfg.get_value("ayar", "saat", 2 if night else 0))
 	weather = int(cfg.get_value("ayar", "hava", weather))
