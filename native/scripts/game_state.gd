@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 88
-const VERSION_NAME := "3.40.8"
+const VERSION_CODE := 89
+const VERSION_NAME := "3.40.9"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
@@ -377,6 +377,9 @@ func _setup_input() -> void:
 	if _android_digital_triggers():
 		skill_events.append(_btn(JOY_BUTTON_PADDLE1))
 	_bind("skill", skill_events, 0.35)
+	var right_trigger_events := [_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)]
+	if _android_digital_triggers(): right_trigger_events.append(_btn(JOY_BUTTON_PADDLE1))
+	_bind("right_trigger", right_trigger_events, 0.35)
 	# Menü gezinmesi: Godot varsayılanı yalnız kol 0'ı dinler ve A düğmesi yoktur; Android'de Bluetooth kol başka
 	# numara alınca menüler kola hiç tepki vermiyordu. Tüm kollar (device -1) + A/B bağlanır.
 	_bind("ui_accept", [_key(KEY_ENTER), _key(KEY_KP_ENTER), _key(KEY_SPACE), _btn(JOY_BUTTON_A)], 0.5)
@@ -634,6 +637,7 @@ func _pad_action_buttons(action: String) -> Array:
 		"sprint": return [JOY_BUTTON_RIGHT_SHOULDER]
 		"finesse": return [-100 - JOY_AXIS_TRIGGER_LEFT, JOY_BUTTON_MISC1] if _android_digital_triggers() else [-100 - JOY_AXIS_TRIGGER_LEFT]
 		"skill": return [JOY_BUTTON_RIGHT_STICK, -100 - JOY_AXIS_TRIGGER_RIGHT, JOY_BUTTON_PADDLE1] if _android_digital_triggers() else [JOY_BUTTON_RIGHT_STICK, -100 - JOY_AXIS_TRIGGER_RIGHT]
+		"right_trigger": return [-100 - JOY_AXIS_TRIGGER_RIGHT, JOY_BUTTON_PADDLE1] if _android_digital_triggers() else [-100 - JOY_AXIS_TRIGGER_RIGHT]
 		"pause": return [JOY_BUTTON_START]
 		"camera": return [JOY_BUTTON_BACK]
 	return []
@@ -651,6 +655,29 @@ func pad_action(side: int, action: String, edge := 0) -> bool:
 		elif pad_buttons[side].get(b, false):
 			return true
 	return false
+
+# Check actual per-device physical values rather than global InputMap's
+# aggregated action states. Two controllers must never complete one chord.
+func device_pad_action(device: int, action: String) -> bool:
+	for b in _pad_action_buttons(action):
+		if b < 0:
+			if Input.get_joy_axis(device, -100 - b) > 0.35: return true
+		elif Input.is_joy_button_pressed(device, b):
+			return true
+	return false
+
+func physical_pad_chord(a: String, b: String, seat: int = -1) -> bool:
+	if seat >= 0:
+		return pad_action(seat, a) and pad_action(seat, b)
+	var any_pad_action := false
+	for device in Input.get_connected_joypads():
+		var pa := device_pad_action(device, a)
+		var pb := device_pad_action(device, b)
+		if pa and pb: return true
+		any_pad_action = any_pad_action or pa or pb
+	# Keep keyboard/touch chords when no physical device is contributing
+	# either action. Combining keyboard with a pad is not a pad chord.
+	return not any_pad_action and Input.is_action_pressed(a) and Input.is_action_pressed(b)
 
 func pad_vector(side: int) -> Vector2:
 	if not pad_seat_ready(side):

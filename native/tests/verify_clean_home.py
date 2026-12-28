@@ -41,12 +41,23 @@ n=sum(px!=(0,0,0) for px in diff.getdata())
 total=diff.width*diff.height
 assert n < max(2,total*0.002), (n,total)
 print("RENDER PASS: non-header art preserved",total-n,"of",total,"pixels exactly")
-# A different selected team visibly redraws only top-left team info: no static image substitute.
+# Team badge/name must be entirely absent, independent of which team is selected.
 team=artbox(145,20,560,95)
 a=after.crop(team); b=other.crop(team)
-changed=sum(px!=(0,0,0) for px in ImageChops.difference(a,b).getdata())
-assert changed>100,changed
-rightchange=ImageChops.difference(after.crop(right),other.crop(right))
-assert rightchange.getbbox() is None, "team redraw affected top-right empty header"
-print("RENDER PASS: live team crest/name changes",changed,"pixels, right header unchanged")
+assert ImageChops.difference(a,b).getbbox() is None, "selected team changes empty home header"
+assert bright(after,artbox(155,24,450,87)) < 25, "new empty header contains bright team icon/text"
+print("RENDER PASS: team name and crest are absent regardless of selected club")
+# Compare against exact Test88 screenshot; only upper left badge/name and visible
+# build number at bottom right may change. The rest must remain identical.
+prior=Image.open(Path(sys.argv[2])/d.name/"clean.png").convert("RGB")
+assert prior.size == after.size
+diff=ImageChops.difference(prior,after)
+old_team=prior.crop(team)
+assert ImageChops.difference(old_team,a).getbbox() is not None, "prior team header was not removed"
+from PIL import ImageDraw
+ImageDraw.Draw(diff).rectangle(team,fill=(0,0,0))
+ImageDraw.Draw(diff).rectangle((w-220,h-100,w,h),fill=(0,0,0))
+n=sum(px!=(0,0,0) for px in diff.getdata())
+assert n < 50,(n,w,h)
+print("RENDER PASS: exact Test88 outside removed badge/name and build number unchanged",w*h-n,"pixels")
 print("DERBI HOME PIXEL VALIDATION OK",w,h)

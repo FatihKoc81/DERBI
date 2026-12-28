@@ -46,9 +46,9 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/MainMenu.tscn")
 	await frames()
 	var menu: Node = current_scene
-	ok(menu.cur_page == "main" and menu.home_bg.visible and menu.home_info.visible, "actual entry is home")
+	ok(menu.cur_page == "main" and menu.home_bg.visible, "actual entry is home")
 	ok(menu.home_bg.material is ShaderMaterial and menu.home_bg.material.shader != null, "actual home art uses clean-header shader")
-	ok(not menu.chips.visible and menu.home_info.mouse_filter == Control.MOUSE_FILTER_IGNORE, "no home stats widgets or top interactions")
+	ok(not menu.chips.visible and not ("home_info" in menu), "no home stats widgets or top interactions")
 	var art: Rect2 = menu.home_bg.get_global_rect()
 	var vis: Vector2 = root.get_visible_rect().size
 	var meta := {"x": art.position.x, "y": art.position.y, "w": art.size.x, "h": art.size.y, "logical_w": vis.x, "logical_h": vis.y}
@@ -60,10 +60,9 @@ func _run() -> void:
 	await shot("baseline")
 	menu.home_bg.material = mat
 	await shot("clean")
-	# Verify a different live selected club redraws the header and nothing else changes.
+	# Changing the selected team must no longer redraw anything in home.
 	gs.home_team = Ligler.bul("TR/Fenerbahçe")
 	ok(gs.home_team >= 0, "second real selected club exists")
-	menu.home_info.queue_redraw()
 	await shot("selected_other")
 	# Top area should be completely inert. All nine existing home controls and their layout remain.
 	var sc: float = art.size.x / menu.HOME_W
@@ -72,7 +71,7 @@ func _run() -> void:
 	ok(menu.cur_page == "main", "tap on former top record chip is inert")
 	click(art.position + Vector2(201, 56) * sc)
 	await frames(2)
-	ok(menu.cur_page == "main", "team badge/name is informational only")
+	ok(menu.cur_page == "main", "removed top-left team area is inert")
 	ok(menu.tiles.size() == 9, "all nine original main controls still exist")
 	for k in menu.HOME_RECTS:
 		var btn: Button = menu.tiles[k]

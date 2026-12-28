@@ -54,6 +54,29 @@ public final class GamepadKeyRouter {
         }
     }
 
+    // Android may expose a dongle's gamepad buttons as keyboard/consumer
+    // keycodes on a TV's vendor keylayout. If the event actually reaches
+    // the foreground game and still carries a standard Linux gamepad scan
+    // code, recover only that button. Never rebind normal keyboard/remote
+    // keys, system media keys without a known scan, or global TV shortcuts.
+    private static int canonicalGamepadScan(int scan) {
+        switch (scan) {
+            case 304: return KeyEvent.KEYCODE_BUTTON_A; // BTN_SOUTH
+            case 305: return KeyEvent.KEYCODE_BUTTON_B; // BTN_EAST
+            case 307: return KeyEvent.KEYCODE_BUTTON_X; // BTN_NORTH per Android Generic.kl
+            case 308: return KeyEvent.KEYCODE_BUTTON_Y; // BTN_WEST
+            case 310: return KeyEvent.KEYCODE_BUTTON_L1;
+            case 311: return KeyEvent.KEYCODE_BUTTON_R1;
+            case 312: return KeyEvent.KEYCODE_BUTTON_L2;
+            case 313: return KeyEvent.KEYCODE_BUTTON_R2;
+            case 314: return KeyEvent.KEYCODE_BUTTON_SELECT;
+            case 315: return KeyEvent.KEYCODE_BUTTON_START;
+            case 317: return KeyEvent.KEYCODE_BUTTON_THUMBL;
+            case 318: return KeyEvent.KEYCODE_BUTTON_THUMBR;
+            default: return -1;
+        }
+    }
+
     public static boolean route(Godot godot, KeyEvent event, boolean audit) {
         final InputDevice device = event.getDevice();
         if (godot == null) return false;
@@ -82,7 +105,15 @@ public final class GamepadKeyRouter {
         // Godot's raw Android digital L2 maps to button 15, also used by
         // the capture/share key. Keep Share from becoming an in-game attack.
         if (event.getKeyCode() == KeyEvent.KEYCODE_MEDIA_RECORD) return true;
-        final int key = canonicalKey(device, event.getKeyCode());
+        int key = canonicalKey(device, event.getKeyCode());
+        int scanKey = canonicalGamepadScan(event.getScanCode());
+        // Respect explicit Android gamepad/vendor mappings. Recover a
+        // standard physical scan if the TV delivered a generic Enter,
+        // D-pad-center, consumer or unknown key instead. Thus Select/Start
+        // cannot accidentally become A when mislabelled as generic Select.
+        boolean explicitPadKey = event.getKeyCode() >= KeyEvent.KEYCODE_BUTTON_A
+            && event.getKeyCode() <= KeyEvent.KEYCODE_BUTTON_MODE;
+        if (scanKey >= 0 && !explicitPadKey) key = scanKey;
         if (key < 0) return false;
         final int deviceId = event.getDeviceId();
         // Idempotent in GodotInputHandler: a repeated call does not create
@@ -94,7 +125,7 @@ public final class GamepadKeyRouter {
         if (audit) {
             Log.i("DERBIPadRoute", "device=" + deviceId + " key=" + event.getKeyCode()
                 + " canonical=" + key + " originalSource=" + event.getSource()
-                + " normalizedSource=" + routed.getSource() + " action=" + event.getAction());
+                + " normalizedSource=" + routed.getSource() + " action=" + event.getAction() + " scan=" + event.getScanCode());
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN) handler.onKeyDown(key, routed);
         else handler.onKeyUp(key, routed);

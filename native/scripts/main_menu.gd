@@ -23,7 +23,6 @@ var logo_big: TextureRect
 var logo_small: TextureRect
 var home_bg: TextureRect
 var home_fill: TextureRect
-var home_info: Control
 var duo_btn: Button
 var duo_panel: PanelContainer
 var duo_status: Label
@@ -424,7 +423,7 @@ func _build_main() -> void:
 	info_lbl.position = Vector2(0, 1010)
 	info_lbl.size = Vector2(1920, 30)
 	info_lbl.visible = false
-	# Görsel üstüne: karolar saydam düğme (yalnız odak parıltısı), dinamik yazılar home_info'da
+	# Görsel üstüne: karolar saydam düğme (yalnız odak parıltısı)
 	for k in tiles:
 		var tb: Button = tiles[k]
 		(tb.get_meta("art") as Control).visible = false
@@ -440,12 +439,6 @@ func _build_main() -> void:
 		tb.add_theme_stylebox_override("hover", _sb(Color(1, 1, 1, 0.06), 22))
 		tb.add_theme_stylebox_override("pressed", _sb(Color(1, 1, 1, 0.12), 22))
 		tb.add_theme_stylebox_override("focus", _sb(Color(1, 1, 1, 0.0), 22, gl, 5))
-	home_info = Control.new()
-	home_info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	home_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pg.add_child(home_info)
-	pg.move_child(home_info, 0)
-	home_info.draw.connect(_draw_home_info)
 
 ## Görsel koordinatından menü (1920 kutusu) koordinatına: görsel ekrana genişliğe sığdırılır, dikeyde ortalanır.
 func _home_map() -> Array:
@@ -474,20 +467,6 @@ func _layout_home() -> void:
 		st.add_theme_font_size_override("font_size", int(17.5 * sc))
 		st.position = Vector2(6, sz.y * 0.82 - 15)
 		st.size = Vector2(sz.x - 12, 30)
-	if home_info:
-		home_info.queue_redraw()
-
-func _draw_home_info() -> void:
-	var mp := _home_map()
-	var sc: float = mp[0]
-	var o: Vector2 = mp[2]
-	var c := home_info
-	var f := ThemeDB.fallback_font
-	var lg: Dictionary = GS.league
-	var ti: int = int(lg.team) if not lg.is_empty() else GS.home_team
-	# Home header has only the selected team's badge and name. No status or stat chips.
-	UiArt.crest(c, o + Vector2(190, 56) * sc, 60.0 * sc, ti, false)
-	c.draw_string(f, o + Vector2(235, 65) * sc, Teams.ad_buyuk(ti), HORIZONTAL_ALIGNMENT_LEFT, 322.0 * sc, int(26 * sc), Color.WHITE)
 
 func _chip(text: String, col: Color) -> void:
 	var p := PanelContainer.new()
@@ -512,8 +491,6 @@ func _refresh_info() -> void:
 	if tiles.is_empty():
 		return
 	tiles["quick"].get_meta("status").text = "Hemen sahaya çık"
-	if home_info:
-		home_info.queue_redraw()
 	var lg: Dictionary = GS.league
 	var ls := "Kendi liginde sezon"
 	if not lg.is_empty():

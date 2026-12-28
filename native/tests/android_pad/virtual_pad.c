@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
     require(ioctl(fd, UI_SET_EVBIT, EV_ABS), "EV_ABS");
     int buttons[] = { BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR,
         BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START, BTN_MODE, BTN_THUMBL,
-        BTN_THUMBR, BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT };
+        BTN_THUMBR, BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT };
     for (unsigned int i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++)
         require(ioctl(fd, UI_SET_KEYBIT, buttons[i]), "set gamepad key");
     int axes[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y };

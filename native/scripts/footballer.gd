@@ -59,6 +59,7 @@ var phase_s := 0.0                # saklamada geçen süre
 const SKILL_ANIMS := ["skill", "drag", "cruyff", "stepover", "double", "roulette", "elastico", "ballroll", "feint", "rainbow"]
 
 ## Topun oyuncuya göre yeri (model uzayı): çalım ve top sürmede ayak topa uzanır.
+var skill_request_side := 0.0
 var skill_ist := 0.0                # R2'ye basıldı, ayağın topa yetişmesi bekleniyor
 var iste := Vector3.ZERO           # topla gitmek istediği hız (Match._accel yazar; top sürme dokunuşu buna göre yönlenir)
 func set_ball_local(b: Vector3) -> void:

@@ -38,6 +38,7 @@ func holder_fixture(team: int) -> void:
 		q.vel = Vector3.ZERO
 		q.anim = "run"
 		q.touch_cd = 0.0
+		q.skill_cd=0.0; q.skill_dur=0.0; q.skill_ist=0.0; q.shield_t=0.0; q.evade_t=0.0
 		if q != p:
 			q.position = Vector3(-36.0 if q.team == 0 else 36.0, 0, -30.0 + 5.0 * q.slot.y)
 	p.position = Vector3(-10 if team == 0 else 10, 0, 0)
@@ -221,6 +222,61 @@ func _run() -> void:
 		ok(m._seat_value(side,"charging")=="shoot","proper pad charges shot side "+str(side))
 		btn(id,JOY_BUTTON_X,false); await frames(25)
 		ok(m.stats.shots[side]>shots,"actual shot stat side "+str(side))
+	# Actual gameplay with independent controllers, deterministic possession.
+	holder_fixture(1)
+	btn(3,JOY_BUTTON_A,true);btn(7,JOY_BUTTON_X,true);await frames(2)
+	ok(not m._seat_value(0,"full_press") and not m._seat_value(1,"full_press"),"A/X on different controllers cannot form defensive chord")
+	btn(3,JOY_BUTTON_A,false);btn(7,JOY_BUTTON_X,false);await frames(3)
+	holder_fixture(1)
+	var p0:Footballer=m.seat_player(0)
+	btn(3,JOY_BUTTON_A,true);btn(3,JOY_BUTTON_X,true);await frames(3)
+	ok(m._seat_value(0,"full_press") and m._seat_value(0,"def_chord_latched"),"same pad A+X activates real full defensive pressure")
+	holder_fixture(0)
+	var s0:int=m.stats.shots[0];var pa0:int=m.stats.passes[0]
+	await frames(3)
+	ok(m._seat_value(0,"charging")=="" and m.stats.shots[0]==s0 and m.stats.passes[0]==pa0,"winning possession mid chord does not pass or shoot")
+	btn(3,JOY_BUTTON_A,false);await frames(3)
+	ok(m._seat_value(0,"def_chord_latched") and m._seat_value(0,"charging")=="","single release does not leak remaining X")
+	btn(3,JOY_BUTTON_X,false);await frames(3)
+	ok(not m._seat_value(0,"def_chord_latched"),"both releases rearm normal actions")
+
+	for digital in [false,true]:
+		for left in [true,false]:
+			holder_fixture(0)
+			var pp:Footballer=m.seat_player(0)
+			var action_axis := JOY_AXIS_TRIGGER_LEFT if left else JOY_AXIS_TRIGGER_RIGHT
+			var action_btn := JOY_BUTTON_MISC1 if left else JOY_BUTTON_PADDLE1
+			if digital: btn(3,action_btn,true)
+			else: axis(3,action_axis,1.0)
+			await frames(25)
+			ok(pp.last_skill==("ballroll" if left else "stepover") and signf(pp.skill_side)==(1.0 if left else -1.0),"real "+("digital" if digital else "analog")+" distinct "+("L2 left" if left else "R2 right")+" feint animation")
+			if digital: btn(3,action_btn,false)
+			else: axis(3,action_axis,0.0)
+			await frames(3)
+	# Near simultaneous R2 then X: ground special real chip shot.
+	holder_fixture(0)
+	p0=m.seat_player(0);p0.position=Vector3(m.dir_of(0)*(m.HX-15.0),0,0)
+	m.ball.position=p0.position+p0.forward()*0.5+Vector3(0,Ball.R,0)
+	var before_special: int=m.stats.shots[0]
+	axis(3,JOY_AXIS_TRIGGER_RIGHT,1.0);await frames(3)
+	btn(3,JOY_BUTTON_X,true);await frames(3)
+	ok(m.stats.shots[0]==before_special+1 and p0.kick_kind=="chip" and not p0.in_skill(),"R2+X actual ground chip, no R2 feint or normal shot double-fire")
+	btn(3,JOY_BUTTON_X,false);await frames(3);axis(3,JOY_AXIS_TRIGGER_RIGHT,0.0);await frames(4)
+	ok(m.stats.shots[0]==before_special+1 and not m._seat_value(0,"special_chord_latched"),"special chord release does not fire another shot")
+	# Airborne reachable back-facing ball has real bicycle animation/shot physics.
+	holder_fixture(0)
+	p0=m.seat_player(0);p0.position=Vector3(m.dir_of(0)*(m.HX-15.0),0,0)
+	p0.facing=atan2(-m.dir_of(0),0.0)
+	m.ball.position=p0.position+p0.forward()*0.5+Vector3(0,1.35,0)
+	before_special=m.stats.shots[0]
+	axis(3,JOY_AXIS_TRIGGER_RIGHT,1.0);btn(3,JOY_BUTTON_X,true);await frames(2)
+	ok(m.stats.shots[0]==before_special+1 and p0.kick_kind=="bicycle","R2+X reachable high ball back-facing actual bicycle shot")
+	axis(3,JOY_AXIS_TRIGGER_RIGHT,0.0);btn(3,JOY_BUTTON_X,false);await frames(4)
+	holder_fixture(0)
+	before_special=m.stats.shots[0]
+	axis(3,JOY_AXIS_TRIGGER_RIGHT,1.0);btn(3,JOY_BUTTON_X,true);await frames(3)
+	ok(m.stats.shots[0]==before_special and m._seat_value(0,"charging")=="","special shot outside reachable scoring context blocked, no ordinary X")
+	axis(3,JOY_AXIS_TRIGGER_RIGHT,0.0);btn(3,JOY_BUTTON_X,false);await frames(4)
 	# disconnect while stick held; clock must freeze, reconnect different ID
 	axis(7,JOY_AXIS_LEFT_X,0.9); await frames(3)
 	gs._pad_connection(7,false)

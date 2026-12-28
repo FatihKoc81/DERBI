@@ -142,7 +142,7 @@ try:
     tap(304);wait_text("DERBI_PAD_MENU page=forma")
     tap(304);wait_text("DERBI_PAD_MENU page=plan")
     tap(304);wait_text("DERBI_PAD_MATCH_READY kind=friendly",120)
-    for code in [304,305,307,308,310,311,312,313,314,315,317,318,544,545,546,547]:tap(code)
+    for code in [304,305,307,308,310,311,312,313,314,315,317,318,103,108,105,106]:tap(code)
     physical_digital=log("native-digital-physical.log")
     assert_actions(physical_digital,"real digital-only HID physical keys")
     adb("shell","am","force-stop",PKG)
@@ -162,6 +162,21 @@ try:
     assert len({d for d,k,c,src,dst,a in routes if src==257})==1,"controller identity changed"
     assert "DERBI_PAD_MENU page=teams" in h and "DERBI_PAD_MATCH_READY kind=friendly" in h,"hybrid A did not navigate actual match"
     assert_actions(h,"hybrid keyboard-stamped registered Android pad through target Activity")
+    # True registered digital controller, actual foreground Activity dispatch,
+    # TV-consumer-looking keycodes carried on known hardware gamepad scans.
+    # Android system-intercepted shortcuts are outside the app's reach.
+    adb("shell","am","force-stop",PKG);adb("logcat","-c")
+    a=adb("shell","am","instrument","-w","-r","-e","source","keyboard","-e","keys","256:304,257:305,23:315,23:314","com.derbi.padfixture/.DerbiPadInstrumentation",timeout=120)
+    out=a.stdout.decode("utf-8","replace")
+    assert "key=256 down=true up=true scan=304" in out and "key=257 down=true up=true scan=305" in out,out
+    h=adb("logcat","-d",timeout=40).stdout.decode("utf-8","replace")
+    (EV/"native-misclassified-tv-buttons.log").write_text(h)
+    assert "key=256 canonical=96 originalSource=257 normalizedSource=1025 action=0 scan=304" in h,h[-2000:]
+    assert "key=257 canonical=97 originalSource=257 normalizedSource=1025 action=0 scan=305" in h,h[-2000:]
+    assert "key=23 canonical=108 originalSource=257 normalizedSource=1025 action=0 scan=315" in h
+    assert "key=23 canonical=109 originalSource=257 normalizedSource=1025 action=0 scan=314" in h
+    assert h.count("DERBI_PAD_MENU page=teams")==1 and h.count("DERBI_PAD_MENU page=main")>=2,"misclassified A/B did not navigate and return or Start/Select incorrectly confirmed"
+    print("PASS delivered TV consumer-form events with known gamepad scans: A confirms, B goes back. OS interception not simulated.",flush=True)
     adb("uninstall","com.derbi.padfixture",timeout=60,check=False)
     print("DERBI NATIVE GAMEPAD VALIDATION OK",flush=True)
 finally:

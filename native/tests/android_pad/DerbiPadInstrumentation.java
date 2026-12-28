@@ -45,19 +45,21 @@ public final class DerbiPadInstrumentation extends Instrumentation {
         boolean success = true;
         StringBuilder out = new StringBuilder("device=").append(device.getId()).append(" injectedSource=").append(src).append("\n");
         for (String p : raw.split(",")) {
-            int key = Integer.parseInt(p);
+            String[] fields = p.split(":");
+            int key = Integer.parseInt(fields[0]);
+            int scan = fields.length > 1 ? Integer.parseInt(fields[1]) : 0;
             long down = SystemClock.uptimeMillis();
             KeyEvent pressed = new KeyEvent(down, down, KeyEvent.ACTION_DOWN, key, 0, 0,
-                device.getId(), 0, 0, src);
+                device.getId(), scan, 0, src);
             final boolean[] dispatched = new boolean[2];
             runOnMainSync(() -> dispatched[0] = game.dispatchKeyEvent(pressed));
             boolean pd = dispatched[0];
             SystemClock.sleep(550);
             KeyEvent released = new KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, key, 0, 0,
-                device.getId(), 0, 0, src);
+                device.getId(), scan, 0, src);
             runOnMainSync(() -> dispatched[1] = game.dispatchKeyEvent(released));
             boolean pu = dispatched[1];
-            out.append("key=").append(key).append(" down=").append(pd).append(" up=").append(pu).append("\n");
+            out.append("key=").append(key).append(" down=").append(pd).append(" up=").append(pu).append(" scan=").append(scan).append("\n");
             success &= pd && pu;
             SystemClock.sleep((key == 96 || key == 97) ? 3500 : 900);
         }

@@ -50,7 +50,7 @@ var keeper_hold := 0.0
 
 var local_two := false
 var _side_state := [{}, {}]
-const LOCAL_FIELDS := ["controlled", "switch_cd", "charge", "charging", "pressing", "full_press", "slide_wait", "recv_auto", "recv_free", "second_press", "buffered", "buffered_t"]
+const LOCAL_FIELDS := ["controlled", "switch_cd", "charge", "charging", "pressing", "full_press", "slide_wait", "recv_auto", "recv_free", "second_press", "buffered", "buffered_t", "def_chord_latched", "special_chord_latched", "trigger_wait", "trigger_side"]
 var human_team := 0
 var controlled: Footballer = null
 var switch_cd := 0.0
@@ -59,6 +59,10 @@ var charging := ""
 var pressing := false
 var full_press := false
 var slide_wait := -1.0
+var def_chord_latched := false
+var special_chord_latched := false
+var trigger_wait := -1.0
+var trigger_side := 0.0
 var recv_auto := false               # pas sonrası alıcı (insan) analog bırakılana dek topa kendisi yönelir
 var recv_free := false
 var pass_kind := ""
@@ -918,6 +922,9 @@ func _just_pressed(action: String) -> bool:
 func _just_released(action: String) -> bool:
 	return GS.pad_action(human_team, action, -1) if local_two else Input.is_action_just_released(action)
 
+func _pad_chord(a: String, b: String) -> bool:
+	return GS.physical_pad_chord(a, b, human_team if local_two else -1)
+
 func _any_just(action: String) -> bool:
 	return (GS.pad_action(0, action, 1) or GS.pad_action(1, action, 1)) if local_two else Input.is_action_just_pressed(action)
 
@@ -976,6 +983,7 @@ func _auto_switch(force := false) -> void:
 		_set_controlled(best)
 
 var _pad_audit_sprint := false
+var _pad_audit_press := false
 
 func _human_update(delta: float) -> void:
 	if GS.pad_audit_enabled:
@@ -993,14 +1001,39 @@ func _human_update(delta: float) -> void:
 	if _just_pressed("switch_player"):
 		_manual_switch(stick)
 		p = controlled
+		if GS.pad_audit_enabled: print("DERBI_PAD_EXEC player switch")
 	var have := holder == p
 	var opp_ball := holder != null and holder.team != p.team
-	# Savunmada A + X birlikte basılı: tam güç baskı (topa / top sahibine son sürat, yetişince ayak uzatır)
-	full_press = not have and (holder == null or opp_ball) and _pressed("pass_ball") and _pressed("shoot")
+	# A+X is a defensive chord from the same physical controller/seat only.
+	# Once triggered, suppress ordinary A/X until BOTH have been released;
+	# winning the ball mid-chord must not accidentally pass or shoot.
+	if not _pressed("pass_ball") and not _pressed("shoot"):
+		def_chord_latched = false
+	if not _pressed("right_trigger") and not _pressed("shoot"):
+		special_chord_latched = false
+	var incoming_ball := holder == null and (pass_target == p or (last_touch != null and last_touch.team == p.team and dist2d(ball.predict(0.6), p.position) < 4.0))
+	var defensive := not have and not incoming_ball and (holder == null or opp_ball)
+	full_press = defensive and _pad_chord("pass_ball", "shoot")
 	if full_press:
+		def_chord_latched = true
 		slide_wait = -1.0
+		charging = ""; buffered = ""; buffered_t = 0.0
+	if GS.pad_audit_enabled and full_press != _pad_audit_press:
+		print("DERBI_PAD_EXEC defensive chord active=" + str(full_press) + " side=" + str(human_team))
+		_pad_audit_press = full_press
+	# R2+X special finish: only own possession / incoming own pass near goal.
+	# Latch on the overlap so a held or released X cannot fire a normal shot.
+	if not def_chord_latched and not special_chord_latched and (have or incoming_ball) and _pad_chord("right_trigger", "shoot"):
+		special_chord_latched = true
+		charging = ""; charge = 0.0; trigger_wait = -1.0
+		p.skill_ist = 0.0
+		if have:
+			_special_finish(p)
+		elif dist2d(p.position, opp_goal(p.team)) <= 30.0:
+			buffered = "special_finish"; buffered_t = 2.4
+
 	# Savunmada yalnız A basılı: baskı (top sahibine koşar)
-	pressing = full_press or (not have and _pressed("pass_ball") and opp_ball)
+	pressing = full_press or (not have and not special_chord_latched and _pressed("pass_ball") and opp_ball)
 	var jockey := not have and not pressing and _pressed("finesse") and opp_ball
 	p.stance = PlayerModel.ST_JOCKEY if jockey else PlayerModel.ST_NONE
 	var desire := stick
@@ -1061,25 +1094,35 @@ func _human_update(delta: float) -> void:
 		charging = ""
 	elif have:
 		slide_wait = -1.0
-		var r2 := _just_pressed("skill")
-		if not r2 and _pressed("skill") and p.skill_cd <= 0.0 and p.skill_dur <= 0.0:
-			var no := _nearest_opp(p)
-			r2 = no != null and dist2d(no.position, p.position) < 2.6
-		# 3.31 R2: dokunuş/yön → çalım; analog boşken basılı tutmak → top saklama (rakip yaklaştıkça araya çalım girer)
-		var hold := _pressed("skill")
-		if hold and stick.length() < 0.25 and not _just_pressed("skill") and p.skill_dur <= 0.0 and charging == "" and not p.busy():
-			p.shield_t = 0.12
-			p.evade_t = maxf(p.evade_t, 0.12)
-			r2 = r2 and p.phase_s > 0.9
-		# 3.35: top ayaktan açıksa çalım, ayak topa yetişince başlar (en çok 0.45 sn bekler)
-		if r2:
-			p.skill_ist = 0.45
-		if p.skill_ist > 0.0:
-			p.skill_ist -= delta
-			if p.skill_cd <= 0.0 and charging == "" and not p.busy() and _top_ayakta(p):
-				p.skill_ist = 0.0
-				_skill_move(p, stick)
-		if _just_pressed("shoot"):
+		# L2 and R2 execute two distinct existing, controlled feints:
+		# left ball roll, right stepover/elastico. Briefly defer the trigger
+		# first action so a nearly simultaneous R2+X can claim the input.
+		if not special_chord_latched and not def_chord_latched:
+			if _just_pressed("skill"):
+				trigger_side = -1.0; trigger_wait = 0.15
+			elif _just_pressed("finesse"):
+				trigger_side = 1.0; trigger_wait = 0.12
+			if trigger_wait >= 0.0:
+				trigger_wait -= delta
+				if trigger_wait < 0.0 and not _pressed("shoot"):
+					p.skill_request_side = trigger_side; p.skill_ist = 0.45
+			var hold := _pressed("skill") or _pressed("finesse")
+			if hold and not _pressed("shoot") and p.skill_dur <= 0.0 and charging == "" and not p.busy():
+				var near := _nearest_opp_dist(p) < 3.0
+				if stick.length() < 0.3 or near:
+					p.shield_t = maxf(p.shield_t, 0.12)
+					p.evade_t = maxf(p.evade_t, 0.12)
+			if p.skill_ist > 0.0:
+				p.skill_ist -= delta
+				if p.skill_cd <= 0.0 and charging == "" and not _pressed("shoot") and not p.busy() and _top_ayakta(p):
+					p.skill_ist = 0.0
+					_skill_move(p, stick, p.skill_request_side)
+		else:
+			trigger_wait = -1.0
+			p.skill_ist = 0.0
+		if special_chord_latched or def_chord_latched:
+			charging = ""
+		elif _just_pressed("shoot"):
 			charging = "shoot"; charge = 0.0
 		elif _just_pressed("lob"):
 			charging = "lob"; charge = 0.0
@@ -1104,11 +1147,11 @@ func _human_update(delta: float) -> void:
 					_: _human_pass(charging)
 				charging = ""
 	else:
-		charging = ""
-		var incoming := holder == null and (pass_target == p or (last_touch != null and last_touch.team == p.team and dist2d(ball.predict(0.6), p.position) < 4.0))
+		charging = ""; trigger_wait = -1.0
+		var incoming := incoming_ball
 		if incoming:
 			for a in ["pass_ball", "shoot", "through_ball", "lob"]:
-				if _just_pressed(a):
+				if _just_pressed(a) and not ((a == "pass_ball" or a == "shoot") and (def_chord_latched or special_chord_latched)):
 					buffered = a
 					# 3.25: ortada tuş top gelene dek akılda kalır (orta 1-2 s uçar; eskiden 0.7 s'de unutuluyordu)
 					buffered_t = 2.4 if pass_kind == "cross" and pass_target == p else 0.7
@@ -1117,11 +1160,11 @@ func _human_update(delta: float) -> void:
 				return
 		buffered = ""
 		# X: kayarak müdahale. A ile birlikte basılırsa (kısa pencere) kayma yerine tam güç baskı olur.
-		if _just_pressed("shoot") and not _pressed("pass_ball"):
-			slide_wait = 0.1
+		if _just_pressed("shoot") and not _pressed("pass_ball") and not def_chord_latched and not special_chord_latched:
+			slide_wait = 0.15
 		if slide_wait >= 0.0:
 			slide_wait -= delta
-			if _pressed("pass_ball"):
+			if _pressed("pass_ball") or def_chord_latched or special_chord_latched:
 				slide_wait = -1.0
 			elif slide_wait < 0.0:
 				slide_wait = -1.0
@@ -1612,6 +1655,33 @@ func _lane_safety(a: Vector3, b: Vector3, opp: int) -> float:
 		worst = minf(worst, d / (0.5 + t * 1.4))
 	return clampf(worst, 0.0, 6.0)
 
+# Contextual real finish: a reachable aerial ball gives bicycle when
+# back-facing, volley otherwise. Ground possession near goal attempts a
+# slower lofted chip with the existing chip animation and real shot physics.
+func _special_finish(p: Footballer) -> bool:
+	if p == null or p.role == "GK" or state != "play" or p.busy():
+		return false
+	if dist2d(p.position, opp_goal(p.team)) > 30.0 or dist2d(p.position, ball.position) > 1.6 or ball.position.y > 2.3:
+		return false
+	if holder != p and not (holder == null and last_touch != null and last_touch.team == p.team):
+		return false
+	var to_goal := flat(opp_goal(p.team) - p.position).normalized()
+	if ball.position.y >= 1.2 and p.forward().dot(to_goal) < 0.15:
+		air_kind = "bicycle"
+	elif ball.position.y >= 0.65:
+		air_kind = "volley"
+		p.facing = atan2(to_goal.x, to_goal.z)
+	elif holder == p:
+		air_kind = "chip_finish"
+		p.facing = atan2(to_goal.x, to_goal.z)
+	else:
+		return false
+	buffered = ""; buffered_t = 0.0; charging = ""; charge = 0.0
+	if GS.pad_audit_enabled: print("DERBI_PAD_EXEC special_finish " + air_kind)
+	_shoot(p, 0.85, _stick(), false, 1.0)
+	p.touch_cd = 0.5
+	return true
+
 func _human_shoot(ch: float) -> void:
 	if GS.pad_audit_enabled:
 		print("DERBI_PAD_EXEC shoot")
@@ -1683,6 +1753,8 @@ func _kick(p: Footballer, v: Vector3, kind: String, spin := Vector3.ZERO) -> voi
 			kk = "volley" if ball.position.y > 0.55 else ("chip" if v.y > 6.5 and v.length() < 22.0 else "shot")
 			if air_kind == "bicycle" or air_kind == "volley":
 				kk = air_kind
+			elif air_kind == "chip_finish":
+				kk = "chip"
 			elif air_kind == "half_volley":
 				kk = "shot"
 		elif kind == "cross" or v.y > 4.0:
@@ -1908,9 +1980,9 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	var pw := clampf(power, 0.15, 1.2)
 	# 2.16: şutlar sert ve düz (eskiden 14-29 m/s ve yüksek kavis: orta gibi görünüyordu)
 	# 3.2: daha sert (23-35 m/s)
-	var speed := lerpf(23.0, 35.0, minf(pw, 1.0)) * (0.84 if finesse else 1.0) * float({"bicycle": 0.92, "volley": 1.08, "half_volley": 1.06}.get(air_kind, 1.0))
+	var speed := lerpf(23.0, 35.0, minf(pw, 1.0)) * (0.84 if finesse else 1.0) * float({"bicycle": 0.92, "volley": 1.08, "half_volley": 1.06, "chip_finish": 0.65}.get(air_kind, 1.0))
 	var err: float = (1.12 - p.stat("shooting")) * 2.6 + d * 0.04 + maxf(0.0, d - 20.0) * 0.08 + maxf(0.0, pw - (1.12 if _human_side(p.team) else 0.95)) * 4.0   # 3.19: 20 m ötesi uzaktan şut belirgin dağınık
-	err *= float({"bicycle": 1.7, "volley": 1.3, "half_volley": 1.12}.get(air_kind, 1.0))
+	err *= float({"bicycle": 1.7, "volley": 1.3, "half_volley": 1.12, "chip_finish": 1.2}.get(air_kind, 1.0))
 	if not _human_side(p.team):
 		err *= float(diff.shot_err)
 		if stick.length() <= 0.3 or not pen_active:
@@ -1927,6 +1999,7 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	var aim_y := lerpf(0.3, 1.75, clampf(pw * 0.9, 0.0, 1.0)) + maxf(0.0, pw - 1.0) * 2.0 - (0.25 if air_kind == "volley" else 0.0)
 	if _human_side(p.team):
 		aim_y = minf(aim_y, 1.85 + maxf(0.0, pw - 1.15) * 4.0)   # 3.2: dolu basış topu auta değil üst köşeye
+	if air_kind == "chip_finish": aim_y = 1.65
 	var tgt := Vector3(g.x, aim_y, aim_z + rng.randf_range(-1, 1) * err)
 	if _human_side(p.team):
 		tgt.y += rng.randf_range(-0.6, 0.5) * err * 0.5
@@ -1972,7 +2045,7 @@ func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mu
 	sfx.set_excitement(0.75 if ak == "" else 0.95)
 	var sn := _surname(p)
 	if ak != "":
-		commentary({"bicycle": "RÖVAŞATA! %s havada!" % sn, "volley": "%s voleyi gönderdi!" % sn, "half_volley": "%s yarım voleyle vurdu!" % sn}[ak])
+		commentary({"bicycle": "RÖVAŞATA! %s havada!" % sn, "volley": "%s voleyi gönderdi!" % sn, "half_volley": "%s yarım voleyle vurdu!" % sn, "chip_finish": "%s aşırtmalı şutu denedi!" % sn}[ak])
 		return
 	commentary(["%s şutunu çekti!" % sn, "%s kaleyi yokluyor!" % sn, "Sert vurdu %s!" % sn, ("%s plase denedi!" if finesse else "%s füze gibi vurdu!") % sn][rng.randi() % 4])
 
@@ -2577,12 +2650,12 @@ func _nearest_opp(p: Footballer) -> Footballer:
 			best = o
 	return best
 
-func _skill_move(p: Footballer, stick: Vector3) -> void:
+func _skill_move(p: Footballer, stick: Vector3, forced_side: float = 0.0) -> void:
 	var fwd := p.forward()
 	var human := _human_side(p.team)
 	var opp := _nearest_opp(p)
 	var od := dist2d(opp.position, p.position) if opp != null else INF
-	var back := stick.length() > 0.4 and stick.normalized().dot(fwd) < -0.5
+	var back := forced_side == 0.0 and stick.length() > 0.4 and stick.normalized().dot(fwd) < -0.5
 	var mv: Dictionary = {}
 	var side := -1.0
 	if back:
@@ -2612,6 +2685,10 @@ func _skill_move(p: Footballer, stick: Vector3) -> void:
 	if not back and opp != null and od > 1.6 and od < 3.6 and flat(p.vel).length() > 5.5 and p.last_skill != "rainbow" \
 			and (p.skill_stars >= (3 if human else 5)) and flat(opp.position - p.position).normalized().dot(fwd) > 0.86 and rng.randf() < (0.05 if human else 0.02):
 		mv = {"n": "rainbow", "ang": 0.0, "pre": 0.9, "go": 0.3, "spd": 1.05, "dur": 0.95, "txt": ["Rakibinin üstünden aşırdı!", "Gökkuşağı! İnanılmaz bir hareket!"]}
+	if forced_side != 0.0:
+		side = forced_side
+		mv = SKILL_MOVES[3] if forced_side > 0.0 else SKILL_MOVES[1]
+		if GS.pad_audit_enabled: print("DERBI_PAD_EXEC feint " + ("left_ballroll" if forced_side > 0.0 else "right_stepover"))
 	p.last_skill = mv.n
 	p.skill_f = fwd
 	p.skill_side = side
@@ -2694,7 +2771,9 @@ func _gain_seat(p: Footballer) -> void:
 			var act := buffered
 			buffered = ""
 			charge = 0.45
-			if act == "shoot":
+			if act == "special_finish":
+				_special_finish(p)
+			elif act == "shoot":
 				_human_shoot(0.7)
 			elif act == "lob" and absf(p.position.z) > 18.0 and rel_x(p.team, p.position.x) > 25.0:
 				_cross(p, _stick())
@@ -3514,6 +3593,13 @@ func _ball_update(delta: float) -> void:
 			var near_goal := dist2d(p.position, opp_goal(p.team)) < 24.0
 			var want := false
 			if is_human(p):
+				var special := _seat_value(p.team, "buffered") == "special_finish" and _seat_value(p.team, "buffered_t") > 0.0
+				if special and near_goal and ball.position.y >= 0.65:
+					if _aerial_duel(p): return
+					var prev_seat := _seat_enter(p.team) if local_two else human_team
+					var finished := _special_finish(p)
+					_seat_leave(prev_seat)
+					if finished: return
 				want = _seat_value(p.team, "buffered") == "shoot" and _seat_value(p.team, "buffered_t") > 0.0
 				# 3.25 (sahip: "ortada oyuncum kafa atsın, rövaşata çeksin"): ceza sahasında ortayı karşılayan insan oyuncu
 				# tuşa basmasa da vurur (A/pas basılıysa topu kontrol eder)
