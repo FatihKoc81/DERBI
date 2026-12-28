@@ -1,0 +1,39 @@
+name: DERBI match camera and pitch review
+on:
+  push:
+    branches: ["candidate/derbi-match-90"]
+    paths: ["native/scripts/**", "native/shaders/**", ".github/workflows/derbi-broadcast-90.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  views:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.5.1 and software display
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          if ! command -v xvfb-run; then sudo apt-get update -q && sudo apt-get install -y xvfb libgl1-mesa-dri; fi
+          godot --headless --editor --path native --import
+      - name: Android 20x9 and TV 16x9
+        run: |
+          set -eo pipefail
+          export DERBI_MOBILE=1 LIBGL_ALWAYS_SOFTWARE=1
+          for scene in 'phone 1600x720 0 2 1 0' 'tv 1536x864 2 0 0 0' 'rain 1600x720 1 1 1 1'; do
+            read -r label dims Q TOD DOK RAIN <<<"$scene"
+            export Q TOD DOK RAIN SHOT_DIR="$PWD/views/$label"
+            mkdir -p "$SHOT_DIR"
+            timeout 240 xvfb-run -a --server-args="-screen 0 2000x1080x24" godot --path native --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --resolution "$dims" --script res://scripts/_broadcast_views.gd 2>&1 | tee "$SHOT_DIR/run.log"
+            test "$(grep -c CAPTURE "$SHOT_DIR/run.log")" -eq 5
+            if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error|ERROR:' "$SHOT_DIR/run.log"; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-match-views
+          path: views/
+          if-no-files-found: error
