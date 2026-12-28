@@ -254,8 +254,11 @@ func _run() -> void:
 			await frames(2)
 			ok(pp.shield_t>0.0 and pp.evade_t>0.0,"held "+("L2" if left else "R2")+" protects possessed ball")
 			if digital: btn(3,action_btn,false)
-			else: axis(3,action_axis,0.0)
+			else: axis(3,action_axis,0.5)
 			await frames(3)
+			if not digital:
+				ok(not gs.pad_action(0,"finesse" if left else "right_trigger") and is_zero_approx(gs._axis_delta(3,action_axis,0.5)),"actual Android 0.5 trigger idle is released and neutral")
+				axis(3,action_axis,0.0);await frames(2)
 	# Near simultaneous R2 then X: ground special real chip shot.
 	holder_fixture(0)
 	p0=m.seat_player(0);p0.position=Vector3(m.dir_of(0)*(m.HX-15.0),0,0)

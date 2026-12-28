@@ -351,6 +351,13 @@ func setup_input() -> void:
 func _android_digital_triggers() -> bool:
 	return OS.has_feature("android") or OS.get_environment("DERBI_DIGITAL_TRIGGER_TEST") == "1"
 
+# Godot Android's stock fallback converts a 0..1 native trigger through
+# the signed SDL axis convention, producing 0.50 on physical release.
+# Treat this neutral floor as released without changing vendor mappings;
+# true 0..1 and digital 0/1 devices still activate on a deliberate press.
+func _trigger_press_threshold() -> float:
+	return 0.56 if _android_digital_triggers() else 0.35
+
 func _setup_input() -> void:
 	_bind("move_left", [_key(KEY_A), _key(KEY_LEFT), _axis(JOY_AXIS_LEFT_X, -1.0), _btn(JOY_BUTTON_DPAD_LEFT)], 0.2)
 	_bind("move_right", [_key(KEY_D), _key(KEY_RIGHT), _axis(JOY_AXIS_LEFT_X, 1.0), _btn(JOY_BUTTON_DPAD_RIGHT)], 0.2)
@@ -369,17 +376,17 @@ func _setup_input() -> void:
 	# suppresses the controller Share key which otherwise has that same index.
 	if _android_digital_triggers():
 		finesse_events.append(_btn(JOY_BUTTON_MISC1))
-	_bind("finesse", finesse_events, 0.3)
+	_bind("finesse", finesse_events, _trigger_press_threshold() if _android_digital_triggers() else 0.3)
 	_bind("pause", [_key(KEY_ESCAPE), _key(KEY_P), _btn(JOY_BUTTON_START)])
 	_bind("camera", [_key(KEY_C), _btn(JOY_BUTTON_BACK)])
 	# 3.27 (sahip 2026-12-19): R2 çalım (makas, Marsilya, elastiko, taban çekiş, vücut çalımı, geri çekme); depar R1
 	var skill_events := [_key(KEY_L), _btn(JOY_BUTTON_RIGHT_STICK), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)]
 	if _android_digital_triggers():
 		skill_events.append(_btn(JOY_BUTTON_PADDLE1))
-	_bind("skill", skill_events, 0.35)
+	_bind("skill", skill_events, _trigger_press_threshold())
 	var right_trigger_events := [_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)]
 	if _android_digital_triggers(): right_trigger_events.append(_btn(JOY_BUTTON_PADDLE1))
-	_bind("right_trigger", right_trigger_events, 0.35)
+	_bind("right_trigger", right_trigger_events, _trigger_press_threshold())
 	# Menü gezinmesi: Godot varsayılanı yalnız kol 0'ı dinler ve A düğmesi yoktur; Android'de Bluetooth kol başka
 	# numara alınca menüler kola hiç tepki vermiyordu. Tüm kollar (device -1) + A/B bağlanır.
 	_bind("ui_accept", [_key(KEY_ENTER), _key(KEY_KP_ENTER), _key(KEY_SPACE), _btn(JOY_BUTTON_A)], 0.5)
@@ -440,6 +447,8 @@ func _axis_base(device: int, axis: int) -> float:
 	return float(pad_baselines.get(device, {}).get(axis, 0.0))
 
 func _axis_delta(device: int, axis: int, value: float) -> float:
+	if _android_digital_triggers() and axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+		return maxf(0.0, (value - 0.5) * 2.0)
 	return absf(value - _axis_base(device, axis))
 
 func _remember_idle(device: int, axis: int, value: float) -> void:
@@ -618,8 +627,9 @@ func route_pad_event(e: InputEvent) -> bool:
 		pad_axes[side][e.axis] = e.axis_value
 		if e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
 			var trigger: int = -100 - e.axis
-			if (before > 0.35) != (e.axis_value > 0.35):
-				(pad_down[side] if e.axis_value > 0.35 else pad_up[side])[trigger] = true
+			var threshold := _trigger_press_threshold()
+			if (before > threshold) != (e.axis_value > threshold):
+				(pad_down[side] if e.axis_value > threshold else pad_up[side])[trigger] = true
 	return false
 
 func flush_pad_edges() -> void:
@@ -650,7 +660,7 @@ func pad_action(side: int, action: String, edge := 0) -> bool:
 			if (pad_down[side] if edge > 0 else pad_up[side]).get(b, false):
 				return true
 		elif b < 0:
-			if float(pad_axes[side].get(-100 - b, 0.0)) > 0.35:
+			if float(pad_axes[side].get(-100 - b, 0.0)) > _trigger_press_threshold():
 				return true
 		elif pad_buttons[side].get(b, false):
 			return true
@@ -661,7 +671,7 @@ func pad_action(side: int, action: String, edge := 0) -> bool:
 func device_pad_action(device: int, action: String) -> bool:
 	for b in _pad_action_buttons(action):
 		if b < 0:
-			if Input.get_joy_axis(device, -100 - b) > 0.35: return true
+			if Input.get_joy_axis(device, -100 - b) > _trigger_press_threshold(): return true
 		elif Input.is_joy_button_pressed(device, b):
 			return true
 	return false

@@ -74,17 +74,22 @@ try:
             wait_text("NATIVE MATCH FIXTURE READY "+action,120)
             cmd("key "+str(code)+" 1",.55);cmd("key "+str(code)+" 0",.55)
         wait_text("NATIVE MATCH FIXTURE READY defensive_chord",40)
-        cmd("key 304 1",.03);cmd("key 307 1",.5)
+        cmd("key 304 1",.03);cmd("key 307 1",.25)
+        wait_text("NATIVE MATCH FIXTURE PASS real A+X defensive pressure",35)
         cmd("key 304 0",.15);cmd("key 307 0",.35)
         def trigger(left,on,delay=.05):
             if digital:cmd("key "+str(312 if left else 313)+" "+str(int(on)),delay)
             else:axis(2 if left else 5,255 if on else 0,delay)
         for left in [True,False]:
             wait_text("NATIVE MATCH FIXTURE READY "+("left_feint" if left else "right_feint"),45)
-            trigger(left,True,1.05);trigger(left,False,.35)
+            trigger(left,True,.25)
+            wait_text("NATIVE MATCH FIXTURE PASS actual "+("left_feint" if left else "right_feint")+" animation and direction",35)
+            wait_text("NATIVE MATCH FIXTURE PASS actual held trigger protection",35,count=1 if left else 2)
+            trigger(left,False,.35)
         for stage in ["chip","bicycle"]:
             wait_text("NATIVE MATCH FIXTURE READY special_"+stage,45)
-            trigger(False,True,.04);cmd("key 307 1",.65)
+            trigger(False,True,.04);cmd("key 307 1",.25)
+            wait_text("NATIVE MATCH FIXTURE PASS actual special "+stage+" animation and shot velocity",35)
             cmd("key 307 0",.10);trigger(False,False,.25)
         # Script exits on success, so use complete native logcat instead of PID filter.
         deadline=time.monotonic()+45
