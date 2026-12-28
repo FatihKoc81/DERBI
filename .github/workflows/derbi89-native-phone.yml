@@ -1,0 +1,69 @@
+name: DERBI exact signed Test89 phone splash without first-use system overlay
+on:
+  push:
+    branches: [verify/derbi89-native-phone]
+    paths: [.github/workflows/derbi89-native-phone.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-splash:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: phone
+            api: 34
+            target: google_apis
+            arch: x86_64
+            profile: pixel_2
+            options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim -camera-back none
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-CleanHome-Test89
+          run-id: 52332791542
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-Test89-home-visual-evidence
+          run-id: 52332791542
+          github-token: ${{ github.token }}
+          path: home-reference
+      - name: Prior signed APK, Mesa renderer and screenshot tools
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.40.8-v88/DERBI-3.40.8-Test.apk -o DERBI-88.apk
+          echo "bee7b8f58c6e51840740b3fbdb1c162533fa9164b451c69423e76f1157c088d1  DERBI-88.apk" | sha256sum -c -
+          echo "b6e0dbe69a791c85dcd79a42aa3ef9cd2e0bf5a2f71473f603eb6725764b3215  DERBI-Test.apk" | sha256sum -c -
+          sudo apt-get update -q
+          sudo apt-get install -y python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+          Xvfb :99 -screen 0 2400x1080x24 +extension GLX +render -noreset >/tmp/derbi-xvfb.log 2>&1 &
+          sleep 2
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Actual old and new startup splash on native Android, upgrade and home
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: ${{ matrix.options }}
+          script: /usr/bin/python3 native/tests/verify_splash_native.py ${{ matrix.mode }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Test89-exact-phone-confirmed-evidence
+          path: splash-evidence/
+          if-no-files-found: warn
+

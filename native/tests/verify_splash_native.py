@@ -73,6 +73,12 @@ if MODE=="tv":
     assert "android.software.leanback" in feats and "android.hardware.vulkan.version" not in feats
 else:
     adb("shell","wm","size","1080x2400");adb("shell","wm","density","420")
+    # Disposable emulator's one-time system overlay otherwise covers the
+    # splash (actual old88 screenshot showed "Viewing full screen / Got it").
+    # Do not change application logic or user hardware settings.
+    adb("shell","settings","put","secure","immersive_mode_confirmations","confirmed")
+    assert "confirmed" in adb("shell","settings","get","secure","immersive_mode_confirmations").decode()
+
 adb("install","DERBI-88.apk",t=240)
 oldid=ver(88)
 old=Image.open("native/assets/logo_cut.png").convert("RGBA")
