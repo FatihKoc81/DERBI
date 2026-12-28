@@ -79,8 +79,7 @@ try:
     tap(304); wait_text("DERBI_PAD_MENU page=teams")
     screenshot("native-teams")
     cmd("key 305 1",1.2);cmd("key 305 0");wait_text("DERBI_PAD_MENU page=main",count=2)
-    # The same actual controller, KEYBOARD-stamped A, must navigate exactly like gamepad A.
-    hybrid([96]);wait_text("DERBI_PAD_MENU page=teams",count=2)
+    tap(304);wait_text("DERBI_PAD_MENU page=teams",count=2)
     tap(304);wait_text("DERBI_PAD_MENU page=forma")
     tap(304);wait_text("DERBI_PAD_MENU page=plan")
     tap(304);wait_text("DERBI_PAD_MATCH_READY kind=friendly",120)
@@ -105,18 +104,6 @@ try:
     for code in [2,5]:axis(code,255);axis(code,0)
     physical=log("native-physical.log")
     assert_actions(physical,"physical HID")
-    # Hybrid KEYBOARD-stamped Android keys preserving the real registered device ID.
-    adb("logcat","-c")
-    keys=[96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22]
-    result=hybrid(keys)
-    (EV/"hybrid-injection.txt").write_bytes(result)
-    h=log("native-hybrid.log")
-    routes=[tuple(map(int,m.groups())) for m in re.finditer(r"DERBIPadRoute.*?device=(\d+) key=(\d+) canonical=(\d+) originalSource=(\d+) normalizedSource=(\d+) action=(\d+)",h)]
-    for key in keys:
-        for action in (0,1):
-            assert any(k==key and src==257 and dst==1025 and a==action for d,k,c,src,dst,a in routes),("hybrid key not routed",key,action)
-    assert len({d for d,k,c,src,dst,a in routes if src==257})==1,"controller identity changed"
-    assert_actions(h,"hybrid keyboard-stamped registered Android HID")
     # Real penalty game: D-pad selects Penaltılar; A navigates; X triggers actual shot.
     launch()
     for i in range(3):axis(16,1);axis(16,0)
@@ -135,6 +122,25 @@ try:
     screenshot("native-penalty-shot")
     log("native-penalty.log")
     print("PASS physical X actually executes penalty shot (explicit press, recorded shot)",flush=True)
+    # The physical HID test above used Android InputReader/OS dispatch.
+    # For hybrid-only source mismatch, Android InputDispatcher rewrites injected
+    # device IDs. The internal, same-signed fixture dispatches Android KeyEvents
+    # through the actual target Activity UI thread with the existing registered ID.
+    adb("shell","am","force-stop",PKG)
+    adb("logcat","-c")
+    keys=[96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22]
+    result=hybrid(keys)
+    (EV/"hybrid-native-dispatch.txt").write_bytes(result)
+    h=adb("logcat","-d",timeout=40).stdout.decode("utf-8","replace")
+    (EV/"native-hybrid.log").write_text(h)
+    routes=[tuple(map(int,m.groups())) for m in re.finditer(r"DERBIPadRoute.*?device=(\d+) key=(\d+) canonical=(\d+) originalSource=(\d+) normalizedSource=(\d+) action=(\d+)",h)]
+    for key in keys:
+        for action in (0,1):
+            assert any(k==key and src==257 and dst==1025 and a==action for d,k,c,src,dst,a in routes),("hybrid key not routed",key,action)
+    assert len({d for d,k,c,src,dst,a in routes if src==257})==1,"controller identity changed"
+    assert "DERBI_PAD_MENU page=teams" in h,"hybrid A did not navigate actual teams screen"
+    assert_actions(h,"hybrid keyboard-stamped registered Android pad through target Activity")
+    adb("uninstall","com.derbi.padfixture",timeout=60,check=False)
     print("DERBI NATIVE GAMEPAD VALIDATION OK",flush=True)
 finally:
     try:
