@@ -110,7 +110,11 @@ while time.monotonic()<end:
     time.sleep(.25)
 else: raise AssertionError("actual home not rendered after splash")
 logs=adb("logcat","-d").decode("utf-8","replace");(OUT/"native-launch.log").write_text(logs)
-assert not re.search(r"FATAL EXCEPTION|SCRIPT ERROR|Parse Error",logs)
-if MODE=="tv": assert "Android TV automatic gl_compatibility before Godot startup" in logs
+pid=adb("shell","pidof",PKG).decode().strip().split()[0]
+app_logs=adb("logcat","-d","--pid="+pid).decode("utf-8","replace")
+(OUT/"native-app-pid-log.txt").write_text(app_logs)
+assert not re.search(r"FATAL EXCEPTION|SCRIPT ERROR|Parse Error",app_logs),app_logs[-2500:]
+assert re.search(r"(?:ResumedActivity|mResumedActivity).*"+re.escape(PKG),adb("shell","dumpsys","activity","activities").decode("utf-8","replace"))
+if MODE=="tv": assert "Android TV automatic gl_compatibility before Godot startup" in app_logs
 (OUT/"measurements.json").write_text(json.dumps({"screen":[w,h],"old_bbox":obox,"new_bbox":nbox,"width_ratio":ratio,"mode":MODE},indent=2))
 print("DERBI NATIVE SPLASH AND HOME VALIDATION OK",MODE)
