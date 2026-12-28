@@ -744,6 +744,8 @@ func _restart_update_seat(delta: float) -> void:
 			taker.turn_toward(stick, 3.0, delta)
 		var timeout := state_t > 12.0
 		if restart_kind == "penalty":
+			if GS.pad_audit_enabled and _just_pressed("shoot"):
+				print("DERBI_PAD_RESTART_INPUT action=shoot kind=penalty")
 			if _just_pressed("shoot") or timeout:
 				charging = "shoot"
 				charge = 0.0
@@ -773,6 +775,8 @@ func _restart_update_seat(delta: float) -> void:
 		for a in ["pass_ball", "lob", "through_ball", "shoot"]:
 			if _just_pressed(a):
 				act = a
+				if GS.pad_audit_enabled:
+					print("DERBI_PAD_RESTART_INPUT action=" + a + " kind=" + restart_kind)
 		if timeout:
 			act = "pass_ball" if restart_kind != "corner" else "lob"
 		if act == "":
