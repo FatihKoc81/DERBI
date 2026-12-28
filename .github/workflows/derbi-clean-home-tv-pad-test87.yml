@@ -271,6 +271,12 @@ jobs:
           cmdline-tools-version: 11076708
           accept-android-sdk-licenses: true
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Restore original Test cert only for ephemeral same-signed instrumentation
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
+          fail-on-cache-miss: true
       - name: Build separate registered HID and instrumentation test fixture
         run: |
           set -euo pipefail
@@ -292,6 +298,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: python3 native/tests/android_pad/run_native.py pad-evidence
+      - name: Remove same-signed emulator instrumentation APK before any artifact upload
+        if: always()
+        run: rm -f pad-fixture/pad-fixture.apk pad-fixture/pad-fixture.apk.idsig
       - uses: actions/upload-artifact@v4
         if: always()
         with:
