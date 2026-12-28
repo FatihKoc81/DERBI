@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {api: 32, target: android-tv, arch: x86, profile: tv_1080p, physical: 0}
+          - {api: 31, target: android-tv, arch: x86, profile: tv_1080p, physical: 0}
           - {api: 32, target: google_apis, arch: x86_64, profile: pixel_5, physical: 1}
     env:
       PHYSICAL: ${{ matrix.physical }}
@@ -23,16 +23,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Android SDK and KVM
         run: |
-          sdkmanager 'build-tools;34.0.0' 'platforms;android-36'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;34.0.0' 'platforms;android-36'
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Reconstruct exact bundle and ephemeral test APK
         run: bash diagnostics/controller/qa/build.sh
-      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+      - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
