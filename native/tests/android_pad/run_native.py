@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Ephemeral Android emulator: registered native HID, hybrid KEYBOARD-source InputManager events,
+real DERBİ menus, kickoff pass, sprint, and penalties. Never run on a personal device."""
+import pathlib,re,subprocess,sys,time
+PKG="com.derbi.mobile.test"
+EV=pathlib.Path(sys.argv[1]); EV.mkdir(parents=True,exist_ok=True)
+
+def run(*args,timeout=60,check=True):
+    return subprocess.run(args,check=check,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout)
+def adb(*args,timeout=60,check=True):
+    return run("adb",*args,timeout=timeout,check=check)
+def log(name=None):
+    pid=adb("shell","pidof",PKG).stdout.decode().strip().split()[0]
+    s=adb("logcat","-d","--pid="+pid,timeout=35).stdout.decode("utf-8","replace")
+    if name: (EV/name).write_text(s)
+    return s
+def wait_text(marker,timeout=75,count=1):
+    end=time.monotonic()+timeout
+    while time.monotonic()<end:
+        try:
+            s=log()
+            if s.count(marker)>=count:return s
+        except (subprocess.CalledProcessError,IndexError): pass
+        time.sleep(1.5)
+    s=log("failure.log")
+    raise AssertionError("Missing live audit marker: "+marker+" count="+str(count))
+def screenshot(name): (EV/(name+".png")).write_bytes(adb("exec-out","screencap","-p").stdout)
+def assert_actions(s,label):
+    lines=[x for x in s.splitlines() if ("DERBI_PAD_EVENT" in x and "pressed=true" in x) or "DERBI_PAD_AXIS" in x]
+    acts=set()
+    for l in lines:
+        if "DERBI_PAD_AXIS" in l:
+            v=re.search(r"value=([-0-9.]+)",l)
+            if v and float(v.group(1))<0.3:continue
+        val=l.rsplit("actions=",1)[-1].strip()
+        acts.update(val.split(","))
+    expected={"pass_ball","shoot","lob","through_ball","switch_player","sprint","finesse","skill","pause","camera","move_left","move_right","move_up","move_down","ui_accept","ui_cancel"}
+    assert expected<=acts,(label,sorted(expected-acts),sorted(acts))
+    print("PASS",label,"real Android gamepad InputMap",sorted(expected),flush=True)
+def launch():
+    adb("shell","am","force-stop",PKG)
+    adb("logcat","-c")
+    out=adb("shell","am","start","-W","-n",PKG+"/com.godot.game.GodotApp","--esa","command_line_params","--,--derbi-pad-audit",timeout=120).stdout
+    (EV/"launch.txt").write_bytes(out)
+    wait_text("DERBI_PAD_MENU page=main",120)
+
+adb("root",check=False,timeout=40)
+adb("wait-for-device",timeout=60)
+assert "uid=0" in adb("shell","id").stdout.decode(),"native HID only disposable userdebug emulator"
+adb("install","-g","DERBI-Test.apk",timeout=180)
+adb("push","pad-fixture/virtual-pad","/data/local/tmp/derbi-virtual-pad")
+adb("shell","chmod","755","/data/local/tmp/derbi-virtual-pad")
+adb("install","-r","pad-fixture/pad-fixture.apk",timeout=120)
+stderr=open(EV/"virtual-pad-stderr.txt","w")
+pad=subprocess.Popen(["adb","shell","-T","/data/local/tmp/derbi-virtual-pad"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=stderr,text=True,bufsize=1)
+try:
+    hello=pad.stdout.readline().strip()
+    assert hello.startswith("READY DERBI QA USB Controller"),hello
+    time.sleep(4)
+    s=adb("shell","dumpsys","input").stdout.decode("utf-8","replace")
+    (EV/"android-input-devices.txt").write_text(s)
+    assert "DERBI QA USB Controller" in s
+    print("PASS real Android InputReader registered native HID",flush=True)
+    def cmd(line,delay=.45):
+        pad.stdin.write(line+"\n");pad.stdin.flush()
+        assert pad.stdout.readline().strip()=="OK",line
+        time.sleep(delay)
+    def tap(code,delay=.7):cmd("tap "+str(code),delay)
+    def axis(code,v,delay=.45):cmd("axis "+str(code)+" "+str(v),delay)
+    def hybrid(keys,source="keyboard"):
+        a=adb("shell","am","instrument","-w","-e","source",source,"-e","keys",",".join(map(str,keys)),"com.derbi.padfixture/.DerbiPadInstrumentation",timeout=120)
+        print(a.stdout.decode("utf-8","replace"),flush=True)
+        assert b"INSTRUMENTATION_CODE: -1" in a.stdout
+        return a.stdout
+    launch()
+    screenshot("native-main")
+    tap(304); wait_text("DERBI_PAD_MENU page=teams")
+    screenshot("native-teams")
+    tap(305); wait_text("DERBI_PAD_MENU page=main",count=2)
+    # The same actual controller, KEYBOARD-stamped A, must navigate exactly like gamepad A.
+    hybrid([96]);wait_text("DERBI_PAD_MENU page=teams",count=2)
+    tap(304);wait_text("DERBI_PAD_MENU page=forma")
+    tap(304);wait_text("DERBI_PAD_MENU page=plan")
+    tap(304);wait_text("DERBI_PAD_MATCH_READY kind=friendly",120)
+    screenshot("native-match-intro")
+    time.sleep(1.5)
+    for i in range(7):
+        tap(304,1.0)
+        if "DERBI_PAD_RESTART_INPUT action=pass_ball kind=kickoff" in log():break
+    wait_text("DERBI_PAD_RESTART_INPUT action=pass_ball kind=kickoff",35)
+    wait_text("DERBI_PAD_EXEC pass_ball",35)
+    print("PASS real physical A executes actual kickoff pass, not timeout",flush=True)
+    # Hold registered physical analog and RB together while actual player accelerates.
+    axis(0,23000)
+    cmd("key 311 1",2.5);cmd("key 311 0")
+    axis(0,0)
+    wait_text("DERBI_PAD_EXEC sprint active movement",30)
+    screenshot("native-match-sprint")
+    print("PASS physical RB and analog execute actual match sprint",flush=True)
+    # Native physical key and hat/trigger events, including standard shoulder and face buttons.
+    for code in [304,305,307,308,310,311,312,313,314,315,317,318]:tap(code)
+    for code,v in [(16,-1),(16,1),(17,-1),(17,1)]:axis(code,v);axis(code,0)
+    for code in [2,5]:axis(code,255);axis(code,0)
+    physical=log("native-physical.log")
+    assert_actions(physical,"physical HID")
+    # Hybrid KEYBOARD-stamped Android keys preserving the real registered device ID.
+    adb("logcat","-c")
+    keys=[96,97,99,100,102,103,104,105,106,107,108,109,19,20,21,22]
+    result=hybrid(keys)
+    (EV/"hybrid-injection.txt").write_bytes(result)
+    h=log("native-hybrid.log")
+    routes=[tuple(map(int,m.groups())) for m in re.finditer(r"DERBIPadRoute.*?device=(\d+) key=(\d+) canonical=(\d+) originalSource=(\d+) normalizedSource=(\d+) action=(\d+)",h)]
+    for key in keys:
+        for action in (0,1):
+            assert any(k==key and src==257 and dst==1025 and a==action for d,k,c,src,dst,a in routes),("hybrid key not routed",key,action)
+    assert len({d for d,k,c,src,dst,a in routes if src==257})==1,"controller identity changed"
+    assert_actions(h,"hybrid keyboard-stamped registered Android HID")
+    # Real penalty game: D-pad selects Penaltılar; A navigates; X triggers actual shot.
+    launch()
+    for i in range(3):axis(16,1);axis(16,0)
+    tap(304);wait_text("DERBI_PAD_MENU page=teams")
+    tap(304);wait_text("DERBI_PAD_MENU page=forma")
+    tap(304);wait_text("DERBI_PAD_MATCH_READY kind=penalties",120)
+    time.sleep(2)
+    tap(304)
+    wait_text("DERBI_PAD_RESTART kind=penalty team=0",75)
+    for i in range(8):
+        tap(307,1.0)
+        if "DERBI_PAD_RESTART_INPUT action=shoot kind=penalty" in log():break
+    wait_text("DERBI_PAD_RESTART_INPUT action=shoot kind=penalty",35)
+    wait_text("DERBI_PAD_EXEC shoot",35)
+    wait_text("DERBI_PAD_EXEC shot recorded",35)
+    screenshot("native-penalty-shot")
+    log("native-penalty.log")
+    print("PASS physical X actually executes penalty shot (explicit press, recorded shot)",flush=True)
+    print("DERBI NATIVE GAMEPAD VALIDATION OK",flush=True)
+finally:
+    try:
+        pad.stdin.write("quit\n");pad.stdin.flush();pad.wait(timeout=5)
+    except Exception:pad.terminate()
+    stderr.close()
