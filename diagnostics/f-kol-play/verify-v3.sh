@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -euxo pipefail
 pkg=com.fatihkoc.kolmapper
 mkdir -p mapper-evidence
 adb install diagnostics/f-kol-play/F-KOL-1.1.1-from-bundle.apk | tee mapper-evidence/install.txt
@@ -31,12 +31,32 @@ tap consent 'android:id/button2'; dump declined
 grep -F 'Erişilebilirlik kapalı' mapper-evidence/declined.xml
 tap declined 'Erişilebilirlik ayarlarını aç'; dump consent2
 tap consent2 'android:id/button1'
-# Only on disposable CI emulator, enable the same service that the user approved.
-adb shell settings put secure enabled_accessibility_services "$pkg/.MapperService"
+# Confirm the actual consent dialog was dismissed before touching disposable emulator service settings.
+sleep 3
+dump accepted
+adb exec-out screencap -p > mapper-evidence/accepted.png
+if grep -Fq 'F KOL • Erişilebilirlik izni' mapper-evidence/accepted.xml; then
+  echo "Consent dialog remained on screen; positive click did not complete."
+  exit 1
+fi
+# Only on disposable CI emulator, after affirmative test consent above.
+adb shell settings put secure enabled_accessibility_services "$pkg/$pkg.MapperService"
 adb shell settings put secure accessibility_enabled 1
-adb shell am start -W -n "$pkg/.MainActivity" >/dev/null
-sleep 2
-dump home
+adb shell settings get secure enabled_accessibility_services | tee mapper-evidence/service-setting.txt
+adb shell settings get secure accessibility_enabled
+adb shell dumpsys accessibility > mapper-evidence/accessibility-before-launch.txt
+adb shell am start -W -n "$pkg/.MainActivity"
+for i in 1 2 3 4 5; do
+  sleep 2
+  dump "home-$i"
+  if grep -Fq 'Erişilebilirlik açık' "mapper-evidence/home-$i.xml"; then
+    cp "mapper-evidence/home-$i.xml" mapper-evidence/home.xml
+    break
+  fi
+done
+adb shell dumpsys accessibility > mapper-evidence/accessibility.txt
+adb shell dumpsys activity activities > mapper-evidence/activities.txt
+adb exec-out screencap -p > mapper-evidence/final-status.png
 grep -F 'Erişilebilirlik açık' mapper-evidence/home.xml
 adb exec-out screencap -p > mapper-evidence/enabled-home.png
 adb shell dumpsys accessibility > mapper-evidence/accessibility.txt
@@ -51,7 +71,7 @@ for n in E.parse('mapper-evidence/devices.xml').iter('node'):
  s=n.get('text','')
  if '(ID ' in s: print(s)
 PY
-if [ ! -s mapper-evidence/device-names.txt ]; then echo "No physical-test input devices exposed; service/launch verified only."; exit 0;fi
+if [ ! -s mapper-evidence/device-names.txt ]; then echo "No physical-test input devices exposed; service/launch verified only." | tee mapper-evidence/result.txt; exit 0;fi
 while IFS= read -r device; do
  tap devices "$device"; dump selected
  tap selected 'Tuş tanıt ve görev ata'
