@@ -213,6 +213,8 @@ func _ready() -> void:
 		hud.intro_banner(team_data[0], team_data[1])
 	sfx.set_excitement(0.7)
 	hiz_ozellik(GS.hiz.ozellik if Stadium.phone() and GS.auto_quality else 0)
+	if GS.pad_audit_enabled:
+		print("DERBI_PAD_MATCH_READY kind=" + match_kind)
 
 var _keeper_kits := [{}, {}]
 func _keeper_kit(team: int) -> Dictionary:
@@ -551,6 +553,8 @@ func _kickoff(team: int) -> void:
 
 # ---------------------------------------------------------------- duran toplar
 func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = null) -> void:
+	if GS.pad_audit_enabled:
+		print("DERBI_PAD_RESTART kind=" + kind + " team=" + str(team))
 	state = "restart"
 	state_t = 0.0
 	restart_kind = kind
