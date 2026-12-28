@@ -990,10 +990,6 @@ func _human_update(delta: float) -> void:
 	switch_cd = maxf(0.0, switch_cd - delta)
 	var stick := _stick()
 	var sprint := _pressed("sprint") and p.stamina > 0.05
-	if GS.pad_audit_enabled:
-		if sprint and stick.length() > 0.15 and not _pad_audit_sprint:
-			print("DERBI_PAD_EXEC sprint active movement")
-		_pad_audit_sprint = sprint and stick.length() > 0.15
 	if _just_pressed("switch_player"):
 		_manual_switch(stick)
 		p = controlled
@@ -1040,6 +1036,11 @@ func _human_update(delta: float) -> void:
 		spd *= 1.12
 	var target_v := desire.normalized() * spd if desire.length() > 0.05 else Vector3.ZERO
 	_accel(p, target_v, delta, have)
+	if GS.pad_audit_enabled:
+		var actual_sprint := sprint and stick.length() > 0.15 and target_v.length() > 0.1
+		if actual_sprint and not _pad_audit_sprint:
+			print("DERBI_PAD_EXEC sprint active movement")
+		_pad_audit_sprint = actual_sprint
 	if full_press and target_v.length() > 0.1:
 		# Ek ivme: tam güç baskıda oyuncu hemen hızlanır ve topa döner
 		p.vel = p.vel.move_toward(target_v, 15.0 * delta)
