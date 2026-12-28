@@ -2,6 +2,8 @@
 set -euxo pipefail
 pkg=com.fatihkoc.kolmapper
 mkdir -p mapper-evidence
+adb logcat -c || true
+trap 'adb logcat -d -v threadtime > mapper-evidence/logcat.txt || true; adb shell dumpsys activity services "$pkg" > mapper-evidence/services.txt || true; adb shell dumpsys package "$pkg" > mapper-evidence/package.txt || true' EXIT
 adb install diagnostics/f-kol-play/F-KOL-1.1.1-from-bundle.apk | tee mapper-evidence/install.txt
 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p "$pkg" | tee mapper-evidence/resolve.txt
 grep -F "$pkg/" mapper-evidence/resolve.txt
@@ -39,9 +41,10 @@ if grep -Fq 'F KOL • Erişilebilirlik izni' mapper-evidence/accepted.xml; then
   echo "Consent dialog remained on screen; positive click did not complete."
   exit 1
 fi
+adb shell cmd package resolve-activity --brief -a android.settings.ACCESSIBILITY_SETTINGS | tee mapper-evidence/resolve-accessibility.txt || true
 # Only on disposable CI emulator, after affirmative test consent above.
-adb shell settings put secure enabled_accessibility_services "$pkg/$pkg.MapperService"
-adb shell settings put secure accessibility_enabled 1
+adb shell settings --user 0 put secure enabled_accessibility_services "$pkg/$pkg.MapperService"
+adb shell settings --user 0 put secure accessibility_enabled 1
 adb shell settings get secure enabled_accessibility_services | tee mapper-evidence/service-setting.txt
 adb shell settings get secure accessibility_enabled
 adb shell dumpsys accessibility > mapper-evidence/accessibility-before-launch.txt
