@@ -7,8 +7,9 @@ text = Path(sys.argv[1]).read_text()
 apk = sys.argv[2]
 resources = Path(sys.argv[3]).read_text()
 assert 'com.derbi.mobile.test' in text
-assert 'android:versionName' in text and '"3.41.1"' in text
-assert 'android:versionCode' in text and '0x5b' in text
+version_name, version_code = sys.argv[4:6] if len(sys.argv) >= 6 else ('3.41.1', '91')
+assert re.search(r'android:versionName[^\n]*"' + re.escape(version_name) + '"', text), version_name
+assert re.search(r'android:versionCode[^\n]*0x0*' + format(int(version_code), "x") + r'\b', text, re.I), version_code
 assert 'android.intent.category.LEANBACK_LAUNCHER' in text
 assert 'android.intent.category.LAUNCHER' in text
 assert 'android.intent.category.HOME' not in text

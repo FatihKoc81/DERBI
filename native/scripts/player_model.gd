@@ -1234,11 +1234,35 @@ func pose(a: String, t: float, ph: float, spd: float, side: float, ln: Vector2, 
 			base = maxf(want, other)
 		var bob := run * fwd_amt * (0.05 * absf(s) - 0.02)
 		hip_off = Vector3(0.0, maxf(base, base + bob) + jump, 0.0)
+		if plant_on and a == "run" and stance == ST_NONE and jump == 0.0:
+			_anchor_support(r, ph, spd, lv)
 	for i in B_COUNT:
 		skel.set_bone_pose_rotation(i, Quaternion.from_euler(r[i]))
 	skel.set_bone_pose_position(B_HIPS, _rest_hips + hip_off)
 	if yakin_mi:
 		el_sik(_el_hedef(a, run))
+
+## Basan kramponu koşu yönünde sabitle. Kalça dönüşü ve çapraz hareket, yalnız
+## diz bükülerek giderilemez. Son kalça yüksekliğinden sonra iki ekseni birlikte çöz.
+func _anchor_support(r: PackedVector3Array, ph: float, spd: float, lv: Vector2) -> void:
+	var leg := 0 if plant[0] >= plant[1] else 1
+	var w: float = plant[leg] * (1.0 - smoothstep(0.36,0.65,absf(lv.x)/maxf(spd,0.01)))
+	if w <= 0.005: return
+	# Vuruş, topu yumuşatma ve çalım sırasında ayak hedefini top belirler.
+	w *= 1.0 - maxf(maxf(shield,windup),clampf(omuz.length(),0.0,1.0))
+	if (touch_side >= 0.0) == (leg == 1) and touch_t < 0.3:
+		w *= 1.0 - dribble * sin(PI * clampf(touch_t / 0.3,0.0,1.0))
+	if kontrol.y < 0.5:
+		w *= smoothstep(0.24,0.5,kontrol.y)
+	if w <= 0.005: return
+	var d := wrapf(ph - 3.4 - leg * PI, -PI, PI)
+	var rate := 4.6 + 0.75 * spd
+	var along := d / rate
+	# Gövde eğilince kalça yer değiştirir. Yanal basış aralığı kalçadan dar tutulur.
+	var root := Quaternion.from_euler(r[B_ROOT]) * (_rest_hips + hip_off)
+	var side := 1.0 if leg == 0 else -1.0
+	var sole := Vector3(root.x + 0.073 * side - lv.x * along, 0.076, root.z - 0.03 - lv.y * along)
+	_foot_to(r, leg == 1, sole, w)
 
 ## 3.31 İki kemikli ters kinematik: ayak bileğini model uzayındaki t noktasına götürür (w ağırlık). toe: ayak ucu eğimi (+ aşağı).
 func _foot_to(r: PackedVector3Array, right: bool, t: Vector3, w: float, toe := 0.0, yaw := 0.0) -> void:

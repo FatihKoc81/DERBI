@@ -30,9 +30,9 @@ jobs:
         run: |
           set -eo pipefail
           if ! command -v ffmpeg; then sudo apt-get update -q && sudo apt-get install -y ffmpeg; fi
-          cp tools/derbi90/show_match.gd native/scripts/_review90.gd
+          cp tools/derbi90/show_match.gd native/scripts/_review92.gd
           export DERBI_MOBILE=1 LIBGL_ALWAYS_SOFTWARE=1
-          timeout 780 xvfb-run -a --server-args="-screen 0 1920x1080x24" godot --path native --rendering-method gl_compatibility --resolution 1200x540 --write-movie "$RUNNER_TEMP/match.avi" --fixed-fps 24 --script res://scripts/_review90.gd 2>&1 | tee engine.log
+          timeout 780 xvfb-run -a --server-args="-screen 0 1920x1080x24" godot --path native --rendering-method gl_compatibility --resolution 1440x648 --write-movie "$RUNNER_TEMP/match.avi" --fixed-fps 24 --script res://scripts/_review92.gd 2>&1 | tee engine.log
           grep -F 'PLAYBACK ' engine.log
           if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' engine.log; then exit 1; fi
           ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/match.avi" -c:v libx264 -preset fast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart review.mp4

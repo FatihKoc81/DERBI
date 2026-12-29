@@ -97,7 +97,7 @@ jobs:
           "$manifest_aapt" dump xmltree DERBI-Android.apk AndroidManifest.xml > tv-manifest.txt
           res_aapt="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
           "$res_aapt" dump resources DERBI-Android.apk > tv-resources.txt
-          /usr/bin/python3 native/tests/verify_tv_manifest.py tv-manifest.txt DERBI-Android.apk tv-resources.txt | tee tv-manifest-test.log
+          /usr/bin/python3 native/tests/verify_tv_manifest.py tv-manifest.txt DERBI-Android.apk tv-resources.txt 3.42.0 92 | tee tv-manifest-test.log
           cp DERBI-Android.apk DERBI-Test.apk
           sha256sum DERBI-Test.apk | tee signed-sha256.txt
       - uses: actions/upload-artifact@v4
@@ -139,7 +139,7 @@ jobs:
       - name: Check one-touch inputs, passing lanes, timing and camera
         run: |
           set -eo pipefail
-          for test in _match_scenarios _timing92; do
+          for test in _match_scenarios _timing92 _stride92; do
             timeout 120 godot --headless --fixed-fps 60 --path native --script "res://scripts/$test.gd" 2>&1 | tee "$test.log"
             grep -F '0 failed' "$test.log"
             if grep -E 'ERROR:|SCRIPT ERROR|Parse Error|FAIL:' "$test.log"; then exit 1; fi
@@ -164,6 +164,7 @@ jobs:
             focused.log
             _match_scenarios.log
             _timing92.log
+            _stride92.log
             accept.log
             validate.log
           if-no-files-found: warn

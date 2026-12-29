@@ -1004,10 +1004,15 @@ func _run() -> void:
 			opp = q
 			break
 	# Canlı maç bir duran top / gol anında olabilir: oyun akarken ve kontrol bir saha oyuncusundayken başla
-	for i in 600:
+	# Duran top kendiliğinden 12 saniyede kullanılır. X'i savunma yerine
+	# santra/serbest vuruş komutu olarak denememek için canlı oyun şart.
+	for i in 1020:
 		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
 			break
 		await physics_frame
+	if h.state != "play" or h.controlled == null or h.controlled.role == "GK":
+		_fail(["Savunma testi için top oyuna dönmedi (%s, %s)" % [h.state, h.restart_kind]])
+		return
 	var me = h.controlled
 	h.holder = opp
 	h.last_touch = opp
@@ -1052,15 +1057,23 @@ func _run() -> void:
 	# X tek başına: kayarak müdahale
 	for i in 80:
 		await physics_frame
-	for i in 600:
+	# Duran top kendiliğinden 12 saniyede kullanılır. X'i savunma yerine
+	# santra/serbest vuruş komutu olarak denememek için canlı oyun şart.
+	for i in 1020:
 		if h.state == "play" and h.controlled != null and h.controlled.role != "GK":
 			break
 		await physics_frame
+	if h.state != "play" or h.controlled == null or h.controlled.role == "GK":
+		_fail(["Savunma testi için top oyuna dönmedi (%s, %s)" % [h.state, h.restart_kind]])
+		return
 	var opp2 = null
 	for q in h.teams[1 - h.human_team]:
 		if q.role == "MID":
 			opp2 = q
 	var me3 = h.controlled
+	me3.vel = Vector3.ZERO
+	me3.position = Vector3(-4.0, me3.position.y, 0.0)
+	opp2.vel = Vector3.ZERO
 	me3.tackle_cd = 0.0
 	me3.stun = 0.0
 	me3.anim = "run"
