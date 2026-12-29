@@ -1,0 +1,109 @@
+import subprocess, time, pathlib, xml.etree.ElementTree as ET, re, base64, os, sys
+from pathlib import Path
+E=Path("diagnostics-evidence");E.mkdir(exist_ok=True)
+PKG="com.fatihkoc.controllerdiagnostics"
+def adb(*args,check=True):
+    p=subprocess.run(["adb",*args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,check=False)
+    if check and p.returncode: raise RuntimeError((args,p.returncode,p.stdout))
+    return p.stdout
+def shot(name): (E/(name+".png")).write_bytes(subprocess.check_output(["adb","exec-out","screencap","-p"]))
+def dump(name):
+    for i in range(4):
+        o=adb("shell","am","instrument","-w","-r","com.fatihkoc.controllerdiagnostics.qaprobe/.UiProbe")
+        m=re.search(r"INSTRUMENTATION_RESULT: xml=([A-Za-z0-9+/=]+)",o)
+        if m:break
+        time.sleep(1)
+    if not m:
+        shot(name+"-probe-failed");logs(name+"-probe-log")
+        raise AssertionError("Probe failed: "+o)
+    b=base64.b64decode(m.group(1));(E/(name+".xml")).write_bytes(b)
+    return ET.fromstring(b)
+def has(root,text): return any(text.casefold() in n.get("text","").casefold() for n in root.iter("node"))
+def tap(root,text):
+    cand=[n for n in root.iter("node") if text==n.get("resource-id","")]
+    if not cand: cand=[n for n in root.iter("node") if text.casefold() in n.get("text","").casefold() and n.get("resource-id")!="android:id/message"]
+    if not cand: raise AssertionError("Missing UI "+text+" "+ET.tostring(root,encoding="unicode"))
+    n=cand[0];rid=n.get("resource-id","");txt=n.get("text","")
+    key="clickId" if text==rid else "clickText";value=rid if key=="clickId" else txt
+    import shlex
+    command="am instrument -w -r -e "+key+" "+shlex.quote(value)+" com.fatihkoc.controllerdiagnostics.qaprobe/.UiProbe"
+    o=adb("shell",command)
+    assert "INSTRUMENTATION_RESULT: clicked=true" in o,o
+    time.sleep(1)
+def wait(name,expect,seconds=45):
+    start=time.monotonic()
+    while time.monotonic()-start<seconds:
+        try:
+            r=dump(name)
+            if has(r,expect):return r
+        except AssertionError:pass
+        time.sleep(1)
+    shot(name+"-timeout");logs(name+"-timeout-log")
+    (E/(name+"-timeout-activity.txt")).write_text(adb("shell","dumpsys","activity","activities"))
+    (E/(name+"-timeout-accessibility.txt")).write_text(adb("shell","dumpsys","accessibility"))
+    raise AssertionError("No "+expect)
+def launch():
+    o=adb("shell","am","start","-W","-f","0x14000000","-n",PKG+"/.MainActivity")
+    (E/"main-start.txt").write_text(o)
+    time.sleep(2)
+def logs(name): (E/(name+".txt")).write_text(adb("logcat","-d","-s","Controller","AndroidRuntime",check=False))
+physical=os.environ.get("PHYSICAL","0")=="1"
+if physical:
+    r=adb("root",check=False);adb("wait-for-device")
+    if "cannot run as root" in r:raise AssertionError("Phone QA requires actual uinput fixture")
+adb("shell","wm","size","1080x1920" if physical else "1920x1080");adb("shell","wm","density","160")
+adb("install","qa/current/app.apk");adb("install","qa/probe.apk")
+assert PKG+"/" in adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LEANBACK_LAUNCHER","-p",PKG)
+assert PKG+"/" in adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER","-p",PKG)
+assert PKG not in adb("shell","settings","get","secure","enabled_accessibility_services")
+adb("logcat","-c")
+launch()
+h=wait("home","Controller Diagnostics");assert has(h,"Genel tuş eşleme");shot("listing-home")
+tap(h,"Yerel tuş açıklamaları");r=wait("explain","BUTTON_A");tap(r,"android:id/button1")
+h=wait("home-explain","Controller Diagnostics")
+tap(h,"USB ALICI HAM TESTİ");r=wait("usb","USB Host özelliği");assert has(r,"VID 2064/PID 571");shot("listing-usb")
+assert has(r,"Uyumlu USB alıcı bulunamadı") or has(r,"USB Host")
+tap(r,"Ana ekrana dön");h=wait("usb-return","Controller Diagnostics")
+tap(h,"GÖRSEL OYUN KOLU TESTİ");r=wait("visual","Görsel oyun kolu testi");shot("listing-visual")
+tap(r,"Ham kodlar / ayrıntı");r=wait("detail","Android henüz oyun kolu olayı bildirmedi.");shot("listing-raw")
+# Normal Android BACK returns; Home then launcher relaunch must show dashboard.
+adb("shell","input","keyevent","4");h=wait("system-back","Controller Diagnostics")
+tap(h,"GÖRSEL OYUN KOLU TESTİ");wait("visual-before-home","Görsel oyun kolu testi")
+adb("shell","input","keyevent","3");time.sleep(2);launch();h=wait("system-home-return","Controller Diagnostics");shot("home-relaunch")
+assert PKG not in adb("shell","settings","get","secure","enabled_accessibility_services")
+if physical:
+    adb("push","qa/virtual_pad","/data/local/tmp/diagnostics-virtual-pad");adb("shell","chmod","755","/data/local/tmp/diagnostics-virtual-pad")
+    def start_pad(mode):
+        q=subprocess.Popen(["adb","shell","-T","/data/local/tmp/diagnostics-virtual-pad",mode],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+        assert "READY" in q.stdout.readline();return q
+    def cmdpad(q,command):
+        q.stdin.write(command+"\n");q.stdin.flush();assert "OK" in q.stdout.readline(),command;time.sleep(.5)
+    def visual_state(root):return next((n for n in root.iter("node") if n.get("desc","").startswith("Gamepad görsel testi •")),None)
+    def wait_visual(name,active,seconds=25):
+        end=time.monotonic()+seconds
+        while time.monotonic()<end:
+            root=dump(name);node=visual_state(root)
+            if node is not None and active in node.get("desc",""):return root,node
+            time.sleep(.5)
+        shot(name+"-timeout");logs(name+"-timeout-log");raise AssertionError("Visual state missing: "+active)
+    pad=start_pad("axes");remote=start_pad("remote")
+    try:
+        h=wait("native-inventory","USB Gamepad");assert not has(h,"MTK Smart TV IR Receiver");shot("listing-device")
+        tap(h,"USB / Bluetooth oyun kolunu seç");r=wait("device-chooser","USB Gamepad");tap(r,"USB Gamepad")
+        h=wait("configured","Seçili giriş: USB Gamepad")
+        tap(h,"GÖRSEL OYUN KOLU TESTİ");r=wait("physical-visual","Görsel oyun kolu testi")
+        for code,letter in [(304,"A"),(305,"B"),(307,"X"),(308,"Y")]:
+            cmdpad(pad,"key %s 1"%code);r,n=wait_visual("physical-"+letter+"-down","Aktif: "+letter);shot("physical-"+letter)
+            cmdpad(pad,"key %s 0"%code);wait_visual("physical-"+letter+"-up","Aktif: Yok")
+        cmdpad(pad,"axis 0 22000");r,n=wait_visual("physical-axis","Sol analog");shot("physical-axis")
+        cmdpad(pad,"axis 0 0");wait_visual("physical-axis-rest","Aktif: Yok")
+        r=dump("physical-before-details");tap(r,"Ham kodlar / ayrıntı");r=wait("physical-raw","Android'in bildirdiği bilinen tuş sayısı");assert has(r,"Tarama") and has(r,"Kaynak");shot("listing-raw-physical")
+        cmdpad(remote,"tap 158");h=wait("physical-remote-back","Controller Diagnostics")
+        assert PKG not in adb("shell","settings","get","secure","enabled_accessibility_services")
+        print("PASS native physical A/B/X/Y edges, analog, source ID/raw codes, IR exclusion and real remote back")
+    finally:
+        for q in (pad,remote):
+            try:q.stdin.write("quit\n");q.stdin.flush();q.wait(timeout=5)
+            except Exception:q.terminate()
+logs("final-log");assert "FATAL EXCEPTION" not in (E/"final-log.txt").read_text()
+print("PASS native UI, foreground-only USB inventory, Back/Home/relaunch, no accessible service: "+("phone" if physical else "TV"))
