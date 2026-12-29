@@ -56,20 +56,9 @@ if physical:
     if "cannot run as root" in r:raise AssertionError("Phone QA must support actual native HID test")
 adb("shell","wm","size","1080x1920" if physical else "1920x1080")
 adb("shell","wm","density","160")
-adb("install","qa/Controller-1.0.0-QA.apk");adb("install","qa/probe.apk")
+adb("install","qa/previous/app.apk" if physical else "qa/current/app.apk");adb("install","qa/probe.apk")
 assert PKG+"/" in adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LEANBACK_LAUNCHER","-p",PKG)
 adb("logcat","-c")
-record=None
-if physical:
-    adb("shell","rm","-f","/sdcard/controller-demo.mp4")
-    record=subprocess.Popen(["adb","shell","screenrecord","--time-limit","180","--size","720x1280","/sdcard/controller-demo.mp4"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    import atexit
-    def stop_video():
-        adb("shell","pkill","-2","screenrecord",check=False)
-        try:record.wait(timeout=15)
-        except subprocess.TimeoutExpired:record.terminate();record.wait(timeout=10)
-        adb("pull","/sdcard/controller-demo.mp4",str(E/"controller-demo.mp4"),check=False)
-    atexit.register(stop_video)
 launch()
 h=wait("home","Erişilebilirlik kapalı");assert has(h,"Eşleme kapalı");shot("listing-home")
 tap(h,"Erişilebilirlik ayarlarını aç");r=wait("consent","Controller • Erişilebilirlik izni")
@@ -94,60 +83,80 @@ shot("ready");shot("listing-ready");logs("ready-log")
 assert "Accessibility service connected; key filter requested" in (E/"ready-log.txt").read_text()
 (E/"accessibility.txt").write_text(adb("shell","dumpsys","accessibility"))
 print("PASS actual onServiceConnected callback and ready UI after explicit consent")
-# CI physical evdev/uinput device; production TV image adb root may be unavailable.
+# CI-only real evdev/uinput devices: one true gamepad and one TV IR remote receiver.
 if physical:
     adb("push","qa/virtual_pad","/data/local/tmp/controller-virtual-pad")
     adb("shell","chmod","755","/data/local/tmp/controller-virtual-pad")
-    proc=subprocess.Popen(["adb","shell","-T","/data/local/tmp/controller-virtual-pad","digital"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
-    line=proc.stdout.readline();assert "READY" in line,line
+    def start_pad(mode):
+        q=subprocess.Popen(["adb","shell","-T","/data/local/tmp/controller-virtual-pad",mode],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+        line=q.stdout.readline();assert "READY" in line,line
+        return q
+    def cmdpad(proc,line):
+        proc.stdin.write(line+"\n");proc.stdin.flush();assert "OK" in proc.stdout.readline()
+    pad=start_pad("digital");remote=start_pad("remote")
     try:
       time.sleep(4)
       inputs=adb("shell","dumpsys","input")
-      (E/"physical-input.txt").write_text(inputs)
-      assert "Controller QA USB Controller" in inputs, "Native input not recognized"
-      h=wait("ready-with-pad","Erişilebilirlik açık")
-      tap(h,"USB / Bluetooth kolunu seç");r=wait("devices","Controller QA USB Controller")
-      tap(r,"Controller QA USB Controller");h=wait("selected","Seçili kol: Controller QA USB Controller");shot("selected")
-      tap(h,"Tuş testi (atama yapmaz)");h=wait("test-ready","Test için kol tuşuna")
-      proc.stdin.write("tap 304\n");proc.stdin.flush();assert "OK" in proc.stdout.readline()
-      h=wait("test-captured","Sistem filtresi tuşu gördü");assert has(h,"Henüz atama yok");shot("listing-diagnostic")
-      tap(h,"Tuş testi (atama yapmaz)");h=wait("test-timeout","10 saniyede tuş olayı alınmadı",30);shot("test-timeout")
-      print("PASS physical diagnostic capture and honest timeout; test did not save mapping")
-      tap(h,"Tuş tanıt ve görev ata");h=wait("learn","Tanıtmak istediğiniz kol tuşuna")
-      proc.stdin.write("tap 304\n");proc.stdin.flush();assert "OK" in proc.stdout.readline()
-      r=wait("action-dialog","Görev seçin");shot("assignment-dialog");tap(r,"Ana sayfa")
-      h=wait("assigned","S304");assert has(h,"Ana sayfa");shot("listing-mapping")
-      tap(h,"Eşlemeyi AÇ / KAPAT");h=wait("enabled","Eşleme açık");shot("mapping-enabled")
-      proc.stdin.write("tap 304\n");proc.stdin.flush();assert "OK" in proc.stdout.readline()
-      time.sleep(3);act=adb("shell","dumpsys","activity","activities")
-      (E/"after-home.txt").write_text(act)
-      assert re.search(r"(mResumedActivity|topResumedActivity).*(launcher|Launcher)",act),act
-      print("PASS native InputReader physical emulated key learned, mapped and consumed; real Home launched")
-      launch();h=wait("mapping-active","Eşleme açık")
-      # Disconnect the QA device before package replacement so no residual
-      # virtual Home button event can move the activity out of the foreground.
-      proc.stdin.write("quit\n");proc.stdin.flush();proc.wait(timeout=10)
+      (E/"physical-multi-device.txt").write_text(inputs)
+      assert "Controller QA USB Controller" in inputs and "MTK Smart TV IR Receiver" in inputs
+      # Reproduce 1.0.0: candidate list accepts both physical devices, including IR.
+      h=wait("legacy-ready","Erişilebilirlik açık")
+      tap(h,"USB / Bluetooth kolunu seç");r=wait("legacy-both","Controller QA USB Controller")
+      assert has(r,"MTK Smart TV IR Receiver")
+      tap(r,"Controller QA USB Controller");h=wait("legacy-gamepad-selected","Seçili kol: Controller QA USB Controller")
+      # Set one legitimate mapping in old version to verify preservation after migration.
+      tap(h,"Tuş tanıt ve görev ata");wait("legacy-learn","Tanıtmak istediğiniz kol tuşuna")
+      cmdpad(pad,"tap 304")
+      r=wait("legacy-mapping","Görev seçin");tap(r,"Ana sayfa");h=wait("legacy-assigned","S304")
+      tap(h,"USB / Bluetooth kolunu seç");r=wait("legacy-remote-option","MTK Smart TV IR Receiver")
+      tap(r,"MTK Smart TV IR Receiver");h=wait("legacy-ir-selected","Seçili kol: MTK Smart TV IR Receiver")
+      tap(h,"Eşlemeyi AÇ / KAPAT");h=wait("legacy-ir-enabled","Eşleme açık");shot("legacy-ir-selected")
+      print("PASS reproduced 1.0.0 wrong IR selection; legitimate gamepad assignment exists")
       uid=adb("shell","cmd","package","list","packages","-U",PKG).strip()
-      adb("install","-r","qa/Controller-1.0.1-CI-UPGRADE.apk")
+      adb("install","-r","qa/current/app.apk")
       assert uid==adb("shell","cmd","package","list","packages","-U",PKG).strip()
       assert "versionCode=2" in adb("shell","dumpsys","package",PKG)
-      assert PKG in secure(),"System removed accessibility grant on upgrade"
-      time.sleep(5)
-      # A real app tap occurs after Android has finished replacement. If this
-      # first post-replacement launch returns to Home, perform one real relaunch.
-      launch()
+      assert PKG in secure()
+      time.sleep(5);launch()
       activity=adb("shell","dumpsys","activity","activities")
       if not re.search(r"(mResumedActivity|topResumedActivity).*"+re.escape(PKG),activity):
-          print("First launch did not remain foreground; performing one real relaunch")
           time.sleep(2);launch()
-      h=wait("upgrade-preserved","Erişilebilirlik açık",90);assert has(h,"Eşleme açık")
-      assert has(h,"S304") and has(h,"Ana sayfa");shot("upgrade-preserved")
-      print("PASS same disposable signer in-place upgrade preserved UID and assignment")
-
+      h=wait("migration-gamepad-found","1 oyun kolu bulundu: Controller QA USB Controller",90)
+      assert has(h,"Eşleme kapalı") and has(h,"Seçili kol: Seçilmedi"),ET.tostring(h,encoding="unicode")
+      assert not has(h,"Seçili kol: MTK Smart TV IR Receiver")
+      shot("migration-remediated")
+      tap(h,"USB / Bluetooth kolunu seç");r=wait("current-filtered-list","Controller QA USB Controller")
+      assert not has(r,"MTK Smart TV IR Receiver"),ET.tostring(r,encoding="unicode")
+      assert has(r,"Yalnız gerçek oyun kolları")
+      tap(r,"Controller QA USB Controller");h=wait("actual-gamepad-selected","Seçili kol: Controller QA USB Controller")
+      assert has(h,"S304") and has(h,"Ana sayfa"),"Legitimate old mapping lost"
+      shot("current-gamepad-selected")
+      print("PASS in-place 1.0.0 to exact 1.0.1 upgrade kept UID/grant/valid mapping and cleared invalid IR choice")
+      # Ignore the TV remote even when listening, then learn one event from the actual gamepad.
+      tap(h,"Tuş testi (atama yapmaz)");wait("test-ready","Test için kol tuşuna")
+      cmdpad(remote,"tap 103")
+      h=dump("remote-ignored")
+      assert has(h,"Test için kol tuşuna") and not has(h,"Sistem filtresi tuşu gördü"),ET.tostring(h,encoding="unicode")
+      cmdpad(pad,"tap 304")
+      h=wait("actual-gamepad-key-test","Sistem filtresi tuşu gördü")
+      assert has(h,"KEYCODE_BUTTON_A") and has(h,"S304")
+      shot("gamepad-diagnostic")
+      print("PASS actual remote key ignored; physical gamepad key observed")
+      tap(h,"Tuş testi (atama yapmaz)");h=wait("test-timeout","10 saniyede tuş olayı alınmadı",30)
+      # Existing mapping was preserved; enable it and verify actual Home on emulator.
+      tap(h,"Eşlemeyi AÇ / KAPAT");h=wait("mapping-enabled","Eşleme açık")
+      cmdpad(pad,"tap 304");time.sleep(3)
+      act=adb("shell","dumpsys","activity","activities")
+      (E/"after-home.txt").write_text(act)
+      assert re.search(r"(mResumedActivity|topResumedActivity).*(launcher|Launcher)",act),act
+      launch();h=wait("mapping-active","Eşleme açık");assert has(h,"S304")
+      print("PASS migrated valid gamepad Home mapping operates and diagnostic timeout remains honest")
     finally:
-      if proc.poll() is None:
-          proc.stdin.write("quit\n");proc.stdin.flush();proc.wait(timeout=10)
-else: print("TV: native service and fallback verified; no claim of physical device input on this image.")
+      for q in [pad,remote]:
+        if q.poll() is None:
+          q.stdin.write("quit\n");q.stdin.flush();q.wait(timeout=10)
+else:
+    print("TV: launcher, accessibility consent and bound service on exact 1.0.1; physical multi-device regression runs on emulator with uinput.")
 # Verify revocation via actual UI; scroll to privacy if needed.
 h=wait("before-revoke","Erişilebilirlik açık")
 if not has(h,"Gizlilik ve izinleri geri çek"):

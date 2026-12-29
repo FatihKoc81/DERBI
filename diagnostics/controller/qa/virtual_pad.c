@@ -22,27 +22,34 @@ static void emit(int fd, unsigned short type, unsigned short code, int value) {
 static void sync_event(int fd) { emit(fd, EV_SYN, SYN_REPORT, 0); }
 
 int main(int argc, char **argv) {
+    int remote = argc > 1 && !strcmp(argv[1], "remote");
     int digital = argc > 1 && !strcmp(argv[1], "digital");
     int fd = open("/dev/uinput", O_WRONLY | O_NONBLOCK);
     if (fd < 0) fd = open("/dev/input/uinput", O_WRONLY | O_NONBLOCK);
     require(fd, "open /dev/uinput");
     require(ioctl(fd, UI_SET_EVBIT, EV_SYN), "EV_SYN");
     require(ioctl(fd, UI_SET_EVBIT, EV_KEY), "EV_KEY");
-    require(ioctl(fd, UI_SET_EVBIT, EV_ABS), "EV_ABS");
+    if(!remote) require(ioctl(fd, UI_SET_EVBIT, EV_ABS), "EV_ABS");
     int buttons[] = { BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR,
         BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START, BTN_MODE, BTN_THUMBL,
         BTN_THUMBR, BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT };
-    for (unsigned int i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++)
-        require(ioctl(fd, UI_SET_KEYBIT, buttons[i]), "set gamepad key");
+    if(remote){
+        int remoteKeys[]={KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_ENTER,KEY_BACK,KEY_HOME,KEY_VOLUMEUP,KEY_VOLUMEDOWN,KEY_CHANNELUP,KEY_CHANNELDOWN};
+        for(unsigned int i=0;i<sizeof(remoteKeys)/sizeof(remoteKeys[0]);i++)
+            require(ioctl(fd,UI_SET_KEYBIT,remoteKeys[i]),"set IR remote key");
+    }else{
+        for (unsigned int i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++)
+            require(ioctl(fd, UI_SET_KEYBIT, buttons[i]), "set gamepad key");
+    }
     int axes[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y };
     struct uinput_user_dev d;
     memset(&d, 0, sizeof(d));
-    snprintf(d.name, sizeof(d.name), "Controller QA USB Controller");
+    snprintf(d.name, sizeof(d.name), "%s",remote?"MTK Smart TV IR Receiver":"Controller QA USB Controller");
     d.id.bustype = BUS_USB;
-    d.id.vendor = digital ? 0x4321 : 0x045e;
-    d.id.product = digital ? 0x1234 : 0x028e;
+    d.id.vendor = remote ? 0x0e8d : digital ? 0x4321 : 0x045e;
+    d.id.product = remote ? 0x0001 : digital ? 0x1234 : 0x028e;
     d.id.version = 0x0110;
-    for (unsigned int i=0;i<sizeof(axes)/sizeof(axes[0]);i++) {
+    for (unsigned int i=0;!remote&&i<sizeof(axes)/sizeof(axes[0]);i++) {
         int a = axes[i];
         if (digital && (a == ABS_Z || a == ABS_RZ || a == ABS_HAT0X || a == ABS_HAT0Y)) continue;
         require(ioctl(fd, UI_SET_ABSBIT, a), "set gamepad axis");
@@ -57,7 +64,7 @@ int main(int argc, char **argv) {
     require((int)write(fd, &d, sizeof(d)), "uinput setup");
     require(ioctl(fd, UI_DEV_CREATE), "uinput create");
     sleep(2);
-    puts("READY Controller QA USB Controller"); fflush(stdout);
+    printf("READY %s\n",d.name); fflush(stdout);
     char line[100], cmd[12];
     int code, value;
     while (fgets(line, sizeof(line), stdin)) {
