@@ -66,7 +66,7 @@ public final class UsbReceiverTestActivity extends Activity {
             .setMessage("Android oyun kolu sürücüsü geçici olarak ayrılabilir. Diğer uygulamalarda bu kol çalışmayabilir. Test 20 saniyede, geri çıkınca veya durdurunca kapanır. Sürücü geri bağlanmazsa USB alıcıyı fiziksel çıkarıp takın. Yalnız seçili ve doğrulanmış saf gamepad arayüzü açılır.")
             .setNegativeButton("Vazgeç",null).setPositiveButton("20 saniye test et",(d,w)->force.postDelayed(()->start(true),250)).show());
         stop=button(l,"Testi durdur",()->halt("Test durduruldu. USB bağlantısı kapatıldı."));
-        button(l,"Geri",this::finish);
+        button(l,"Ana ekrana dön",this::finish);
         IntentFilter filter=new IntentFilter(PERMISSION);filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         try{if(Build.VERSION.SDK_INT>=33)registerReceiver(receiver,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(receiver,filter);registered=true;}catch(RuntimeException ignored){}
         status.setText("Bir alıcı seçin.");refresh();
