@@ -33,6 +33,8 @@ public class UiProbe extends Instrumentation {
         x.attribute(null,"text",n.getText()==null?"":n.getText().toString());
         x.attribute(null,"desc",n.getContentDescription()==null?"":n.getContentDescription().toString());
         x.attribute(null,"resource-id",n.getViewIdResourceName()==null?"":n.getViewIdResourceName());
+        x.attribute(null,"focused",String.valueOf(n.isFocused()));
+        x.attribute(null,"enabled",String.valueOf(n.isEnabled()));
         x.attribute(null,"package",n.getPackageName()==null?"":n.getPackageName().toString());
         for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null){node(x,c);c.recycle();}}
         x.endTag(null,"node");
@@ -61,6 +63,13 @@ public class UiProbe extends Instrumentation {
                 if(roots.isEmpty())android.os.SystemClock.sleep(250);
             }
             if(roots.isEmpty())throw new IllegalStateException("No application window");
+            String focus=args.getString("focusText","");
+            if(!focus.isEmpty()){
+                boolean focused=false;
+                for(AccessibilityNodeInfo root:roots){AccessibilityNodeInfo n=find(root,focus,"");if(n!=null){focused=n.isFocused()||n.performAction(AccessibilityNodeInfo.ACTION_FOCUS);n.recycle();}root.recycle();}
+                if(!focused)throw new IllegalStateException("Focus did not succeed");
+                result.putString("focused","true");finish(-1,result);return;
+            }
             String t=args.getString("clickText",""),id=args.getString("clickId","");
             if(!t.isEmpty()||!id.isEmpty()){
                 boolean clicked=false;
