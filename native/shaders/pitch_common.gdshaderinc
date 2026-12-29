@@ -20,13 +20,19 @@ vec3 cim_rengi(vec2 p, out float L, out vec4 na, out vec4 nb) {
 	// enine geniş şeritler; bakış alçaldıkça (uzak yarı) fark yumuşar, üstünde çok hafif boyuna ikinci iz
 	float u = p.x / bant_x + (nb.g - 0.5) * 0.03;
 	float f = abs(fract(u * 0.5 + 0.25) - 0.5) * 2.0;
-	float w = 0.03 + fwidth(u) * 0.8;
+	float w = 0.009 + fwidth(u) * 0.76;
 	float s = smoothstep(0.5 - w, 0.5 + w, f);
 	float uz = 1.0 - smoothstep(-26.0, 14.0, p.y);
-	vec3 col = mix(koyu, acik, mix(0.5, s, mix(0.92, 0.3, uz)));
+	vec3 col = mix(koyu, acik, mix(0.5, s, mix(0.91, 0.53, uz)));
 	// Çapraz biçim izleri ve projektör dağılımı. Pikseller arasında rastgelelik yok.
 	float cross_cut = smoothstep(0.44, 0.56, abs(fract((p.y + 0.18 * na.g) / 11.65 + 0.25) - 0.5) * 2.0);
-	col *= mix(1.02, 0.91, uz) * (0.968 + 0.064 * cross_cut);
+	// Biçme silindiri izleri ve farklı yönlerden ışık alan ince çim demetleri.
+	float reel = abs(fract(p.x * 0.33333 + (nb.b - 0.5) * 0.021) - 0.5);
+	float wheel = 1.0 - smoothstep(0.0, 0.025 + aa * 0.38, abs(reel - 0.32));
+	float grain = (nb.r - 0.5) * 0.11 + (nb.a - 0.5) * 0.10;
+	col *= mix(1.025, 0.91, uz) * (0.975 + 0.052 * cross_cut + grain - 0.023 * wheel);
+	// Alan kenarları projektörlerden daha az ışık alır.
+	col *= 1.0 - smoothstep(31.8, 39.5, abs(p.y)) * 0.115;
 	vec2 field = p / vec2(54.0, 35.0);
 	float falloff = 1.0 - smoothstep(0.48, 1.56, dot(field, field));
 	vec2 rig = abs(field) - vec2(0.55, 0.44);
@@ -44,6 +50,11 @@ vec3 cim_rengi(vec2 p, out float L, out vec4 na, out vec4 nb) {
 	vec2 q = abs(p);
 	vec3 mp = texture(saha, q / vec2(61.44, 42.24), -1.6).rgb;
 	col = mix(col, worn * (0.75 + 0.5 * nb.g), clamp(mp.g * (0.1 + 0.4 * na.g), 0.0, 0.26));
+	// Kale ağzında kramponların söktüğü çim ve penaltı noktasında parçalı aşınma.
+	vec2 goal_area = (q - vec2(52.4, 0.0)) * vec2(0.29, 0.21);
+	vec2 pen = (q - vec2(43.0, 0.0)) * vec2(0.83, 0.75);
+	float traffic = 1.0 - smoothstep(0.08, 1.4, min(dot(goal_area, goal_area), dot(pen, pen)));
+	col = mix(col, worn * (0.74 + nb.r * 0.43), traffic * smoothstep(0.23, 0.78, nb.g * 0.64 + nb.b * 0.36) * 0.53);
 	float dk = max(q.x - half_x, q.y - half_z);
 	if (dk > 0.3) {
 		vec3 dc = dis * (0.86 + 0.2 * nb.g + 0.14 * na.r);
@@ -54,6 +65,9 @@ vec3 cim_rengi(vec2 p, out float L, out vec4 na, out vec4 nb) {
 	float fd = mix(fwidth(p.y), fwidth(p.x), mp.b) * 0.6 + 0.004;     // çizgiye dik yönde yarım piksel
 	d += 0.012; d -= clamp(fd * 0.9 - 0.06, 0.0, 0.2);             // uzakta en az bir piksel kalın: kesik kesik görünmez
 	L = (1.0 - smoothstep(-min(fd, 0.18), min(fd, 0.18), d)) * mix(1.0, 0.82, smoothstep(0.08, 0.25, fd)) * min(1.0, 0.3 / fd) * step(q.x, 60.0) * step(q.y, 41.5);
+	// Köşe yayı, dört yönde aynı yarıçap. Uzaktan çizgi piksellerini yumuşat.
+	float arc = abs(length(q - vec2(half_x, half_z)) - 1.0);
+	L = max(L, (1.0 - smoothstep(max(0.0, 0.048-aa), 0.048+aa, arc)) * step(dk, 0.0) * min(1.0, 0.1/aa));
 	L *= 0.94 + 0.08 * nb.g;
 	float shade = roof_shadow(vec3(p.x, 0.0, p.y));
 	vec3 tint = roof_tint(shade);

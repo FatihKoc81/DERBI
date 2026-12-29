@@ -66,7 +66,7 @@ var keeper_hold := 0.0
 
 var local_two := false
 var _side_state := [{}, {}]
-const LOCAL_FIELDS := ["controlled", "switch_cd", "charge", "charging", "pressing", "full_press", "slide_wait", "recv_auto", "recv_free", "second_press", "buffered", "buffered_t", "def_chord_latched", "special_chord_latched", "trigger_wait", "trigger_side"]
+const LOCAL_FIELDS := ["controlled", "switch_cd", "charge", "charging", "pressing", "full_press", "slide_wait", "recv_auto", "recv_free", "second_press", "buffered", "buffered_t", "buffered_dir", "buffered_power", "buffered_player", "def_chord_latched", "special_chord_latched", "trigger_wait", "trigger_side"]
 var human_team := 0
 var controlled: Footballer = null
 var switch_cd := 0.0
@@ -603,6 +603,12 @@ func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = n
 	state_t = 0.0
 	restart_kind = kind
 	restart_team = team
+	_reset_buffer()
+	charging = ""
+	charge = 0.0
+	if kind == "corner":
+		# Çeyrek dairenin içinde, direğin önünde. Nişan ve vuruş aynı noktadan başlar.
+		pos = Vector3(signf(pos.x) * (HX - 0.62), 0, signf(pos.z) * (HZ - 0.39))
 	restart_pos = pos
 	holder = null
 	pass_target = null
@@ -684,7 +690,8 @@ func _begin_restart(kind: String, team: int, pos: Vector3, taker: Footballer = n
 	if local_two:
 		for side in 2:
 			var previous := _seat_enter(side)
-			charging = ""; buffered = ""; second_press = null; recv_auto = false; recv_free = false
+			_reset_buffer()
+			charging = ""; charge = 0.0; second_press = null; recv_auto = false; recv_free = false
 			if side == team:
 				_set_controlled(taker)
 			else:
@@ -998,6 +1005,8 @@ func _set_controlled(p: Footballer) -> void:
 		return
 	if controlled == p:
 		return
+	if buffered_player != p:
+		_reset_buffer()
 	if controlled:
 		controlled.set_controlled(false)
 	controlled = p
@@ -1081,6 +1090,7 @@ func _human_update(delta: float) -> void:
 			_special_finish(p)
 		elif dist2d(p.position, opp_goal(p.team)) <= 30.0:
 			buffered = "special_finish"; buffered_t = 2.4
+			buffered_player = p
 
 	# Savunmada yalnız A basılı: baskı (top sahibine koşar)
 	pressing = full_press or (not have and not special_chord_latched and _pressed("pass_ball") and opp_ball)
@@ -1202,17 +1212,24 @@ func _human_update(delta: float) -> void:
 				charging = ""
 	else:
 		charging = ""; trigger_wait = -1.0
-		var incoming := incoming_ball
-		if incoming:
+		if incoming_ball:
 			for a in ["pass_ball", "shoot", "through_ball", "lob"]:
 				if _just_pressed(a) and not ((a == "pass_ball" or a == "shoot") and (def_chord_latched or special_chord_latched)):
 					buffered = a
+					buffered_player = p
+					buffered_dir = stick if stick.length() > 0.3 else Vector3.ZERO
+					buffered_power = 0.0
 					# 3.25: ortada tuş top gelene dek akılda kalır (orta 1-2 s uçar; eskiden 0.7 s'de unutuluyordu)
 					buffered_t = 2.4 if pass_kind == "cross" and pass_target == p else 0.7
 			buffered_t -= delta
-			if buffered != "" and buffered_t > 0.0:
+			if buffered != "" and buffered_t > 0.0 and buffered_player == p:
+				# Tek dokunuş: tuş bırakılınca o andaki yön ve güç korunur.
+				# Alıcıya gelirken etkinleşen sonraki koşu komutu pas yönünü değiştirmez.
+				if buffered != "special_finish" and _pressed(buffered):
+					if stick.length() > 0.3: buffered_dir = stick
+					buffered_power = minf(1.2, buffered_power + delta)
 				return
-		buffered = ""
+		_reset_buffer()
 		# X: kayarak müdahale. A ile birlikte basılırsa (kısa pencere) kayma yerine tam güç baskı olur.
 		if _just_pressed("shoot") and not _pressed("pass_ball") and not def_chord_latched and not special_chord_latched:
 			slide_wait = 0.15
@@ -1237,6 +1254,17 @@ func _human_update(delta: float) -> void:
 var second_press: Footballer = null
 var buffered := ""
 var buffered_t := 0.0
+var buffered_dir := Vector3.ZERO
+var buffered_power := 0.0
+var buffered_player: Footballer
+
+func _reset_buffer() -> void:
+	buffered = ""
+	buffered_t = 0.0
+	buffered_dir = Vector3.ZERO
+	buffered_power = 0.0
+	buffered_player = null
+
 func _call_second_press() -> void:
 	if holder == null:
 		return
@@ -1304,6 +1332,8 @@ func _pass_choice(p: Footballer, stick: Vector3, kind: String, ch: float) -> Dic
 	var pick := _choose_pass(p, aim, kind, strict, ch)
 	if pick.is_empty() and strict:
 		pick = _choose_pass(p, aim, kind, false, ch)
+	if not pick.is_empty() and strict:
+		pick.plan["input_dir"] = aim
 	return pick
 
 func _pass_preview(p: Footballer, stick: Vector3, delta: float) -> void:
@@ -1319,11 +1349,13 @@ func _pass_preview(p: Footballer, stick: Vector3, delta: float) -> void:
 		preview_point = pick.plan.point
 		preview_danger = float(pick.plan.risk) > 0.73 or not pick.plan.reach or _check_offside(p, preview_receiver) != null
 
-func _human_pass(kind: String) -> void:
+func _human_pass(kind: String, requested := Vector3.INF) -> void:
 	if GS.pad_audit_enabled:
 		print("DERBI_PAD_EXEC " + kind)
 	var p := controlled
-	var stick := _stick()
+	var stick := _stick() if requested == Vector3.INF else requested
+	if stick.length() <= 0.3 and preview_owner == p and pass_aim_time > 0.0:
+		stick = pass_aim
 	var aim := stick.normalized() if stick.length() > 0.3 else p.forward()
 	var ch := clampf(charge, 0.0, 1.2)
 	var pick := _pass_choice(p, stick, kind, ch)
@@ -1355,9 +1387,12 @@ func _choose_pass(p: Footballer, aim: Vector3, kind: String, strict: bool, ch: f
 			if only_runners and not (q.wants_ball and q.run_t > 0.0):
 				continue
 			var raw: float = dist2d(q.position, p.position)
-			if raw < 3.0 or raw > 60.0:
+			if raw > 60.0 or raw < 1.30:
 				continue
 			var to_q := flat(q.position - p.position).normalized()
+			# Dar alandaki duvar pasını özellikle gösterilmiş yakın hedefle sınırla.
+			if raw < 3.0 and (kind != "pass_ball" or not strict or not _human_side(p.team) or to_q.dot(aim) < 0.94 or ch >= 0.50):
+				continue
 			if strict and to_q.dot(aim) < cone - 0.3:
 				continue
 			var plan := _plan_pass(p, q, kind, ch, aim if strict else Vector3.ZERO)
@@ -1396,7 +1431,10 @@ func _choose_pass(p: Footballer, aim: Vector3, kind: String, strict: bool, ch: f
 				var depth_bias := lerpf(-0.74, 1.55, power)
 				# Aynı doğrultuda kısa dokunuş yakını, basılı tutmak uzağı seçer.
 				sc = -angle * 15.0 + depth * depth_bias
-				sc -= float(plan.risk) * 0.64
+				# Neredeyse tam gösterilen oyuncu yan koridordaki daha yakın adaya yenilmesin.
+				sc += (1.0 - smoothstep(0.0, 0.12, direct)) * 0.30
+				if raw < 3.0: sc += (1.0 - smoothstep(0.16, 0.33, ch)) * 0.48
+				sc -= float(plan.risk) * lerpf(0.36, 0.64, smoothstep(0.02, 0.10, direct))
 				if qrx > 0.0 and qrx > brx and qrx > line + 0.4: sc -= 1.65
 				if q.role == "GK": sc -= 0.45
 				if not plan.reach: sc -= 1.5
@@ -1883,11 +1921,16 @@ func _pass_to(p: Footballer, q: Footballer, kind: String, ch: float, plan := {})
 	_pass_to_seat(p, q, kind, ch, plan)
 	_seat_leave(previous)
 
+func _turn_pass(p: Footballer, q: Footballer, kind: String, ch: float, aim: Vector3) -> void:
+	if q.sent_off or holder != p: return
+	_pass_to(p, q, kind, ch, _plan_pass(p, q, kind, ch, aim))
+
 func _pass_to_seat(p: Footballer, q: Footballer, kind: String, ch: float, plan := {}) -> void:
 	if plan.is_empty():
 		plan = _plan_pass(p, q, kind, ch)
 	var tgt: Vector3 = plan.point
-	if _hazirla(p, flat(tgt - p.position), _pass_to.bind(p, q, kind, ch)):
+	# Gövde dönerken koşucunun konumu güncellenir, kullanıcının seçtiği koridor saklanır.
+	if _hazirla(p, flat(tgt - p.position), _turn_pass.bind(p, q, kind, ch, plan.get("input_dir", Vector3.ZERO))):
 		return
 	var acc_err: float = (1.05 - p.stat("passing")) * 0.6 + (0.0 if _human_side(p.team) else float(diff.pass_err))
 	var to := flat(tgt - ball.position)
@@ -2004,7 +2047,7 @@ func _seg_dist2d(a: Vector3, b: Vector3, c: Vector3) -> float:
 	return (ac - ab * u).length()
 
 func _check_offside(passer: Footballer, q: Footballer) -> Footballer:
-	if state == "restart" and restart_kind in ["throw_in", "corner", "goal_kick"]:
+	if (state == "restart" or (state == "play" and state_t == 0.0 and passer == restart_taker)) and restart_kind in ["throw_in", "corner", "goal_kick"]:
 		return null
 	var rx := rel_x(q.team, q.position.x)
 	if rx <= 0.0:
@@ -2872,18 +2915,19 @@ func _gain_seat(p: Footballer) -> void:
 		ball.position.y = Ball.R
 	if _human_side(p.team):
 		_set_controlled(p)
-		if buffered != "" and buffered_t > 0.0 and p.role != "GK":
+		if buffered != "" and buffered_t > 0.0 and p.role != "GK" and buffered_player == p:
 			var act := buffered
-			buffered = ""
-			charge = 0.45
+			var input_dir := buffered_dir if buffered_dir.length() > 0.3 else _stick()
+			charge = clampf(buffered_power, 0.14, 1.2)
+			_reset_buffer()
 			if act == "special_finish":
 				if not _special_finish(p): return
 			elif act == "shoot":
-				_human_shoot(0.7)
+				_shoot(p, maxf(0.52, charge), input_dir, _pressed("finesse"), 1.0)
 			elif act == "lob" and absf(p.position.z) > 18.0 and rel_x(p.team, p.position.x) > 25.0:
-				_cross(p, _stick())
+				_cross(p, input_dir)
 			else:
-				_human_pass(act)
+				_human_pass(act, input_dir)
 			commentary("Tek dokunuş!")
 			return
 	if p.role == "GK" and _in_own_box(p, ball.position):
@@ -3777,6 +3821,12 @@ func _ball_update(delta: float) -> void:
 			continue
 		if p == last_kicker and kick_lock > 0.0:
 			continue
+		# Bir arkadaşın önünden geçen hedefli topu bırak. Hedef geçildiyse,
+		# top yavaşladıysa ya da rakip dokunduysa tekrar serbest mücadele var.
+		if live_ground_pass and p.team == pass_target.team and p != pass_target and flat(ball.vel).length_squared() > 12.25:
+			var remaining := flat(pass_pt - ball.position)
+			if remaining.dot(flat(ball.vel)) > 0.0 and remaining.length_squared() > 1.0:
+				continue
 		# Bu karedeki top yolu (hızlı top oyuncunun yanından tek karede geçip gitmesin)
 		var dd: float = _seg_dist2d(prev, ball.position, p.position)
 		if dd < 1.3:
@@ -3833,7 +3883,7 @@ func _ball_update(delta: float) -> void:
 				else:
 					_gain(p)
 				return
-			if recv and _heavy_touch(p, sp, ctrl):
+			if recv and p != offside_flag and _heavy_touch(p, sp, ctrl):
 				return
 			if sp < 13.0 + ctrl * 8.0 or p == pass_target or rng.randf() < ctrl * 0.4:
 				_gain(p)
@@ -4063,6 +4113,7 @@ func _heavy_touch(p: Footballer, sp: float, ctrl: float) -> bool:
 		return false
 	var dirv := (flat(ball.vel).normalized() * 0.6 + p.forward() * 0.4).normalized()
 	ball.vel = dirv * rng.randf_range(2.5, 4.5) + Vector3.UP * 0.8
+	pass_target = null
 	last_touch = p
 	p.touch_cd = 0.3
 	_path_frame = -1
@@ -5268,6 +5319,8 @@ func _camera(delta: float) -> void:
 	var response := 3.8 if cam_mode == 0 and not holder else 2.4
 	cam_lead = lead if snap else cam_lead.lerp(lead, 1.0 - exp(-response * delta))
 	var focus := ball.position + cam_lead
+	if cam_mode == 0 and holder and state == "play":
+		focus = holder.position + flat(ball.position - holder.position) * 0.22 + cam_lead
 	if state == "goal" and celebrate_player:
 		focus = celebrate_player.position
 	focus.y = 0
@@ -5284,17 +5337,16 @@ func _camera(delta: float) -> void:
 	cam_focus += cam_vel * delta
 	var near_goal := clampf((absf(cam_focus.x) - 30.0) / 20.0, 0.0, 1.0)
 	if cam_mode == 0:
-		# TV YAYINI (3.34): ana tribünden, taç çizgisine hep dik bakan sabit eğimli yayın kamerası. Dönmez; topu yana ve
-		# ileri geri kayarak izler (referans: konsol yayın görünümü, bakış ~20 derece, dar mercek).
-		# 3.36: EA tarzı uzak yayın açısı (referans kareden ölçüldü: yükseklik ~29 m, bakış ~21 derece, mercek ~18): kamera topun
-		# yarısı kadar kayar, kalanını dönerek izler; yakın taç çizgisi altta, karşı tribün üstte hep görünür
-		var ax := clampf(cam_focus.x, -YAY_X, YAY_X)
+		# Yakın taçta aşağı doğru bak, ceza alanında kadrajı kaleye aç.
+		# Şut veya uzun top anında mercek genişler. Duran topun küçük hareketleri yakınlaşmayı etkilemez.
 		var hz := clampf(cam_focus.z, -HZ, HZ)
-		var kz := clampf((hz - 14.0) / 20.0, 0.0, 1.0)
-		var aimt := Vector3(ax, 0.0, 1.5 + 0.28 * hz + 4.5 * kz * kz)
-		var edge := smoothstep(16.0, 33.0, absf(hz))
+		var edge := smoothstep(12.0, 33.0, absf(hz))
+		var near_line := smoothstep(12.0, HZ, hz)
+		var at_box := smoothstep(21.0, 41.0, absf(cam_focus.x))
 		var fast_ball := smoothstep(9.0, 22.0, flat(ball.vel).length()) if not holder else 0.0
-		var fovt := YAY_FOV - (1.8 + near_goal * 0.8) * (1.0 - edge) + 1.45 * fast_ball + edge * 0.65
+		var ax := clampf(cam_focus.x + signf(cam_focus.x) * at_box * 2.15, -YAY_X - 3.5, YAY_X + 3.5)
+		var aimt := Vector3(ax, 0.0, 0.8 + 0.36 * hz + 6.8 * near_line)
+		var fovt := 14.65 - 0.8 * at_box + 2.5 * edge + 1.15 * near_line + 2.75 * fast_ball
 		if state == "goal": fovt = YAY_FOV - 3.5
 		if snap or cam_yay == Vector3.INF:
 			cam_yay = aimt
@@ -5303,7 +5355,12 @@ func _camera(delta: float) -> void:
 		camera.position = Vector3(cam_yay.x * 0.6, YAY_Y, YAY_Z)
 		cam_look = cam_yay
 		camera.look_at(cam_look, Vector3.UP)
-		camera.fov = lerpf(camera.fov, fovt, 1.0 - exp(-2.5 * delta))
+		camera.fov = lerpf(camera.fov, fovt, 1.0 - exp(-(4.0 if fovt > camera.fov else 1.8) * delta))
+		# Top hızla kadrajdan kaçarken, özellikle yakın kanatta, bitiş çizgisine kadar emniyet payı bırak.
+		var eye := camera.to_local(ball.position)
+		var ratio := get_viewport().get_visible_rect().size.aspect()
+		var min_half := atan2(maxf(absf(eye.y) / 0.84, absf(eye.x) / (0.91 * ratio)), maxf(-eye.z, 1.0))
+		camera.fov = maxf(camera.fov, minf(25.0, rad_to_deg(min_half) * 2.0))
 		return
 	if cam_mode == 1 and state != "goal":
 		# DİNAMİK GENİŞ: ana tribünden, top boyunca dönerek izler (konsol futbol oyunlarının yayın açısı).

@@ -87,22 +87,33 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	if gs:
 		_tidx = [gs.home_team, gs.away_team]
 	# Tek satırlı yayın skoru. Forma şeridi ve arma aynı tarafta kalır.
-	var ink := Color(0.035, 0.061, 0.109, 0.94)
-	var mint := Color(0.2, 0.98, 0.77)
+	var ink := Color(0.026, 0.050, 0.104, 0.97)
+	var mint := Color(0.23, 0.985, 0.785)
 	var bug := HBoxContainer.new()
 	bug.position = Vector2(104, 32)
 	bug.add_theme_constant_override("separation", 0)
 	bug.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(bug)
 	bug_box = bug
-	clock_lbl = _cell(bug, "00:00", ink, 110, mint)
+	bug.draw.connect(func():
+		var shadow := _sb(Color(0.008, 0.014, 0.026, 0.38), 7)
+		bug.draw_style_box(shadow, Rect2(-2, 3, bug.size.x + 4, bug.size.y + 2)))
+	clock_lbl = _cell(bug, "00:00", Color(0.045, 0.095, 0.143, 0.98), 112, Color.WHITE)
+	var clock_bg := clock_lbl.get_parent() as PanelContainer
+	var cap := clock_bg.get_theme_stylebox("panel") as StyleBoxFlat
+	cap.corner_radius_top_left = 6
+	cap.corner_radius_bottom_left = 6
+	cap.border_color = mint
+	cap.border_width_bottom = 3
 	var left := _strip(home.shirt)
 	left.custom_minimum_size = Vector2(7, SKOR_H)
 	bug.add_child(left)
 	bug.add_child(_flag(home, 0))
 	home_lbl = _cell(bug, home.short, ink, 76)
 	score_lbl = _cell(bug, "0", mint, 43, ink)
-	var sep := _cell(bug, "–", mint, 21, ink)
+	var sep := _cell(bug, "", mint, 6, ink)
+	sep.draw.connect(func():
+		sep.draw_line(Vector2(3,11),Vector2(3,SKOR_H-11),Color(0.02,0.16,0.15,0.44),2,true))
 	away_score_lbl = _cell(bug, "0", mint, 43, ink)
 	away_lbl = _cell(bug, away.short, ink, 76)
 	bug.add_child(_flag(away, 1))
@@ -113,6 +124,7 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 		l.add_theme_font_override("font", load("res://assets/fonts/InterDisplay-Bold.otf"))
 		l.add_theme_font_size_override("font_size", 32 if l == score_lbl or l == away_score_lbl else 27)
 		l.add_theme_constant_override("outline_size", 0)
+	clock_lbl.add_theme_font_size_override("font_size", 26)
 	# Uzatma süresi ve akan uzatma saati
 	added_lbl = _label(root, "", 24, ink)
 	added_lbl.add_theme_constant_override("outline_size", 0)
@@ -719,6 +731,28 @@ func _draw_pass_mark() -> void:
 	if pt == Vector2.INF: return
 	var c := Color(1.0, 0.73, 0.18) if m.preview_danger else Color(0.38, 1.0, 0.85)
 	var back := Color(0.015, 0.034, 0.062, 0.83)
+	var from := _ekran(m.camera, m.ball.position)
+	if from == Vector2.INF: return
+	# Ekranın dışında kalan hedefe de yön ver. İşaret yalnız tuş basılıyken çizilir.
+	var screen := passing_mark.size
+	var safe := Rect2(Vector2(56, 62), screen - Vector2(112, 124))
+	if not safe.has_point(pt):
+		var delta := pt - from
+		var u := delta.normalized()
+		var normal := Vector2(-u.y, u.x)
+		var edge := safe.end.min(safe.position.max(pt))
+		if safe.has_point(from):
+			var tx := ((safe.end.x if u.x > 0.0 else safe.position.x) - from.x) / u.x if absf(u.x) > 0.0001 else INF
+			var ty := ((safe.end.y if u.y > 0.0 else safe.position.y) - from.y) / u.y if absf(u.y) > 0.0001 else INF
+			edge = from + u * minf(tx, ty)
+		passing_mark.draw_circle(edge, 21.0, back, true, -1.0, true)
+		passing_mark.draw_colored_polygon(PackedVector2Array([edge + u * 13, edge - u * 8 + normal * 11, edge - u * 8 - normal * 11]), c)
+		return
+	if m.preview_danger:
+		var origin := pt + Vector2(0, 28)
+		passing_mark.draw_circle(origin, 13, back)
+		passing_mark.draw_line(origin - Vector2(0,8), origin + Vector2(0,1), c, 4, true)
+		passing_mark.draw_circle(origin + Vector2(0,6), 2, c)
 	var radius := clampf(pt.distance_to(_ekran(m.camera, rec.position + Vector3.UP * 1.78)) * 0.41, 18.0, 46.0)
 	passing_mark.draw_set_transform(pt, 0.0, Vector2(1.0, 0.42))
 	for i in 2:
@@ -729,6 +763,10 @@ func _draw_pass_mark() -> void:
 	if m.preview_kind == "through_ball":
 		var meet := _ekran(m.camera, m.preview_point)
 		if meet != Vector2.INF and pt.distance_to(meet) > radius * 1.4:
+			var length := pt.distance_to(meet)
+			var u := pt.direction_to(meet)
+			for k in range(ceili(radius), int(length-10), 18):
+				passing_mark.draw_circle(pt + u * float(k), 2.3, Color(c,0.85),true,-1.0,true)
 			passing_mark.draw_circle(meet, 9.0, back)
 			passing_mark.draw_circle(meet, 6.0, c)
 
@@ -786,6 +824,16 @@ func _process(delta: float) -> void:
 		if say_t <= 0.0:
 			say_lbl.visible = false
 	if touch_root.visible:
+		# Top tuşların arkasına geçtiğinde görüntüyü aç, temas alanı aynı kalsın.
+		if match_node and match_node.camera and match_node.state == "play":
+			var bp := _ekran(match_node.camera, match_node.ball.position)
+			for i in _btns:
+				var btn: Button = _btns[i]
+				var gap := bp.distance_to(touch_root.size + Vector2(TOUCH_DEFS[i][4])) if bp != Vector2.INF else INF
+				var target := 1.0 if _btn_down.has(i) else lerpf(0.30, 1.0, smoothstep(115.0, 216.0, gap))
+				btn.modulate.a = move_toward(btn.modulate.a, target, delta * 6.0)
+		else:
+			for btn in _btns.values(): btn.modulate.a = 1.0
 		_dokun_t = 0.0 if _stick_idx >= 0 or not _touch_btn.is_empty() else _dokun_t + delta
 		touch_root.modulate.a = move_toward(touch_root.modulate.a, 1.0 if _dokun_t < 2.5 else 0.5, delta * (6.0 if _dokun_t < 2.5 else 0.8))
 	if Input.is_action_just_pressed("pause") and match_node and not match_node.local_two and match_node.state != "fulltime" and match_node.state != "replay":
@@ -808,14 +856,19 @@ func _kunye_ciz() -> void:
 			# 16:9 dokunmatik ekranda sağda düğmeye girmeden yalnız ad ve numara.
 			w = 158.0
 		var r := Rect2(x, y, w, 44)
-		kunye.draw_rect(r, Color(0.025, 0.05, 0.095, 0.78))
+		kunye.draw_rect(r, Color(0.015, 0.04, 0.085, 0.87))
+		var color: Color = _home.shirt if p.team == 0 else _away.shirt
+		kunye.draw_rect(Rect2(x if i == 0 else x+w-5, y+5, 5, 39), color)
 		var st := clampf(p.stamina, 0.0, 1.0)
 		var sc := Color(0.1, 0.86, 0.78) if st > 0.45 else (Color(1.0, 0.76, 0.15) if st > 0.22 else Color(1.0, 0.32, 0.22))
 		kunye.draw_rect(Rect2(x, y, w, 5), Color(0, 0, 0, 0.45))
 		kunye.draw_rect(Rect2(x + (0.0 if i == 0 else w * (1.0 - st)), y, w * st, 5), sc)
 		var nm := _soyad(p.pname).replace("i", "İ").to_upper()
 		var ad := "%d   %s" % [p.number, nm] if i == 0 else "%s   %d" % [nm, p.number]
-		kunye.draw_string(f, Vector2(x + 14, y + 33), ad, HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT, w - 28, 22 if w < 200.0 else 24, Color(1, 1, 1, 0.95))
+		var fs := 22 if w < 200.0 else 24
+		while fs > 15 and f.get_string_size(ad, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w-30:
+			fs -= 1
+		kunye.draw_string(f, Vector2(x + 14, y + 25 + fs * 0.34), ad, HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT, w - 28, fs, Color(1, 1, 1, 0.98))
 		if w > 158.0:
 			UiArt.crest(kunye, Vector2(x - 28 if i == 0 else x + w + 28, y + 21), 44, _tidx[p.team], false)
 
@@ -843,7 +896,7 @@ func _draw_radar() -> void:
 	var bx := radar.position + radar.size * 0.5
 	var k := clampf((maxf(absf(sp.x - bx.x) / 330.0, absf(sp.y - bx.y) / 230.0) - 0.75) / 0.5, 0.0, 1.0) if sp != Vector2.INF else 1.0
 	radar.modulate.a = lerpf(0.55, 1.0, k)
-	radar.draw_rect(Rect2(Vector2.ZERO, radar.size), Color(0.02, 0.12, 0.06, 0.5 * k))
+	radar.draw_rect(Rect2(Vector2.ZERO, radar.size), Color(0.015, 0.06, 0.09, 0.45 * k))
 	var cz := Color(1, 1, 1, 0.6 * k)
 	if k > 0.02:
 		radar.draw_rect(Rect2(Vector2(5, 5), radar.size - Vector2(10, 10)), cz, false, 1.5)
@@ -860,14 +913,18 @@ func _draw_radar() -> void:
 		var pos: Vector2 = yer.call(p.position)
 		var col: Color = _home.shirt if p.team == 0 else _away.shirt
 		if col.get_luminance() < 0.3:
-			col = col.lightened(0.45)
+			col = col.lightened(0.60)
+		if p == m.preview_receiver and m.preview_owner == m.holder and m.holder != null:
+			radar.draw_arc(pos,10,0,TAU,16,Color(1,0.71,0.12) if m.preview_danger else Color(0.25,1,0.8),2.2,true)
 		if m.is_human(p):
 			radar.draw_colored_polygon(PackedVector2Array([pos + Vector2(-8, -7), pos + Vector2(8, -7), pos + Vector2(0, 8)]), Color(1.0, 0.7, 0.12) if m.local_two and p.team == 1 else Color(0.05, 0.97, 0.8))
 		elif p.team == 0:
 			radar.draw_colored_polygon(PackedVector2Array([pos + Vector2(-5.5, 4.5), pos + Vector2(5.5, 4.5), pos + Vector2(0, -5.5)]), col)
 		else:
 			radar.draw_circle(pos, 4.6, col)
-	radar.draw_circle(yer.call(m.ball.position), 3.6, Color.WHITE)
+	var bp: Vector2 = yer.call(m.ball.position)
+	radar.draw_circle(bp, 6.0, Color(0.02,0.04,0.09,0.9))
+	radar.draw_circle(bp, 4.2, Color.WHITE)
 
 # ---------------------------------------------------------------- olaylar
 func added_time(n: int) -> void:
@@ -1010,26 +1067,23 @@ var _dokun_t := 0.0              # son dokunuştan beri geçen süre: kullanılm
 
 var _btn_down := {}
 
-## Tuş (3.34): koyu saydam cam disk, ince renkli halka ve yön üçgenleri, içinde kendi oyuncu modelimizden figür, altta küçük yazı
+## Dokunma alanı ve merkezler sabit. Görünen disk küçük, eylem etiketi yüksek kontrastlı.
 func _draw_touch_btn(c: Control, i: int) -> void:
 	var d: Array = TOUCH_DEFS[i]
 	var r := float(d[5])
 	var col: Color = d[6]
 	var on := _btn_down.has(i)
 	var ctr := Vector2(r, r)
-	c.draw_circle(ctr, r - 2, Color(0.025, 0.05, 0.095, 0.40) if not on else Color(col.darkened(0.45), 0.8), true, -1.0, true)
-	c.draw_arc(ctr, r - 3, 0, TAU, 72, Color(col, 0.75), 3.0 if not on else 6.0, true)
-	c.draw_arc(ctr, r - 8, 0, TAU, 72, Color(0, 0, 0, 0.22), 6.0, true)
-	if r >= 90:
-		for a in ([-PI * 0.5, 0.0, PI] if r > 110 else [-PI * 0.5]):
-			var u := Vector2.from_angle(a)
-			var t := ctr + u * (r + 5)
-			var v := Vector2(-u.y, u.x)
-			c.draw_colored_polygon(PackedVector2Array([t - v * 13, t + v * 13, t + u * 10]), Color(col, 0.9))
+	var ring := r * (0.91 if on else 0.865)
+	c.draw_circle(ctr, ring, Color(0.015, 0.038, 0.075, 0.33) if not on else Color(col.darkened(0.52), 0.82), true, -1.0, true)
+	c.draw_arc(ctr, ring-1.0, 0, TAU, 64, Color(0.89,0.97,1.0,0.46), 2.6, true)
+	c.draw_arc(ctr, ring-1.0, PI*0.27, PI*0.73, 24, Color(col.lightened(0.19),0.97), 5.6 if not on else 8.0, true)
+	if on:
+		c.draw_arc(ctr, ring+4.0, 0, TAU, 64, Color(col,0.9), 3.0, true)
 	var k: String = d[0] if _attacking else DEF_ICONS[i]
 	var n: int = IKON[k]
-	var s := r * (1.27 if r < 110 else 1.32)
-	c.draw_texture_rect_region(_ikon_tex, Rect2(ctr + Vector2(-s * 0.5, -s * 0.6), Vector2(s, s)), Rect2((n % 3) * 256 + 1, (n / 3) * 256 + 1, 254, 254))
+	var s := r * (1.055 if r < 110 else 1.12)
+	c.draw_texture_rect_region(_ikon_tex, Rect2(ctr + Vector2(-s * 0.5, -s * 0.67), Vector2(s, s)), Rect2((n % 3) * 256 + 1, (n / 3) * 256 + 1, 254, 254))
 	if k == "switch":
 		var m := ctr + Vector2(0, -s * 0.1)
 		for q in 2:
@@ -1045,9 +1099,11 @@ func _draw_touch_btn(c: Control, i: int) -> void:
 	var f := c.get_theme_default_font()
 	var txt: String = d[2] if _attacking else d[3]
 	var sat := txt.split("\n")
-	var fs := 21 if r >= 90 else 17
+	var fs := 22 if r >= 90 else 18
 	for q in sat.size():
-		c.draw_string(f, Vector2(0, ctr.y + r * (0.66 if sat.size() == 1 else 0.6) + q * 19), sat[q], HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, Color(1, 1, 1, 0.95))
+		var pos := Vector2(0, ctr.y + r * 0.59 + q * 19)
+		c.draw_string_outline(f, pos, sat[q], HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, 4, Color(0.01,0.05,0.08,0.62))
+		c.draw_string(f, pos, sat[q], HORIZONTAL_ALIGNMENT_CENTER, r * 2, fs, Color.WHITE)
 
 func _round_sb(r: int, ring: Color, fill_a: float) -> StyleBoxFlat:
 	# Sade yarı saydam tuş: koyu cam dolgu + ince beyaz halka (renk yalnız hafif ton olarak)
@@ -1074,15 +1130,15 @@ func _build_touch() -> void:
 	_stick_base.add_child(arrows)
 	arrows.draw.connect(func():
 		var cc := Vector2(126, 126)
-		arrows.draw_circle(cc, 124, Color(0.025, 0.05, 0.095, 0.27), true, -1.0, true)
-		arrows.draw_arc(cc, 119, 0, TAU, 64, Color(0.9, 1.0, 0.97, 0.43), 3.0, true))
+		arrows.draw_circle(cc, 116, Color(0.025, 0.05, 0.095, 0.18), true, -1.0, true)
+		arrows.draw_arc(cc, 115, 0, TAU, 64, Color(0.9, 1.0, 0.97, 0.43), 3.0, true))
 	_knob = Panel.new()
 	_knob.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_knob.size = Vector2(180, 180)
 	_knob.draw.connect(func():
 		var kc := Vector2(90, 90)
-		_knob.draw_circle(kc, 72, Color(0.035, 0.069, 0.11, 0.55), true, -1.0, true)
-		_knob.draw_arc(kc, 71, 0, TAU, 64, Color(0.88, 0.98, 1.0, 0.66), 3.5, true)
+		_knob.draw_circle(kc, 62, Color(0.035, 0.069, 0.11, 0.55), true, -1.0, true)
+		_knob.draw_arc(kc, 61, 0, TAU, 64, Color(0.88, 0.98, 1.0, 0.66), 3.5, true)
 		_derbi_isareti(_knob, Rect2(kc - Vector2(26, 22), Vector2(52, 44)), Color(0.91, 0.99, 0.99, 0.8)))
 	_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(_knob)

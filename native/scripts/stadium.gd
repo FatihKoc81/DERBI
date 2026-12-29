@@ -262,8 +262,8 @@ static func saha_renk(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("saha", load("res://assets/saha/saha.png"))
 	mat.set_shader_parameter("flood", [0.0, 0.46, 1.0][t])
 	var k := 0.84 if rain else 1.0
-	mat.set_shader_parameter("acik", ([Color(0.305, 0.59, 0.285), Color(0.315, 0.568, 0.254), Color(0.255, 0.56, 0.295)][t] as Color) * k)
-	mat.set_shader_parameter("koyu", ([Color(0.229, 0.497, 0.227), Color(0.228, 0.465, 0.204), Color(0.175, 0.456, 0.232)][t] as Color) * k)
+	mat.set_shader_parameter("acik", ([Color(0.376, 0.592, 0.286), Color(0.353, 0.563, 0.249), Color(0.301, 0.552, 0.288)][t] as Color) * k)
+	mat.set_shader_parameter("koyu", ([Color(0.289, 0.504, 0.225), Color(0.269, 0.475, 0.204), Color(0.222, 0.466, 0.232)][t] as Color) * k)
 	mat.set_shader_parameter("koyuluk", koyult(0.5))      # yalnız oyuncu gölgesi okur
 	mat.set_shader_parameter("dis", ([Color(0.28, 0.50, 0.24), Color(0.28, 0.44, 0.20), Color(0.17, 0.39, 0.21)][t] as Color) * k)
 
@@ -392,8 +392,10 @@ static func _bowl(root: Node3D, q: int, out: Dictionary) -> void:
 	bm.shader = load("res://shaders/basamak.gdshader")
 	bm.set_shader_parameter("merdiven", home_a.lerp(Color(0.62, 0.68, 0.74), 0.7))
 	gt.instance(root, bm)
-	var dm := _m(Color(0.6, 0.63, 0.7), 0.8)
-	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# Tribün cephesi, derz, ızgara ve üst korkuluklar tek yüzeyde.
+	var dm := ShaderMaterial.new()
+	dm.shader = load("res://shaders/terrace.gdshader")
+	dm.set_shader_parameter("light_gain", koyult([1.0, 0.84, 0.69][t]))
 	gw.instance(root, dm)
 	# tribün şerit ekranı (iki kat arası)
 	var rib := Geo.new()
@@ -491,7 +493,9 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 			if q2.y > HZ - 2.0 or rng.randf() < 0.18:
 				continue
 			var nr := nl[j].lerp(nl[j + 1], 0.5).normalized()
-			q2 += nr * rng.randf_range(-0.9, 0.9)
+			q2 += nr * rng.randf_range(-0.68, 0.68)
+			# Korner kamerasında tek katlı kartların profillerini objektifin önüne getirme.
+			if absf(q2.x) > HX - 4.0 and absf(q2.y) > HZ - 5.0: continue
 			var yc: Color = yelek[rng.randi() % yelek.size()]
 			gor.append_array([-nr.y, 0.0, -nr.x, q2.x, 0.0, 1.35, 0.0, 0.0, nr.x, 0.0, -nr.y, q2.y, yc.r, yc.g, yc.b, 1.0, rng.randf(), rng.randf() * 0.9, 0.0, 0.0])
 	# yedek kulübesindeki oyuncular da kart olarak (takım renginde)

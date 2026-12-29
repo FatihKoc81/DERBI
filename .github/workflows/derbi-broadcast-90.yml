@@ -1,7 +1,7 @@
 name: DERBI match camera and pitch review
 on:
   push:
-    branches: ["candidate/derbi-match-90"]
+    branches: ["candidate/derbi-match-90", "candidate/derbi-match-92"]
     paths: ["native/scripts/**", "native/shaders/**", ".github/workflows/derbi-broadcast-90.yml"]
   workflow_dispatch:
 permissions:

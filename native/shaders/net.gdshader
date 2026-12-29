@@ -3,7 +3,7 @@ render_mode cull_disabled, depth_draw_never, unshaded;
 // Kale ağı: ince ipli kare ilmek (12 cm), delikler tam saydam; gol olunca topun çarptığı yerde esneyip titreyen şişkinlik.
 // İp kalınlığı pikselden inceyse en az bir piksel çizilip aynı oranda soluklaşır: uzakta kaybolmaz, titremez, levha gibi dolmaz.
 uniform float cell = 0.2033;         // 3.34: 2.44 m / 12, 7.32 m / 36: yayın uzaklığında da seçilen iri ilmek
-uniform float rope = 0.16;           // ip kalınlığı / ilmek (~3 cm: uzaktan beyaz ağ görünür)
+uniform float rope = 0.094;          // Yakın çekimde daha ince ilmekler, uzakta ortalama örtü.
 uniform float goal_x = 0.0;          // kale çizgisi (ilmek buradan sayılır)
 uniform vec4 tint : source_color = vec4(0.92, 0.94, 0.97, 0.9);
 uniform float light_k = 1.0;             // akşam/gece direklerden parlak durmasın
@@ -17,7 +17,12 @@ void vertex() {
 	vec3 q = vec3(w.x - goal_x, w.yz) / cell;
 	g = n.x > 0.5 ? q.zy : (n.y > 0.5 ? q.xz : q.xy);   // arka / üst / yan yüz kendi düzleminde
 	vec3 d = w - hit_pos;
-	VERTEX.x += side * exp(-dot(d, d) * 0.9) * hit_amp;
+	// İpler dikmelerde sabit, üst yüz ortada hafif sarkar. Darbe yan ağlara yayılır.
+	float depth = clamp(abs(w.x - goal_x) / 2.2, 0.0, 1.0);
+	float free_y = 1.0 - pow(clamp(abs(w.z)/3.66, 0.0, 1.0), 2.0);
+	VERTEX.y -= 0.108 * free_y * sin(depth * 3.14159) * (w.y / 2.44);
+	float fixed_end = smoothstep(0.0, 0.36, depth) * smoothstep(0.0, 0.4, w.y);
+	VERTEX.x += side * (exp(-dot(d, d) * 0.9) * hit_amp + 0.064 * free_y) * fixed_end;
 }
 void fragment() {
 	vec2 dx = dFdx(g);

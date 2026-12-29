@@ -24,7 +24,9 @@ void vertex() {
 	sirt = step(1.5, c.z);
 	float ph = c.y * 6.2831853;
 	vec3 o = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	gol = vec3(light_k * mix(1.02, 0.67, smoothstep(2.0, 16.0, o.y)));
+	float rig = 0.5 + 0.5 * cos(o.x * 0.32 + o.z * 0.24);
+	float shade = 1.0 - 0.19 * smoothstep(3.0, 7.0, o.y) + 0.11 * smoothstep(8.0, 10.0, o.y);
+	gol = vec3(light_k * mix(0.98, 0.62, smoothstep(2.0, 16.0, o.y)) * shade * (0.87 + 0.15 * rig));
 	float ang = atan(o.z, o.x);
 	float w = 0.0;
 	if (wave > -5.0) {
@@ -52,5 +54,7 @@ void fragment() {
 	vec3 hair = r2 < 0.55 ? vec3(0.06, 0.045, 0.035) : (r2 < 0.85 ? vec3(0.22, 0.14, 0.08) : vec3(0.55, 0.42, 0.24));
 	vec3 col = base * t.g + (sirt > 0.5 ? hair : skin) * t.b + hair * clamp(1.0 - t.g - t.b, 0.0, 1.0);
 	if (!OUTPUT_IS_SRGB) col = mix(col, col * col * 1.25, 0.55);        // telefonda (doğrusal renk) kalabalık solgun durmasın
-	ALBEDO = col * t.r * gol;
+	// Omuz ve baş daha aydınlık, alt yarı ön sıradaki seyircinin gölgesinde.
+	float depth = 1.0 - 0.31 * smoothstep(0.27, 0.98, UV.y);
+	ALBEDO = col * t.r * gol * depth + (OUTPUT_IS_SRGB ? vec3(0.012,0.017,0.029) : vec3(0.001,0.0015,0.003));
 }
