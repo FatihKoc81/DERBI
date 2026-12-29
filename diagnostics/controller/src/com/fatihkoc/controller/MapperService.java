@@ -48,7 +48,7 @@ public class MapperService extends AccessibilityService {
     static String row(String d,String key){return "map:"+d+":"+key;}
     static boolean receiverName(String raw){
         String n=raw==null?"":raw.toLowerCase(java.util.Locale.ROOT);
-        return n.contains("ir receiver")||n.contains("infrared receiver")||n.contains("ir remote")||n.contains("infrared remote")||n.contains("virtual search gamepad");
+        return n.equals("bt_rc833a_b1")||n.startsWith("bt_rc833a_b1 ")||n.contains("ir receiver")||n.contains("infrared receiver")||n.contains("ir remote")||n.contains("infrared remote")||n.contains("virtual search gamepad");
     }
     static boolean physical(InputDevice d){return d!=null&&!d.isVirtual()&&d.getId()>=0;}
     // Real controller capability, not merely a physical Android input device.
