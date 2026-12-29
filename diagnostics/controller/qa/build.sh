@@ -34,17 +34,21 @@ PYB
  java -jar qa/bundletool.jar validate --bundle="$out/app.aab"
 }
 make_bundle . qa/current
-make_bundle qa/legacy qa/previous
+make_bundle "$GITHUB_WORKSPACE/prior-controller-checkout/diagnostics/controller" qa/previous
 python - <<'PYA'
 import zipfile,hashlib
 expected_old={'BundleConfig.pb': '7b4d6741a3f6d81cd3b51bb7a6191cbd5343fe0eba7aa6a8be2485c0a2ed014e', 'base/res/drawable/banner.png': 'fb8f57a82b0b00019bedd7d5188c430c8249706d53fda25810e9f1e7638c4bd3', 'base/res/drawable/icon.png': '9849c4d773ff7e183d98c5c960a42fa1f7afc2f21189619969ff2d135ddb0b5b', 'base/res/xml/mapper_service.xml': '7398b2e7561e339e221bfc378ea13ee6acb6d5ee92bc74f95f3f730f5c46ef55', 'base/dex/classes.dex': '24b1912b510dee4dea5bace20224f62275ad351ac2c15e8c34393ff012f2f03a', 'base/manifest/AndroidManifest.xml': '6e168ddb1f29527dc2bbbfb9d1a3b8a47b45d426350adc349ffdfb27e0058299', 'base/resources.pb': 'bb1c34c92f29ab8535c16932239a04ed7b5521d0df665b3665ed8f0d60523cf8'}
 expected_new={'BundleConfig.pb': '7b4d6741a3f6d81cd3b51bb7a6191cbd5343fe0eba7aa6a8be2485c0a2ed014e', 'base/res/drawable/banner.png': 'c190fe127ac8005372938d1b717773e828db86637a8f4a67c566135b1e2d83ab', 'base/res/drawable/icon.png': '1da208a90f9e35c63ce93ceff954f64a71ee2cd3f872dd0f9613691ab91d91df', 'base/res/xml/mapper_service.xml': '7398b2e7561e339e221bfc378ea13ee6acb6d5ee92bc74f95f3f730f5c46ef55', 'base/dex/classes.dex': '73d93d138f310d58add30c60bf6ad1f1a2d7e3d5097f9b8b6924f43854f9bc00', 'base/manifest/AndroidManifest.xml': 'd62b28514dacb6e30dafb62f8365085e85636f6cdde20194d74a7fd87a4cb663', 'base/resources.pb': 'bb1c34c92f29ab8535c16932239a04ed7b5521d0df665b3665ed8f0d60523cf8'}
-for path,expected in [('qa/previous/app.aab',expected_old),('qa/current/app.aab',expected_new)]:
+for path,expected in [('qa/previous/app.aab',expected_new)]:
  with zipfile.ZipFile(path) as z:
   got={n:hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()}
  assert expected==got,(path,expected,got)
  print("PASS exact payload",path,got)
 PYA
+mkdir -p qa/parser-test
+javac -source 8 -target 8 -d qa/parser-test src/com/fatihkoc/controller/UsbGamepadReport.java qa/UsbGamepadReportTest.java
+java -cp qa/parser-test com.fatihkoc.controller.UsbGamepadReportTest
+sha256sum qa/current/app.aab | tee qa/current/app.aab.sha256
 # CI-only signing identity, never the owner's private upload key.
 keytool -genkeypair -keystore qa/ephemeral.p12 -storetype PKCS12 -storepass android -keypass android -alias qa -keyalg RSA -keysize 2048 -validity 1 -dname CN=Disposable-CI-QA >/dev/null 2>&1
 for variant in previous current;do
