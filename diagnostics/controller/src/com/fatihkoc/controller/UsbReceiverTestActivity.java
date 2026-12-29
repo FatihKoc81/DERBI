@@ -14,7 +14,7 @@ import java.util.concurrent.TimeoutException;
 public final class UsbReceiverTestActivity extends Activity {
     private static final String PERMISSION="com.fatihkoc.controller.USB_DIAGNOSTIC_PERMISSION";
     private UsbManager manager;
-    private TextView status;
+    private TextView status, inventory;
     private Button choose, permission, run, force, stop;
     private volatile boolean foreground;
     private String chosenName;
@@ -56,6 +56,8 @@ public final class UsbReceiverTestActivity extends Activity {
         l.addView(label("USB alıcı ham testi",28));
         l.addView(label("Sadece VID 2064 / PID 571 saf oyun kolu HID arayüzleri. Klavye, medya ve sistem arayüzleri kapsam dışı. Bu test tuş eşlemez; özel erişim sırasında kol geçici olarak normal çalışmayabilir. TV'nin kendi kumandasını hazır tutun.",17));
         status=label("",19);l.addView(status);
+        inventory=label("",16);l.addView(inventory);
+        button(l,"USB görünürlüğünü yenile (izin istemez)",this::refresh);
         choose=button(l,"USB alıcı ve arayüz seç",this::pick);
         permission=button(l,"Seçili alıcı için Android USB izni",this::request);
         run=button(l,"Sürücü ayırmadan ham testi başlat",()->start(false));
@@ -102,8 +104,39 @@ public final class UsbReceiverTestActivity extends Activity {
         return null;
     }
     private void clearSelection(){chosenName=null;chosenDeviceId=-1;chosenInterface=-1;forceReady=false;}
+    /** Public USB descriptor metadata only. No permission request/open/claim. */
+    private String readInventory(){
+        String feature=getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_USB_HOST)?"var":"yok";
+        if(Build.VERSION.SDK_INT<26)return "USB Host özelliği: "+feature+" • Android 8+ gerekli.";
+        if(manager==null)return "USB Host özelliği: "+feature+" • UsbManager kullanılamıyor.";
+        try{
+            Map<String,UsbDevice> all=manager.getDeviceList();
+            int match=0,allowed=0;StringBuilder shape=new StringBuilder();
+            for(UsbDevice d:all.values()){
+                if(!UsbGamepadReport.receiver(d.getVendorId(),d.getProductId()))continue;
+                match++;
+                for(int j=0;j<d.getInterfaceCount();j++){
+                    UsbInterface i=d.getInterface(j);boolean candidate=endpoint(i)!=null;if(candidate)allowed++;
+                    if(shape.length()<700)shape.append("\nArayüz ").append(i.getId())
+                        .append(" • sınıf ").append(i.getInterfaceClass()).append('/')
+                        .append(i.getInterfaceSubclass()).append('/').append(i.getInterfaceProtocol())
+                        .append(" • uç nokta ").append(i.getEndpointCount())
+                        .append(candidate?" • ön filtre uygun":" • kapsam dışı");
+                }
+            }
+            StringBuilder result=new StringBuilder("USB Host özelliği: ").append(feature)
+                .append(" • Host tarafından görünen aygıt: ").append(all.size())
+                .append("\nVID 2064/PID 571: ").append(match).append(" • Uygun ön filtreli arayüz: ").append(allowed);
+            if(all.isEmpty())result.append("\nAndroid giriş cihazı, UsbManager tarafından uygulamaya görünmeyebilir. USB ham erişimi mümkün değil.");
+            else if(match==0)result.append("\nHedef alıcı UsbManager listesinde yok. Başka aygıtlara erişim istenmez.");
+            else if(allowed==0)result.append("\nHedef aygıt görüldü fakat güvenli HID ön filtresine uygun arayüz yok.");
+            else result.append("\nSadece seçilen uygun arayüz, ayrı Android USB izni sonrası rapor tanımıyla doğrulanabilir.");
+            return result.append(shape).toString();
+        }catch(RuntimeException ex){return "USB Host özelliği: "+feature+" • USB aygıt listesi okunamadı; hiçbir aygıta erişim istenmedi.";}
+    }
     private void refresh(){
         if(status==null)return;
+        inventory.setText(readInventory());
         List<Target> list=targets();Target t=selected();
         boolean idle=active==null;
         choose.setEnabled(idle&&foreground&&!list.isEmpty());
