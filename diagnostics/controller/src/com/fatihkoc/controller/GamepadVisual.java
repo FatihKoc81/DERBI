@@ -129,7 +129,7 @@ final class GamepadVisual extends View {
         circ(c,500,214,27,down(KeyEvent.KEYCODE_BUTTON_MODE),"M");
         stick(c,375,330,leftReported,down(KeyEvent.KEYCODE_BUTTON_THUMBL),center(MotionEvent.AXIS_X),center(MotionEvent.AXIS_Y),"SOL / L3");
         stick(c,625,330,rightReported||alternateRight,down(KeyEvent.KEYCODE_BUTTON_THUMBR),center(alternateRight?MotionEvent.AXIS_RX:MotionEvent.AXIS_Z),center(alternateRight?MotionEvent.AXIS_RY:MotionEvent.AXIS_RZ),alternateRight?"ALTERNATİF / R3":"SAĞ / R3");
-        box(c,405,452,595,490,12,other(),"ANDROID / DİĞER");
+        box(c,405,452,595,490,12,other(),"DİĞER KOD");
         c.restore();
     }
 }
