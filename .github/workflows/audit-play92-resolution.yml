@@ -1,0 +1,156 @@
+name: DERBI released Play92 real Android resolution audit (no release)
+on:
+  push:
+    branches: ["candidate/audit-play92-native-resolution"]
+    paths: [".github/workflows/audit-play92-resolution.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-3.42.0-Play92-SIGNED
+          run-id: 52624175454
+          github-token: ${{ github.token }}
+          repository: FatihKoc81/DERBI
+          path: play92
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify exact AAB and derive emulator-only universal APK
+        run: |
+          set -euo pipefail
+          echo 'f38d3269a9ad7533f6c1b217e6a41d243ca5902d6fc0e602eaff1143bd910c42  play92/DERBI-3.42.0-Play92.aab' | sha256sum -c -
+          jarsigner -verify play92/DERBI-3.42.0-Play92.aab
+          keytool -printcert -jarfile play92/DERBI-3.42.0-Play92.aab | grep -F '1D:68:1D:D3:80:B1:CE:0E:BD:33:7A:57:39:96:45:FE:F3:93:71:64:4C:53:33:7E:91:5C:E6:1D:D1:E3:A8:77'
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          echo "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+          keytool -genkeypair -keystore "$RUNNER_TEMP/emulator.jks" -alias emulator -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable offline Android fixture' -storepass android -keypass android
+          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle=play92/DERBI-3.42.0-Play92.aab --output="$RUNNER_TEMP/play92.apks" --mode=universal --ks="$RUNNER_TEMP/emulator.jks" --ks-key-alias=emulator --ks-pass=pass:android --key-pass=pass:android
+          unzip -p "$RUNNER_TEMP/play92.apks" universal.apk > DERBI-92.apk
+      - name: Native emulator graphics and OCR
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils tesseract-ocr
+          Xvfb :99 -screen 0 2400x1080x24 +extension GLX +render -noreset >/tmp/derbi-xvfb.log 2>&1 &
+          sleep 2
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Write read-only app interaction script
+        run: |
+          cat > "$RUNNER_TEMP/audit.sh" <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          mkdir -p evidence
+          pkg=com.derbi.mobile
+          adb shell wm size 972x2160
+          adb shell wm density 340
+          adb shell settings put system screen_off_timeout 1800000
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell cmd connectivity airplane-mode enable || true
+          adb shell svc wifi disable || true
+          adb shell svc data disable || true
+          adb install DERBI-92.apk
+          adb shell dumpsys package "$pkg" | grep -m1 'versionCode=92'
+          launch() {
+            adb logcat -c
+            adb shell am start -W -n "$pkg/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility,--,--derbi-pad-audit"
+            for i in $(seq 1 90); do
+              adb logcat -d > evidence/logcat.txt
+              grep -Fq 'DERBI_PAD_TARGET page=main' evidence/logcat.txt && break
+              sleep 2
+            done
+            grep -F 'DERBI_PAD_TARGET page=main' evidence/logcat.txt
+            sleep 20
+          }
+          capture() { adb exec-out screencap -p > "evidence/$1.png"; }
+          # Coordinates are ratios of the actual visible 20:9 main menu and its native 1920x1080 settings grid.
+          tap() {
+            local x y
+            read -r x y < <(/usr/bin/python3 - "$1" "$2" <<'PY'
+          import sys
+          print(round(float(sys.argv[1])*2160),round(float(sys.argv[2])*972))
+          PY
+            )
+            adb shell input touchscreen tap "$x" "$y"
+            sleep 8
+          }
+          ocr() {
+            /usr/bin/python3 - "$1" <<'PY'
+          import sys
+          from PIL import Image
+          p='evidence/'+sys.argv[1]
+          im=Image.open(p+'.png').convert('RGB')
+          w,h=im.size
+          assert (w,h)==(2160,972), (w,h)
+          im.crop((0,int(.93*h),w,h)).resize((w*2,int((h-int(.93*h))*2))).save(p+'-ocr.png')
+          PY
+            tesseract "evidence/$1-ocr.png" stdout --psm 7 2>/dev/null | tee "evidence/$1-ocr.txt" || true
+          }
+          settings() {
+            tap .59 .85
+            adb logcat -d > evidence/logcat.txt
+            grep -F 'DERBI_PAD_MENU page=settings' evidence/logcat.txt
+          }
+          launch
+          capture fresh-menu
+          settings
+          capture fresh-settings
+          # Right column: HIZ GÖSTERGESİ is the fourth row, native logical y=545/1080.
+          tap .622 .505
+          capture low
+          ocr low
+          # Graphics button is fourth row in left settings column; the next adjacent row remains unchanged.
+          tap .36 .505
+          capture medium
+          ocr medium
+          tap .36 .505
+          capture high
+          ocr high
+          adb shell am force-stop "$pkg"
+          launch
+          settings
+          capture restarted-high
+          ocr restarted-high
+          adb logcat -d > evidence/final-logcat.txt
+          if grep -E 'FATAL EXCEPTION|SCRIPT ERROR|Parse Error' evidence/final-logcat.txt; then exit 1; fi
+          # Screenshots, actual viewport/pixels and overlay text are captured unchanged.
+          # OCR must identify target vertical render dimensions in all 3 modes and after restart.
+          python3 - <<'PY'
+          import pathlib,re
+          for name,height in [('low',620),('medium',800),('high',960),('restarted-high',960)]:
+              s=pathlib.Path(f'evidence/{name}-ocr.txt').read_text()
+              print(name,repr(s))
+              if not re.search(r'(?<!\d)'+str(height)+r'(?!\d)',s): raise SystemExit(f'Actual overlay resolution height not verified: {name}')
+          print('NATIVE PLAY92 RESOLUTION UI AUDIT PASS')
+          PY
+          SH
+      - name: Observe exact published content via actual Android settings
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash "$RUNNER_TEMP/audit.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Play92-resolution-audit
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
