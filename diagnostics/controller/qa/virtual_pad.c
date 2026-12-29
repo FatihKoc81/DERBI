@@ -23,6 +23,7 @@ static void sync_event(int fd) { emit(fd, EV_SYN, SYN_REPORT, 0); }
 
 int main(int argc, char **argv) {
     int remote = argc > 1 && !strcmp(argv[1], "remote");
+    int auxiliary = argc > 1 && !strcmp(argv[1], "auxiliary");
     int buttonsOnly = argc > 1 && !strcmp(argv[1], "buttons");
     int search = argc > 1 && !strcmp(argv[1], "search");
     int digital = argc > 1 && !strcmp(argv[1], "digital");
@@ -31,11 +32,11 @@ int main(int argc, char **argv) {
     require(fd, "open /dev/uinput");
     require(ioctl(fd, UI_SET_EVBIT, EV_SYN), "EV_SYN");
     require(ioctl(fd, UI_SET_EVBIT, EV_KEY), "EV_KEY");
-    if(!remote&&!buttonsOnly) require(ioctl(fd, UI_SET_EVBIT, EV_ABS), "EV_ABS");
+    if(!remote&&!auxiliary&&!buttonsOnly) require(ioctl(fd, UI_SET_EVBIT, EV_ABS), "EV_ABS");
     int buttons[] = { BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST, BTN_TL, BTN_TR,
         BTN_TL2, BTN_TR2, BTN_SELECT, BTN_START, BTN_MODE, BTN_THUMBL,
         BTN_THUMBR, BTN_DPAD_UP, BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT };
-    if(remote){
+    if(remote||auxiliary){
         int remoteKeys[]={KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_ENTER,KEY_BACK,KEY_HOME,KEY_VOLUMEUP,KEY_VOLUMEDOWN,KEY_CHANNELUP,KEY_CHANNELDOWN};
         for(unsigned int i=0;i<sizeof(remoteKeys)/sizeof(remoteKeys[0]);i++)
             require(ioctl(fd,UI_SET_KEYBIT,remoteKeys[i]),"set IR remote key");
@@ -47,12 +48,12 @@ int main(int argc, char **argv) {
     int axes[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y, ABS_BRAKE, ABS_GAS };
     struct uinput_user_dev d;
     memset(&d, 0, sizeof(d));
-    snprintf(d.name, sizeof(d.name), "%s",remote?"MTK Smart TV IR Receiver":search?"Virtual Search Gamepad":"USB Gamepad");
+    snprintf(d.name, sizeof(d.name), "%s",remote?"MTK Smart TV IR Receiver":auxiliary?"USB Auxiliary Navigation":search?"Virtual Search Gamepad":"USB Gamepad");
     d.id.bustype = BUS_USB;
     d.id.vendor = remote ? 0x0e8d : search ? 0x1234 : 0x0810;
     d.id.product = remote ? 0x0001 : search ? 0x0001 : 0x023b;
     d.id.version = 0x0110;
-    for (unsigned int i=0;!remote&&!buttonsOnly&&i<sizeof(axes)/sizeof(axes[0]);i++) {
+    for (unsigned int i=0;!remote&&!auxiliary&&!buttonsOnly&&i<sizeof(axes)/sizeof(axes[0]);i++) {
         int a = axes[i];
         
         require(ioctl(fd, UI_SET_ABSBIT, a), "set gamepad axis");
