@@ -1,0 +1,220 @@
+name: DERBI Test 92 signed APK and Android 14 upgrade
+on:
+  push:
+    branches: ["candidate/derbi-match-92"]
+    paths: [".github/workflows/derbi-match-test92.yml", "native/project.godot", "native/assets/logo_splash.png", "native/scripts/**", "native/shaders/**", "native/build_android.sh", "native/prepare_tv_manifest.py", "native/android_tv/**", "native/export_presets.cfg", "native/tests/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: derbi-match-test92
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+      - name: Install exact Godot 4.5.1
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+      - name: Verify exact previous Test APK and safe updater
+        env:
+          FIXTURE_CODE: "91"
+          FIXTURE_BYTES: "114654203"
+          FIXTURE_SHA: "04db8f876cddfda47438261dab4673ff5c201a1d835b2f92ec00072b3068b7f9"
+        run: |
+          set -euo pipefail
+          export FIXTURE_APK="$RUNNER_TEMP/derbi91.apk"
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.41.1-v91/DERBI-3.41.1-Test.apk -o "$FIXTURE_APK"
+          echo "$FIXTURE_SHA  $FIXTURE_APK" | sha256sum -c -
+          godot --headless --editor --path native --quit
+          timeout 120 godot --headless --path native --script res://scripts/_validate_updater.gd | tee updater.log
+          grep -F "UPDATER VALIDATION OK" updater.log
+      - name: Verify Ayarlar Gamepad Plus location, Back, independent team cards and gameplay
+        run: |
+          set -euo pipefail
+          DERBI_DIGITAL_TRIGGER_TEST=1 timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_duo.gd 2>&1 | tee duo.log
+          grep -F "DUAL GAMEPAD VALIDATION OK" duo.log
+          if grep -E 'SCRIPT ERROR|Parse Error|FAIL:' duo.log; then exit 1; fi
+      - name: Fresh Low, actual graphics controls and persisted High
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/graphics-profile"
+          export DERBI_MOBILE=1
+          for mode in fresh restart legacy; do
+            DERBI_GRAPHICS_CASE="$mode" timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_graphics_default.gd 2>&1 | tee "graphics-$mode.log"
+            grep -F "DERBI GRAPHICS VALIDATION OK: $mode" "graphics-$mode.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|FAIL:' "graphics-$mode.log"; then exit 1; fi
+          done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: TV banner and manifest evidence tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y imagemagick python3-pil
+      - name: Restore original persistent Test signing key only
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
+          fail-on-cache-miss: true
+      - name: Build and verify same Test signer, package and monotonic version
+        run: |
+          set -euo pipefail
+          test -s ~/.android/derbi-test/derbi-test.p12
+          test -s ~/.android/derbi-test/pass
+          echo "::add-mask::$(cat ~/.android/derbi-test/pass)"
+          export DERBI_KEYSTORE=~/.android/derbi-test/derbi-test.p12 DERBI_KEY_ALIAS=derbitest
+          export DERBI_KEY_PASS_FILE=~/.android/derbi-test/pass DERBI_EXPECT_PACKAGE=com.derbi.mobile.test
+          GODOT_BIN=godot native/build_android.sh
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)"
+          "$signer" verify --print-certs DERBI-Android.apk | tee cert.txt
+          "$signer" verify --print-certs "$RUNNER_TEMP/derbi91.apk" > old-cert.txt
+          grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" cert.txt
+          grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" old-cert.txt
+          if ! "$aapt" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+            legacy="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+            if ! "$legacy" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+              grep -F "failed to read attribute 'android:required': attribute is not an integer value" badging-error.txt
+            fi
+          fi
+          grep -F "name='com.derbi.mobile.test' versionCode='92' versionName='3.42.0'" package.txt
+          grep -F "application-label:'DERBİ Test'" package.txt
+          manifest_aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          "$manifest_aapt" dump xmltree DERBI-Android.apk AndroidManifest.xml > tv-manifest.txt
+          res_aapt="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
+          "$res_aapt" dump resources DERBI-Android.apk > tv-resources.txt
+          /usr/bin/python3 native/tests/verify_tv_manifest.py tv-manifest.txt DERBI-Android.apk tv-resources.txt | tee tv-manifest-test.log
+          cp DERBI-Android.apk DERBI-Test.apk
+          sha256sum DERBI-Test.apk | tee signed-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-Match-Test92
+          path: |
+            DERBI-Test.apk
+            signed-sha256.txt
+            cert.txt
+            package.txt
+            tv-manifest.txt
+            tv-manifest-test.log
+            tv-resources.txt
+            duo.log
+            updater.log
+            graphics-fresh.log
+            graphics-restart.log
+            graphics-legacy.log
+          if-no-files-found: error
+          retention-days: 14
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+      - name: Install exact Godot 4.5.1
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --editor --path native --quit
+      - name: Test pass intent, marking, ball flight, goalkeeper and HUD
+        run: |
+          set -eo pipefail
+          timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_match90.gd 2>&1 | tee focused.log
+          grep -F "MATCH 90 OK" focused.log
+          if grep -E 'ERROR:|SCRIPT ERROR|Parse Error|FAIL:' focused.log; then exit 1; fi
+      - name: Check one-touch inputs, passing lanes, timing and camera
+        run: |
+          set -eo pipefail
+          for test in _match_scenarios _timing92; do
+            timeout 120 godot --headless --fixed-fps 60 --path native --script "res://scripts/$test.gd" 2>&1 | tee "$test.log"
+            grep -F '0 failed' "$test.log"
+            if grep -E 'ERROR:|SCRIPT ERROR|Parse Error|FAIL:' "$test.log"; then exit 1; fi
+          done
+      - name: Exercise real Android logical and physical accept input with gamepad
+        run: |
+          set -euo pipefail
+          timeout 180 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_accept91.gd 2>&1 | tee accept.log
+          grep -F "MENU ACCEPT 91 OK" accept.log
+          if grep -E 'SCRIPT ERROR|Parse Error|FAIL:' accept.log; then exit 1; fi
+      - name: Regress single-player, touch, AI, menu, league and cup
+        run: |
+          set -euo pipefail
+          timeout 900 godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd 2>&1 | tee validate.log
+          grep -F "VALIDATION PASSED" validate.log
+          if grep -E 'ERROR:|SCRIPT ERROR|Parse Error|FAIL:' validate.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Test92-regression
+          path: |
+            focused.log
+            _match_scenarios.log
+            _timing92.log
+            accept.log
+            validate.log
+          if-no-files-found: warn
+  native-upgrade:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-Match-Test92
+      - name: Download exact previous signed Test APK
+        run: |
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.41.1-v91/DERBI-3.41.1-Test.apk -o DERBI-91.apk
+          echo "04db8f876cddfda47438261dab4673ff5c201a1d835b2f92ec00072b3068b7f9  DERBI-91.apk" | sha256sum -c -
+          sha256sum -c signed-sha256.txt
+      - name: Enable KVM for Android emulator
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+          Xvfb :99 -screen 0 2400x1080x24 +extension GLX +render -noreset >/tmp/derbi-xvfb.log 2>&1 &
+          sleep 2
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native actual in-place upgrade on Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: DERBI_PREVIOUS_CODE=91 DERBI_TARGET_CODE=92 bash native/tests/verify_match91_upgrade.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Test92-native-evidence
+          path: |
+            native-match*.png
+            native-gamepad-plus.png
+            native-gamepad-plus.log
+            native-input-focus.log
+            native-key-routing.log
+            native-graphics-fresh.png
+            native-graphics-fresh.log
+          if-no-files-found: warn

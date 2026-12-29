@@ -12,14 +12,16 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 test "$(adb shell settings get secure immersive_mode_confirmations | tr -d '\r')" = confirmed
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-adb install DERBI-89.apk
+previous="${DERBI_PREVIOUS_CODE:-89}"
+expected="${DERBI_TARGET_CODE:-91}"
+adb install "DERBI-$previous.apk"
 pkg=com.derbi.mobile.test
-test "$(adb shell dumpsys package "$pkg" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1 | tr -d '\r')"  = 89
+test "$(adb shell dumpsys package "$pkg" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1 | tr -d '\r')"  = "$previous"
 old_uid="$(adb shell pm list packages -U "$pkg" | grep "$pkg" | tr -d '\r')"
 old_time="$(adb shell dumpsys package "$pkg" | grep -m1 'firstInstallTime=' | tr -d '\r')"
 test -n "$old_uid"; test -n "$old_time"
 adb install -r DERBI-Test.apk
-test "$(adb shell dumpsys package "$pkg" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1 | tr -d '\r')" = 91
+test "$(adb shell dumpsys package "$pkg" | sed -n 's/.*versionCode=\([0-9]*\).*/\1/p' | head -1 | tr -d '\r')" = "$expected"
 test "$old_uid" = "$(adb shell pm list packages -U "$pkg" | grep "$pkg" | tr -d '\r')"
 test "$old_time" = "$(adb shell dumpsys package "$pkg" | grep -m1 'firstInstallTime=' | tr -d '\r')"
 adb shell am start -W -n "$pkg/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility"
@@ -29,7 +31,7 @@ adb shell dumpsys activity activities | grep -E "ResumedActivity.*$pkg|mResumedA
 adb exec-out screencap -p > native-gamepad-plus.png
 adb logcat --pid="$pid" -d > native-gamepad-plus.log
 if grep -E 'FATAL EXCEPTION|SCRIPT ERROR|Parse Error' native-gamepad-plus.log; then exit 1; fi
-echo "NATIVE TEST 89->91 UPGRADE PASS"
+echo "NATIVE TEST $previous->$expected UPGRADE PASS"
 
 # Exercise a genuinely clean app launch on this disposable CI Android emulator.
 adb shell am force-stop "$pkg"

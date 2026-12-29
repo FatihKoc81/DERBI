@@ -77,7 +77,9 @@ var run_t := 0.0                  # >0: savunma arkasına koşuda
 var run_goal := Vector3.ZERO
 var run_cd := 0.0
 var space_t := 0.0                # boş alan aramasının yenilenme sayacı
-var space_pt := Vector3.ZERO
+var space_pt := Vector3.ZERO       # Pas istasyonu veya dizilişe göre fark. space_rank ile eşleşir.
+var space_rank := -2
+var space_owner: Footballer
 var wants_ball := false           # pas istiyor (insan takımında başında işaret)
 var call_lbl: Label3D = null
 var ms := {}                      # maç istatistiği: pas, pas_ok, sut, isabet, kapma, kurtaris, faul
