@@ -52,6 +52,7 @@ var taktik_don := "main"      # TAKTİK sayfasından dönülecek yer
 var squad_team := -1
 var squad_view: Control
 var cur_page := "main"
+var accept_pending := false
 
 const FONT_BIG := 32
 
@@ -1166,6 +1167,21 @@ func _sec_liste() -> void:
 		_komsu(ub[i], ub[i - 1] if i > 0 else null, ub[i + 1] if i + 1 < ub.size() else geri, null, hb[0])
 	_komsu(geri, hb[hb.size() - 1], null, ub[sec_ulke], null)
 
+## Android may deliver Enter only as a logical key or collapse down/up into one frame.
+## Activate the focused control once on the real down event, independent of GUI-release timing.
+func _menu_accept(e: InputEvent) -> bool:
+	if e is InputEventKey:
+		return e.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] or e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
+	return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_A
+
+func _menu_accept_deferred(button: BaseButton, page: String) -> void:
+	accept_pending = false
+	if not is_instance_valid(button) or cur_page != page or not button.is_visible_in_tree() or button.disabled:
+		return
+	if (duo_panel and duo_panel.visible) or (updater and updater.is_open()) or (GS.local_two and cur_page == "teams"):
+		return
+	button.pressed.emit()
+
 func _input(e: InputEvent) -> void:
 	if GS.local_two and cur_page == "teams" and not (duo_panel and duo_panel.visible):
 		if e is InputEventJoypadButton or e is InputEventJoypadMotion:
@@ -1196,6 +1212,18 @@ func _input(e: InputEvent) -> void:
 		duo_back_guard = true
 		GS.save()
 		show_page("forma" if pages["plan"].visible else ("teams" if pages["forma"].visible else (taktik_don if pages["tactics"].visible else (sec_don if pages["sec"].visible else "main"))))
+		return
+	if not (updater and updater.is_open()) and not (GS.local_two and cur_page == "teams") and _menu_accept(e):
+		get_viewport().set_input_as_handled()
+		if e.is_pressed() and not e.is_echo() and not accept_pending:
+			var focused := get_viewport().gui_get_focus_owner()
+			if focused == null or not focused.is_visible_in_tree():
+				focused = pages[cur_page].get_meta("first") if pages[cur_page].has_meta("first") else null
+			if focused is BaseButton and not focused.disabled:
+				if GS.pad_audit_enabled:
+					print("DERBI_PAD_ACCEPT page=" + cur_page)
+				accept_pending = true
+				_menu_accept_deferred.call_deferred(focused, cur_page)
 		return
 	if e is InputEventScreenTouch or e is InputEventMouseButton:
 		sec_kolla = false

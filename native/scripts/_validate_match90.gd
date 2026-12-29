@@ -60,6 +60,49 @@ func _run() -> void:
 	m._gain(far)
 	check(m.stats.completed[0] == 1 and m.stats.passes[0] == 1, "count one pass")
 	check(m._pass_summary(0).contains("%100"), "half time success")
+	# Real ball-step while the release lock is still active: a short ground pass
+	# can be received, and the same release lock must not immunize it against defenders.
+	var completed_before: int = m.stats.completed[0]
+	var defender: Footballer = m.teams[1][4]
+	for q in m.players:
+		q.stun = 0.0
+		q.anim = "run"
+		q.touch_cd = 0.0
+		q.vel = Vector3.ZERO
+		q.position = Vector3(-45,0,30) if q.team == 0 else Vector3(50,0,31)
+	p.position = Vector3.ZERO
+	near.position = Vector3(1.5,0,0)
+	m.holder = null
+	m.last_touch = p
+	m.last_kicker = p
+	m.pass_target = near
+	m.pass_kind = "pass_ball"
+	m.offside_flag = null
+	m.shot_live = false
+	m.kick_lock = 0.25
+	m.ball.tut = 0.0
+	m.ball.hop = 0.0
+	m.ball.position = Vector3(0.5,Ball.R,0)
+	m.ball.vel = Vector3(9,0,0)
+	m.ball.spin = Vector3.ZERO
+	m._ball_update(1.0/60.0)
+	check(m.holder == near and m.kick_lock > 0.0 and m.stats.completed[0] == completed_before + 1, "short pass collected during kicker cooldown")
+	near.position = Vector3(8,0,0)
+	defender.position = Vector3(1.1,0,0)
+	m.holder = null
+	m.last_touch = p
+	m.last_kicker = p
+	m.pass_target = near
+	m.pass_kind = "pass_ball"
+	m.kick_lock = 0.25
+	m.ball.tut = 0.0
+	m.ball.hop = 0.0
+	m.ball.position = Vector3(0.5,Ball.R,0)
+	m.ball.vel = Vector3(9,0,0)
+	m.ball.spin = Vector3.ZERO
+	m._ball_update(1.0/60.0)
+	check(m.holder == defender and m.kick_lock > 0.0 and m.stats.completed[0] == completed_before + 1, "opponent can intercept live short pass")
+	defender.position = Vector3(50,0,31)
 	m.state = "play"
 	near.position = Vector3(34,0,-3)
 	p.position = Vector3(35,0,3)

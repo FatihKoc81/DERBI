@@ -3764,8 +3764,11 @@ func _ball_update(delta: float) -> void:
 	ball.bounced = 0.0
 	_frame_collisions()
 	_blocks()
-	# Kapma
-	if kick_lock > 0.0:
+	# Ground passes become live as soon as the ball leaves the kicking foot.
+	# Keep the original cooldown for shots, lobs and deflections; only the kicker is
+	# protected for an ordinary pass. Short receivers and opponents can play it.
+	var live_ground_pass := pass_target != null and last_touch != null and last_touch == last_kicker and pass_target.team == last_touch.team and pass_kind in ["pass_ball", "through_ball"] and not shot_live and ball.tut <= 0.0 and ball.position.y < 0.3
+	if kick_lock > 0.0 and not live_ground_pass:
 		return
 	# Boştaki topa en yakın oyuncu önce bakar (liste sırası değil): yoksa çekişmeli toplarda hep 1. takım kazanır.
 	var cands: Array = []
