@@ -5,6 +5,11 @@ adb shell getprop ro.product.cpu.abilist
 adb shell wm size 648x1440
 adb shell wm density 290
 adb shell settings put system screen_off_timeout 1800000
+# The disposable emulator has never acknowledged Android's immersive-mode tutorial.
+# That system overlay steals KEYCODE_ENTER from the game while the activity reports resumed.
+# Mark the emulator-only OS tutorial as read before any app launch; verify actual game focus.
+adb shell settings put secure immersive_mode_confirmations confirmed
+test "$(adb shell settings get secure immersive_mode_confirmations | tr -d '\r')" = confirmed
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb install DERBI-89.apk
@@ -58,7 +63,17 @@ wait_for_stage() {
 wait_for_stage "DERBI_PAD_MENU page=main"
 wait_for_stage "DERBI_PAD_TARGET page=main"
 sleep 8
-adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget|mImeInputTarget' | tee native-input-focus.log || true
+for i in $(seq 1 20); do
+  adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|mInputMethodTarget|mImeInputTarget' > native-input-focus.log || true
+  if grep -E "mCurrentFocus=.*$pkg" native-input-focus.log; then break; fi
+  sleep 1
+done
+cat native-input-focus.log
+if ! grep -E "mCurrentFocus=.*$pkg" native-input-focus.log; then
+  echo "ANDROID FOCUS BLOCKED: the actual game window is not focused"
+  adb exec-out screencap -p > native-match-focus-blocked.png
+  exit 1
+fi
 adb shell dumpsys input | grep -E 'FocusedApplication|FocusedWindow|KeyEvent|Input Device' | head -60 >> native-input-focus.log || true
 
 # Test a normal keyboard/game-controller route on the actual package, including Android
