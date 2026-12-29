@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(0xff10171e);
         page=vertical();page.setPadding(28,20,28,24);sc.addView(page);setContentView(sc);
         page.addView(label("Controller  •  Oyun kolu eşleme",30,teal));
-        page.addView(label("Android TV ve telefon  |  İç test 1.0.2  |  Ücretsiz, çevrimdışı",16,white));
+        page.addView(label("Android TV ve telefon  |  İç test 1.0.3  |  Ücretsiz, çevrimdışı",16,white));
         state=label("",19,teal);page.addView(state);
         devicesStatus=label("",18,white);page.addView(devicesStatus);
         page.addView(button("1. Erişilebilirlik ayarlarını aç",this::requestConsent));
@@ -60,6 +60,11 @@ public class MainActivity extends Activity {
             MapperService.cancelCapture("Görsel test başladı.");
             p.edit().putBoolean("enabled",false).apply();
             startActivity(new Intent(this,GamepadTestActivity.class));
+        }));
+        page.addView(button("USB ALICI HAM TESTİ",()->{
+            MapperService.cancelCapture("USB ham testi başladı.");
+            p.edit().putBoolean("enabled",false).apply();
+            startActivity(new Intent(this,UsbReceiverTestActivity.class));
         }));
         page.addView(button("3. Tuş tanıt ve görev ata",()->{
             if(!p.getBoolean("consent",false)){requestConsent();return;}
