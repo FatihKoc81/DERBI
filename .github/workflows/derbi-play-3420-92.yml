@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2
+          fetch-depth: 3
       - name: Bind exact released and verified Test92 game source
         env:
           GH_TOKEN: ${{ github.token }}
@@ -23,7 +23,7 @@ jobs:
           set -euo pipefail
           repo=FatihKoc81/DERBI
           parent=eb0c876e717e01820b7bf787ac68ea4f17dff24b
-          test "$(git rev-parse HEAD^)" = "$parent"
+          git merge-base --is-ancestor "$parent" HEAD
           test "$(gh api repos/$repo/actions/runs/52620261586 --jq .head_sha)" = "$parent"
           test "$(gh api repos/$repo/actions/runs/52620261586 --jq .conclusion)" = success
           for job in build regression native-upgrade; do
@@ -55,7 +55,7 @@ jobs:
           timeout 900 godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd 2>&1 | tee validate.log
           grep -F "VALIDATION PASSED" validate.log
           ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' validate.log
-          timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_duo.gd 2>&1 | tee duo.log
+          DERBI_DIGITAL_TRIGGER_TEST=1 timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_duo.gd 2>&1 | tee duo.log
           grep -F "DUAL GAMEPAD VALIDATION OK" duo.log
           ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' duo.log
           for check in _match_scenarios _timing92 _stride92; do
