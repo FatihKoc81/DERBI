@@ -134,7 +134,7 @@ if physical:
         assert "READY" in q.stdout.readline();return q
     def cmdpad(proc,line):
         proc.stdin.write(line+"\n");proc.stdin.flush();assert "OK" in proc.stdout.readline()
-    axes=start_pad("axes");buttons=None;virtual=None
+    axes=start_pad("axes");buttons=None;virtual=None;remote=None;auxiliary=None
     try:
       time.sleep(4)
       # Actual 1.0.1 single gamepad mapping exists before update; same signing identity.
@@ -147,25 +147,38 @@ if physical:
       uid=adb("shell","cmd","package","list","packages","-U",PKG).strip()
       adb("install","-r","qa/current/app.apk")
       assert uid==adb("shell","cmd","package","list","packages","-U",PKG).strip()
-      assert "versionCode=4" in adb("shell","dumpsys","package",PKG)
+      assert "versionCode=5" in adb("shell","dumpsys","package",PKG)
       assert PKG in secure();time.sleep(5);launch()
       activity=adb("shell","dumpsys","activity","activities")
       if not re.search(r"(mResumedActivity|topResumedActivity).*"+re.escape(PKG),activity):time.sleep(2);launch()
       h=wait("upgrade-kept-mapping","S304",90);assert has(h,"Ana sayfa") and has(h,"Eşleme kapalı")
-      print("PASS exact same-signer v1.0.2 → v1.0.3 update kept UID/grant/valid old mapping")
+      print("PASS exact same-signer v1.0.3 → v1.0.4 update kept UID/grant/valid old mapping")
       # Add two same VID/PID-name interfaces: one exposes axes, one buttons only.
-      buttons=start_pad("buttons");virtual=start_pad("search");time.sleep(4)
+      buttons=start_pad("buttons");virtual=start_pad("search");remote=start_pad("btremote");auxiliary=start_pad("auxiliary");time.sleep(4)
       inputs=adb("shell","dumpsys","input");(E/"dual-inputs.txt").write_text(inputs)
       assert inputs.count("USB Gamepad")>=2 and "Virtual Search Gamepad" in inputs
       h=wait("dual-ready","Erişilebilirlik açık");tap(h,"USB / Bluetooth kolunu seç")
       r=wait("dual-chooser","Yalnız gerçek oyun kolları")
       options=[n.get("text","") for n in r.iter("node") if "USB Gamepad • ID " in n.get("text","") and "VID 2064, PID 571" in n.get("text","")]
-      assert len(options)==2 and options[0]!=options[1] and not has(r,"Virtual Search Gamepad"),options
+      assert len(options)==2 and options[0]!=options[1] and not has(r,"Virtual Search Gamepad") and not has(r,"BT_RC833A_B1"),options
       ids=[int(re.search(r"ID (\d+)",x).group(1)) for x in options];assert len(set(ids))==2
       shot("dual-device-chooser")
       tap(r,options[1]);h=wait("second-device-selected","Bağlı oyun kolu: USB Gamepad • ID "+str(ids[1]));shot("second-device-selected")
       print("PASS same USB VID/PID entries preserve distinct runtime IDs; selected second, auxiliary Virtual Search excluded")
       r,node=open_visual(h);assert_face_pixel(node,"visual-neutral",(795,300),False)
+      # Focus real details control before receiving ambiguous gamepad inputs.
+      import shlex
+      cmdpad(remote,"tap 105")
+      o=adb("shell","am instrument -w -r -e focusText "+shlex.quote("Ham kodlar / ayrıntı")+" com.fatihkoc.controller.qaprobe/.UiProbe")
+      assert "INSTRUMENTATION_RESULT: focused=true" in o,o
+      def still_closed(name):
+          q=dump(name)
+          assert has(q,"Ham kodlar / ayrıntı") and not has(q,"Ayrıntıyı gizle"),ET.tostring(q)
+          assert any(n.get("text")=="Ham kodlar / ayrıntı" and n.get("focused")=="true" for n in q.iter("node")),ET.tostring(q)
+          return q
+      still_closed("details-focused")
+      cmdpad(auxiliary,"tap 28");still_closed("same-receiver-unknown-enter")
+      adb("shell","input","keyevent","66");still_closed("unidentified-enter")
       # Actual button presses update visual only in foreground, not the app's controls.
       cmdpad(buttons,"key 304 1");r,node=wait_visual("a-pressed","Aktif: A")
       aid=int(re.search(r"ID (\d+)",node.get("desc")).group(1));shot("visual-a-pressed")
@@ -173,25 +186,36 @@ if physical:
       cmdpad(buttons,"key 304 0");r,node=wait_visual("a-released","Aktif: Yok")
       shot("visual-a-released");assert_face_pixel(node,"visual-a-released",(795,300),False)
       tap(r,"Ham kodlar / ayrıntı");r=wait("raw-a-detail","DOWN • USB Gamepad");assert has(r,"UP • USB Gamepad") and has(r,"KEYCODE_BUTTON_A")
-      tap(r,"Ayrıntıyı gizle")
+      tap(r,"Ayrıntıyı gizle");still_closed("details-closed")
       # Generic ENTER must not highlight the standardized face A.
       cmdpad(buttons,"key 28 1");r,node=wait_visual("generic-enter","Aktif: Android / diğer giriş")
       shot("visual-other-key");assert_face_pixel(node,"visual-other-key",(795,300),False)
-      cmdpad(buttons,"key 28 0");wait_visual("generic-up","Aktif: Yok")
+      cmdpad(buttons,"key 28 0");wait_visual("generic-up","Aktif: Yok");still_closed("gamepad-enter-no-click")
       # Another real interface sends motion; it must not inherit the first key.
       cmdpad(axes,"axis 0 22000");r,node=wait_visual("left-axis","Aktif: Sol analog")
       xid=int(re.search(r"ID (\d+)",node.get("desc")).group(1));assert xid!=aid;shot("visual-left-stick")
       assert_face_pixel(node,"visual-left-stick",(795,300),False)
       cmdpad(axes,"axis 0 0");wait_visual("left-rest","Aktif: Yok")
       cmdpad(axes,"axis 2 22000");r,node=wait_visual("right-axis","Sağ analog");shot("visual-right-stick")
-      cmdpad(axes,"axis 2 0");wait_visual("right-rest","Aktif: Yok")
+      cmdpad(axes,"axis 2 0");wait_visual("right-rest","Aktif: Yok");still_closed("right-axis-no-focus")
       cmdpad(axes,"axis 16 1");r,node=wait_visual("dpad-right","Yön sağ");shot("visual-dpad")
       cmdpad(axes,"axis 16 0");wait_visual("dpad-rest","Aktif: Yok")
       print("PASS actual A DOWN/UP pixels, generic ENTER not A, another runtime source left/right analog + actual HAT dpad visual")
       # Verify an actual trigger axis when reported by Android fixture.
       cmdpad(axes,"axis 10 255");r,node=wait_visual("trigger","L2");shot("visual-trigger")
       cmdpad(axes,"axis 10 0");wait_visual("trigger-rest","Aktif: Yok")
-      tap(r,"Kapat");h=wait("main-after-visual","Eşleme kapalı")
+      # Verified exact TV remote still navigates controls and Back returns home.
+      cmdpad(remote,"tap 106");r=dump("remote-right")
+      assert any(n.get("text")=="Ana ekrana dön" and n.get("focused")=="true" for n in r.iter("node")),ET.tostring(r)
+      cmdpad(remote,"tap 105");still_closed("remote-left")
+      cmdpad(remote,"tap 28");r=wait("remote-details","Ayrıntıyı gizle")
+      assert has(r,"Son 16 oyun kolu tuş basımı") and has(r,"Kod 66") and has(r,"Tarama 28") and has(r,"Kaynak 0x"),ET.tostring(r)
+      shot("history-retained")
+      cmdpad(remote,"tap 158");h=wait("main-after-remote-back","GÖRSEL OYUN KOLU TESTİ")
+      print("PASS generic gamepad Enter, same-receiver keyboard-like Enter, unidentified Enter and right axis cannot navigate focused controls; exact Bluetooth TV remote navigates and returns home; numeric history retained")
+      r,node=open_visual(h);adb("shell","input","keyevent","3");time.sleep(2);launch()
+      h=wait("launcher-home-no-stale-test","GÖRSEL OYUN KOLU TESTİ");assert has(h,"Eşleme kapalı")
+      print("PASS Home then launcher re-entry does not re-open stale visual test")
       # Service one-event diagnostic uses exact device ID; no stored action.
       tap(h,"Hangi koldan geliyor? (atama yapmaz)");wait("all-test","Herhangi bir gerçek oyun kolunun tuşuna")
       cmdpad(buttons,"tap 310");h=wait("all-test-real","Sistem filtresi tuşu gördü")
@@ -199,19 +223,22 @@ if physical:
       shot("service-distinct-key")
       print("PASS all-gamepad single event identifies actual interface, no mapping enabled")
     finally:
-      for q in [axes,buttons,virtual]:
+      for q in [axes,buttons,virtual,remote,auxiliary]:
         if q is not None and q.poll() is None:
           q.stdin.write("quit\n");q.stdin.flush();q.wait(timeout=10)
 else:
     h=wait("tv-main","Erişilebilirlik açık");r,node=open_visual(h);shot("tv-visual-neutral")
     assert_face_pixel(node,"tv-visual-neutral",(795,300),False)
-    tap(r,"Kapat");h=wait("tv-main-return","Eşleme kapalı")
+    tap(r,"Ana ekrana dön");h=wait("tv-main-return","Eşleme kapalı")
     print("PASS exact native Android TV visual screen opens and no false highlights")
 # USB helper remains fail-closed without physical receiver (virtual uinput is not USB host).
 h=wait("before-usb-diagnostic","Erişilebilirlik açık")
 tap(h,"USB ALICI HAM TESTİ")
 r=wait("usb-safe-no-receiver","Uyumlu USB alıcı bulunamadı");assert has(r,"USB alıcı ham testi")
-shot("usb-safe-no-receiver");tap(r,"Geri");h=wait("usb-return","Eşleme kapalı")
+assert has(r,"USB Host özelliği:") and has(r,"Host tarafından görünen aygıt:") and has(r,"VID 2064/PID 571:"),ET.tostring(r)
+assert any("Android USB izni" in n.get("text","") and n.get("enabled")=="false" for n in r.iter("node")),ET.tostring(r)
+tap(r,"USB görünürlüğünü yenile");r=wait("usb-visible-read-only","Uyumlu USB alıcı bulunamadı")
+shot("usb-safe-no-receiver");tap(r,"Ana ekrana dön");h=wait("usb-return","Eşleme kapalı")
 print("PASS Android native USB diagnostic absent physical receiver, no auto permission or USB claim, normal mapping disabled")
 # Verify revocation via actual UI; scroll to privacy if needed.
 h=wait("before-revoke","Erişilebilirlik açık")
