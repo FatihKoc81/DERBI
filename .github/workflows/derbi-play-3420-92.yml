@@ -1,0 +1,192 @@
+name: DERBI Play 3.42.0 approved Test92 source AAB and native upgrade
+on:
+  push:
+    branches: [candidate/play-3420-92]
+    paths: ['.github/workflows/derbi-play-3420-92.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  play-build:
+    if: github.repository == 'FatihKoc81/DERBI' && github.ref == 'refs/heads/candidate/play-3420-92'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Bind exact released and verified Test92 game source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FatihKoc81/DERBI
+          parent=eb0c876e717e01820b7bf787ac68ea4f17dff24b
+          test "$(git rev-parse HEAD^)" = "$parent"
+          test "$(gh api repos/$repo/actions/runs/52620261586 --jq .head_sha)" = "$parent"
+          test "$(gh api repos/$repo/actions/runs/52620261586 --jq .conclusion)" = success
+          for job in build regression native-upgrade; do
+            test "$(gh api repos/$repo/actions/runs/52620261586/jobs | jq -r --arg job "$job" '.jobs[]|select(.name==$job)|.conclusion')" = success
+          done
+          test "$(gh api repos/$repo/releases/tags/derbi-test-3.42.0-v92 --jq .target_commitish)" = "$parent"
+          test "$(gh api repos/$repo/releases/tags/derbi-test-3.42.0-v92 --jq '.assets[]|select(.name=="DERBI-3.42.0-Test.apk")|.digest')" = "sha256:9be27e8f2504ebf167ccf76d64623c5ff1fd2f2ca18e776d0753bf7bacdcd396"
+          test "$(git diff --name-only "$parent" HEAD | sort | paste -sd, -)" = ".github/workflows/derbi-play-3420-92.yml,native/export_presets.cfg"
+          git show "$parent:native/export_presets.cfg" > "$RUNNER_TEMP/test92.cfg"
+          python - <<'PY'
+          from pathlib import Path
+          import os
+          old=Path(os.environ["RUNNER_TEMP"]+"/test92.cfg").read_text()
+          new=Path("native/export_presets.cfg").read_text()
+          assert old.count('version/code=80\nversion/name="3.40.0"')==1
+          assert new==old.replace('version/code=80\nversion/name="3.40.0"','version/code=92\nversion/name="3.42.0"')
+          PY
+          test "$(git hash-object native/build_android_aab.sh)" = f9a86f75bed651aa6d4af882ff39e681f119d73d
+          test "$(git hash-object native/tests/verify_match91_upgrade.sh)" = eabf68e80681ac07c65558f177388e72048c6fba
+      - name: Install exact Godot 4.5.1
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+      - name: Validate existing gameplay source and menu
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path native --quit
+          timeout 900 godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd 2>&1 | tee validate.log
+          grep -F "VALIDATION PASSED" validate.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' validate.log
+          timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_duo.gd 2>&1 | tee duo.log
+          grep -F "DUAL GAMEPAD VALIDATION OK" duo.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' duo.log
+          for check in _match_scenarios _timing92 _stride92; do
+            timeout 120 godot --headless --fixed-fps 60 --path native --script "res://scripts/$check.gd" 2>&1 | tee "$check.log"
+            grep -F '0 failed' "$check.log"
+            ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' "$check.log"
+          done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-36 platforms;android-35 build-tools;35.0.0"
+      - name: Export AAB only using existing enrolled Play signer
+        env:
+          DERBI_UPLOAD_KEYSTORE_B64: ${{ secrets.DERBI_UPLOAD_KEYSTORE_B64 }}
+          DERBI_UPLOAD_KEY_PASSWORD: ${{ secrets.DERBI_UPLOAD_KEY_PASSWORD }}
+        run: GODOT_BIN=godot native/build_android_aab.sh
+      - name: Independently validate exact Play package and enrolled cert
+        run: |
+          set -euo pipefail
+          AAB=DERBI-Play.aab
+          BT="$RUNNER_TEMP/bundletool.jar"
+          java -jar "$BT" validate --bundle="$AAB"
+          java -jar "$BT" dump manifest --bundle="$AAB" > manifest.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as E
+          r=E.parse('manifest.xml').getroot();a='{http://schemas.android.com/apk/res/android}';v=r.find('uses-sdk')
+          assert (r.get('package'),r.get(a+'versionCode'),r.get(a+'versionName'),v.get(a+'minSdkVersion'),v.get(a+'targetSdkVersion'))==('com.derbi.mobile','92','3.42.0','24','36')
+          p=[e.get(a+'name') for e in r.findall('uses-permission')]
+          assert 'android.permission.REQUEST_INSTALL_PACKAGES' not in p and 'android.permission.INTERNET' not in p,p
+          assert r.find('application').get(a+'debuggable')!='true'
+          print('Play manifest verified:',p)
+          PY
+          jarsigner -J-Duser.language=en -verify "$AAB" | tee jarsigner.log
+          grep -Fx 'jar verified.' jarsigner.log
+          keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$AAB" | grep -F '1D:68:1D:D3:80:B1:CE:0E:BD:33:7A:57:39:96:45:FE:F3:93:71:64:4C:53:33:7E:91:5C:E6:1D:D1:E3:A8:77'
+          mv "$AAB" DERBI-3.42.0-Play92.aab
+          sha256sum DERBI-3.42.0-Play92.aab | tee SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-3.42.0-Play92-SIGNED
+          path: |
+            DERBI-3.42.0-Play92.aab
+            SHA256SUMS
+            manifest.xml
+            validate.log
+            duo.log
+            _match_scenarios.log
+            _timing92.log
+            _stride92.log
+            jarsigner.log
+          if-no-files-found: error
+          retention-days: 7
+  native-play-upgrade:
+    needs: play-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-3.42.0-Play92-SIGNED
+          path: play92
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-3.40.3-Play83-SIGNED
+          run-id: 51962619361
+          github-token: ${{ github.token }}
+          repository: FatihKoc81/DERBI
+          path: play83
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact old and new Play bundles with same ephemeral emulator signer
+        run: |
+          set -euo pipefail
+          (cd play92;sha256sum -c SHA256SUMS)
+          echo '7e3202e0a9f4fe2009433628fd9dfc4209f234b3d59845eb739676add45cb5d5  play83/DERBI-3.40.3-Play83.aab' | sha256sum -c -
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          echo "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+          keytool -genkeypair -keystore "$RUNNER_TEMP/emulator.jks" -alias emulator -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable offline Android fixture' -storepass android -keypass android
+          for code in 83 92; do
+            if [ "$code" = 83 ]; then bundle=play83/DERBI-3.40.3-Play83.aab; else bundle=play92/DERBI-3.42.0-Play92.aab; fi
+            java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$bundle"
+            java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle="$bundle" --output="$RUNNER_TEMP/play$code.apks" --mode=universal --ks="$RUNNER_TEMP/emulator.jks" --ks-key-alias=emulator --ks-pass=pass:android --key-pass=pass:android
+            unzip -p "$RUNNER_TEMP/play$code.apks" universal.apk > "DERBI-$code.apk"
+          done
+          mv DERBI-92.apk DERBI-Test.apk
+          sed 's/pkg=com.derbi.mobile.test/pkg=com.derbi.mobile/' native/tests/verify_match91_upgrade.sh > "$RUNNER_TEMP/play92-upgrade.sh"
+          test "$(grep -c '^pkg=com.derbi.mobile$' "$RUNNER_TEMP/play92-upgrade.sh")" = 1
+      - name: Enable emulator KVM and host GLES
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+          Xvfb :99 -screen 0 2400x1080x24 +extension GLX +render -noreset >/tmp/derbi-xvfb.log 2>&1 &
+          sleep 2
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native in-place Play83 to Play92 update, normal input and real match
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: adb shell cmd connectivity airplane-mode enable || true; adb shell svc wifi disable || true; adb shell svc data disable || true; DERBI_PREVIOUS_CODE=83 DERBI_TARGET_CODE=92 bash "$RUNNER_TEMP/play92-upgrade.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Play92-native-evidence
+          path: |
+            native-match*.png
+            native-gamepad-plus.png
+            native-gamepad-plus.log
+            native-input-focus.log
+            native-key-routing.log
+            native-graphics-fresh.png
+            native-graphics-fresh.log
+          if-no-files-found: warn
+          retention-days: 7
