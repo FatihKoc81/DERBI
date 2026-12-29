@@ -10,13 +10,14 @@ import java.util.*;
 public class MainActivity extends Activity {
     SharedPreferences p; LinearLayout page, rows; TextView state, info, motion, devicesStatus;
     Handler h=new Handler(); String current=""; long nextDeviceRefresh=0;
+    final HashSet<String> foregroundHeld=new HashSet<>();
     // The learned event belongs to the service process, not to one Activity.
     // Do not reopen an old assignment when a mapped Home/Back recreates this UI.
     static long shown=0;
     final int teal=0xff37ead2, white=Color.WHITE;
     @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("map",MODE_PRIVATE);MapperService.repairLegacySelection(p);build();}
     @Override protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}
-    @Override protected void onPause(){MapperService.cancelCapture("Ekran kapandı ve tuş filtresinden olay alınmadı. TV kısayolu önce çalışmış olabilir; başka bir tuş deneyin.");h.removeCallbacks(tick);super.onPause();}
+    @Override protected void onPause(){foregroundHeld.clear();MapperService.cancelCapture("Ekran kapandı ve tuş filtresinden olay alınmadı. TV kısayolu önce çalışmış olabilir; başka bir tuş deneyin.");h.removeCallbacks(tick);super.onPause();}
     final Runnable tick=new Runnable(){public void run(){
         MapperService.expireCapture();
         long now=android.os.SystemClock.elapsedRealtime();
@@ -24,6 +25,9 @@ public class MainActivity extends Activity {
             nextDeviceRefresh=now+1000;
             if(MapperService.repairLegacySelection(p))refresh();
             updateDeviceStatus();
+            InputDevice selected=selectedGamepad();
+            String signature=selected==null?"":selected.getId()+":"+GamepadIdentity.profile(selected)+":"+GamepadIdentity.profileUnique(selected);
+            if(!signature.equals(current)){current=signature;refresh();}
         }
         boolean up=MapperService.isReady();
         boolean enabled=serviceEnabled();
@@ -32,8 +36,11 @@ public class MainActivity extends Activity {
         String access=up?"● Erişilebilirlik açık":enabled?"◌ Erişilebilirlik etkin, hizmet bağlanıyor":"○ Erişilebilirlik kapalı";
         String active=mapping&&consent?(up?"Eşleme açık":"Eşleme bekliyor"):"Eşleme kapalı";
         setTextIfChanged(state,access+"   |   "+active);
-        setTextIfChanged(info,MapperService.capturing()?(MapperService.learning?"Tanıtmak istediğiniz kol tuşuna bir kez basın.":"Test için kol tuşuna bir kez basın (10 saniye)."):(MapperService.captureStatus.isEmpty()?"Bir tuş tanıtın veya tuş testi yapın.":MapperService.captureStatus));
-        if(MapperService.learnedAt>shown){shown=MapperService.learnedAt;String id=MapperService.learnedId; if(!id.isEmpty()&&selectedGamepad()!=null)edit(id,MapperService.learnedLabel);}
+        setTextIfChanged(info,MapperService.capturing()?(MapperService.learning?"Tanıtmak istediğiniz seçili kol tuşuna bir kez basın.":MapperService.captureAll?"Herhangi bir gerçek oyun kolunun tuşuna basın (10 saniye).":"Test için seçili kol tuşuna bir kez basın (10 saniye)."):(MapperService.captureStatus.isEmpty()?"Bir tuş tanıtın veya tuş testi yapın.":MapperService.captureStatus));
+        if(MapperService.learnedAt>shown){
+            shown=MapperService.learnedAt;String id=MapperService.learnedId;InputDevice chosen=selectedGamepad();
+            if(!id.isEmpty()&&chosen!=null&&chosen.getId()==MapperService.learnedDeviceId&&GamepadIdentity.profileUnique(chosen))edit(id,MapperService.learnedLabel);
+        }
         h.postDelayed(this,350);
     }};
     void setTextIfChanged(TextView t,String s){if(!s.contentEquals(t.getText()))t.setText(s);}
@@ -44,29 +51,43 @@ public class MainActivity extends Activity {
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(0xff10171e);
         page=vertical();page.setPadding(28,20,28,24);sc.addView(page);setContentView(sc);
         page.addView(label("Controller  •  Oyun kolu eşleme",30,teal));
-        page.addView(label("Android TV ve telefon  |  İç test 1.0.1  |  Ücretsiz, çevrimdışı",16,white));
+        page.addView(label("Android TV ve telefon  |  İç test 1.0.2  |  Ücretsiz, çevrimdışı",16,white));
         state=label("",19,teal);page.addView(state);
         devicesStatus=label("",18,white);page.addView(devicesStatus);
         page.addView(button("1. Erişilebilirlik ayarlarını aç",this::requestConsent));
         page.addView(button("2. USB / Bluetooth kolunu seç",this::choose));
+        page.addView(button("GÖRSEL OYUN KOLU TESTİ",()->{
+            MapperService.cancelCapture("Görsel test başladı.");
+            p.edit().putBoolean("enabled",false).apply();
+            startActivity(new Intent(this,GamepadTestActivity.class));
+        }));
         page.addView(button("3. Tuş tanıt ve görev ata",()->{
             if(!p.getBoolean("consent",false)){requestConsent();return;}
             if(!MapperService.isReady()){msg(serviceEnabled()?"Hizmet henüz bağlanmadı. Biraz bekleyin.":"Önce Controller erişilebilirlik hizmetini etkinleştirin.");return;}
             if(!ensureConnectedGamepad()){return;}
-            MapperService.beginCapture(true);info.setText("Koldaki tuşa basın. Normal kumandayı kullanabilirsiniz.");
+            InputDevice chosen=selectedGamepad();
+            if(!GamepadIdentity.profileUnique(chosen)){msg("Aynı kimlik ve özellikli iki cihaz var. Kalıcı atama için birini ayırın.");return;}
+            MapperService.beginCapture(true,chosen,false);info.setText("Yalnız seçili Android ID'den gelen tuş tanıtılır.");
         }));
         page.addView(button("Tuş testi (atama yapmaz)",()->{
             if(!p.getBoolean("consent",false)){requestConsent();return;}
             if(!MapperService.isReady()){msg("Önce Android erişilebilirlik hizmetini açın.");return;}
             if(!ensureConnectedGamepad()){return;}
-            MapperService.beginCapture(false);
-            info.setText("10 saniye içinde denemek istediğiniz tuşa basın.");
+            MapperService.beginCapture(false,selectedGamepad(),false);
+            info.setText("10 saniye içinde seçili koldaki tuşa basın.");
         }));
-        page.addView(button("Eşlemeyi AÇ / KAPAT",()->{boolean v=!p.getBoolean("enabled",false);if(v&&!p.getBoolean("consent",false)){requestConsent();return;}if(v&&!ensureConnectedGamepad()){return;}p.edit().putBoolean("enabled",v).apply();msg(v?"Eşleme açık":"Eşleme kapalı");}));
+        page.addView(button("Hangi koldan geliyor? (atama yapmaz)",()->{
+            if(!p.getBoolean("consent",false)){requestConsent();return;}
+            if(!MapperService.isReady()){msg("Önce Android erişilebilirlik hizmetini açın.");return;}
+            if(connectedGamepads().isEmpty()){choose();return;}
+            MapperService.beginCapture(false,null,true);
+            info.setText("Bir oyun kolu tuşuna basın. Gerçek Android ID ve tuş kodu gösterilir; görev atanmaz.");
+        }));
+        page.addView(button("Eşlemeyi AÇ / KAPAT",()->{boolean v=!p.getBoolean("enabled",false);if(v&&!p.getBoolean("consent",false)){requestConsent();return;}if(v&&!ensureConnectedGamepad()){return;}if(v&&!GamepadIdentity.profileUnique(selectedGamepad())){msg("Aynı kimlikli cihazlar güvenle ayrıştırılamıyor.");return;}p.edit().putBoolean("enabled",v).apply();msg(v?"Eşleme açık":"Eşleme kapalı");}));
         info=label("Bir tuş tanıtın.",18,teal);page.addView(info);
-        motion=label("Joystick: kolunuzu hareket ettirin; algılanan cihazın adı burada gösterilir.",16,white);page.addView(motion);
+        motion=label("Joystick: kolu veya L2/R2 tetiğini hareket ettirin. Android ID ve eksenler ön planda gösterilir.",16,white);page.addView(motion);
         page.addView(label("Tuş atamaları",22,white));rows=vertical();page.addView(rows);
-        page.addView(button("Tüm atamaları temizle",()->new AlertDialog.Builder(this).setMessage("Seçili kolun tüm eşlemeleri silinsin mi?").setNegativeButton("Vazgeç",null).setPositiveButton("Sil",(d,w)->{String prefix="map:"+p.getString("device","")+":";SharedPreferences.Editor ed=p.edit();for(String k:p.getAll().keySet())if(k.startsWith(prefix))ed.remove(k);ed.putBoolean("enabled",false).apply();refresh();}).show()));
+        page.addView(button("Tüm atamaları temizle",()->new AlertDialog.Builder(this).setMessage("Seçili kolun tüm eşlemeleri silinsin mi?").setNegativeButton("Vazgeç",null).setPositiveButton("Sil",(d,w)->{InputDevice selected=selectedGamepad();if(selected==null||!GamepadIdentity.profileUnique(selected)){msg("Önce ayırt edilebilen bağlı bir kol seçin.");return;}GamepadIdentity.clearMappings(p,selected);refresh();}).show()));
         page.addView(button("Gizlilik ve izinleri geri çek",this::privacy));
         page.addView(label("TV kısayolu kontrolü: X / A tuşları Netflix veya YouTube açıyorsa önce Tuş testi kullanın. Sistem filtresi olayı hiç görmezse Controller bu tuşu güvenli Android API’leriyle engelleyemez. Kolun alternatif tuşlarını veya varsa kendi Android/gamepad modunu kullanın.",15,0xffe0aa69));
         page.addView(label("DİKKAT: Seçtiğiniz cihazlarda yalnız atanmış tuşlar eşlenir. İkinci kolu da seçip tanıtabilirsiniz; diğer kumandalar değişmez. 290 ile 291 gibi aynı fiziksel kodu gönderen hareketler ayrıştırılamaz. Android 12'de analog eksenlerin sistem geneline yeniden atanması desteklenmez; Tamam, odaklanmış erişilebilir öğeye tıklar. Oyun motoruna tuş aktarımı henüz yok; normal tuşları normal bırakın.",15,0xffb8c7d2));
@@ -74,8 +95,7 @@ public class MainActivity extends Activity {
     }
 
     InputDevice selectedGamepad(){
-        InputDevice d=MapperService.findDevice(p.getString("device",""));
-        return MapperService.allowedDevice(d)?d:null;
+        return GamepadIdentity.selected(p);
     }
     ArrayList<InputDevice> connectedGamepads(){
         ArrayList<InputDevice> result=new ArrayList<>();
@@ -87,7 +107,8 @@ public class MainActivity extends Activity {
         result.sort((a,b)->{
             int ar=a.supportsSource(InputDevice.SOURCE_JOYSTICK)?0:1;
             int br=b.supportsSource(InputDevice.SOURCE_JOYSTICK)?0:1;
-            return ar!=br?Integer.compare(ar,br):a.getName().compareToIgnoreCase(b.getName());
+            if(ar!=br)return Integer.compare(ar,br);
+            int names=a.getName().compareToIgnoreCase(b.getName());return names!=0?names:Integer.compare(a.getId(),b.getId());
         });
         return result;
     }
@@ -95,11 +116,12 @@ public class MainActivity extends Activity {
         ArrayList<InputDevice> list=connectedGamepads();
         InputDevice selected=selectedGamepad();
         String text;
-        if(selected!=null)text="Bağlı oyun kolu: "+selected.getName()+" • "+MapperService.capabilities(selected);
-        else if(list.size()==1)text="1 oyun kolu bulundu: "+list.get(0).getName()+" • 2. düğmeyle seçin.";
-        else if(list.size()>1)text=list.size()+" oyun kolu bulundu • 2. düğmeyle gerçek kolunuzu seçin.";
+        if(selected!=null)text="Bağlı oyun kolu: "+GamepadIdentity.runtimeLabel(selected)+" • "+MapperService.capabilities(selected)+" • "+GamepadIdentity.axesLabel(selected);
+        else if(list.size()==1)text="1 oyun kolu bulundu: "+GamepadIdentity.runtimeLabel(list.get(0))+" • 2. düğmeyle seçin.";
+        else if(list.size()>1)text=list.size()+" oyun kolu/giriş bulundu • 2. düğmeyle ID'yi seçin; Hangi koldan geliyor? ile test edin.";
         else text="Bağlı oyun kolu bulunamadı • Bluetooth/USB bağlantısını ve kol modunu kontrol edin.";
-        if(selected==null&&!p.getString("device","").isEmpty())text+=" Seçili kol şu an bağlı değil.";
+        if(selected==null&&!p.getString("device","").isEmpty())text+=" Eski seçim bağlı değil veya iki aynı kimlik ayırt edilemiyor.";
+        if(selected!=null&&!GamepadIdentity.profileUnique(selected))text+=" • Kalıcı atama için birini ayırın.";
         setTextIfChanged(devicesStatus,text);
     }
     boolean ensureConnectedGamepad(){
@@ -111,7 +133,7 @@ public class MainActivity extends Activity {
     void requestConsent(){
         if(p.getBoolean("consent",false)){openAccessibilitySettings();return;}
         new AlertDialog.Builder(this).setTitle("Controller • Erişilebilirlik izni")
-            .setMessage("Controller, siz uygulamada olmasanız bile seçtiğiniz oyun kolunun tuş kodlarını algılamak, atanmış kısayolu engellemek ve sizin belirlediğiniz Geri / Ana Sayfa / Tamam gibi işlemleri gerçekleştirmek için Android Erişilebilirlik hizmetini kullanır. Tamam ataması, o anda odaklanmış erişilebilir öğeyi tıklamak için ekran öğesini geçici olarak inceler. Ekran metinleri, şifreler ve tuş geçmişi kaydedilmez. Yalnız sizin seçtiğiniz tuş atamaları cihazda saklanır; internet erişimi, veri aktarımı, reklam ve analiz yoktur. Onay vermezseniz genel eşleme çalışmaz. İzni uygulamadan veya Android ayarlarından istediğiniz an geri çekebilirsiniz.")
+            .setMessage("Controller, siz uygulamada olmasanız bile seçtiğiniz oyun kolunun tuş kodlarını algılamak, atanmış kısayolu engellemek ve sizin belirlediğiniz Geri / Ana Sayfa / Tamam gibi işlemleri gerçekleştirmek için Android Erişilebilirlik hizmetini kullanır. Hangi koldan geliyor? testi yalnız siz başlattığınızda bağlı gerçek oyun kollarından tek tuşu geçici olarak gösterir; atama yapmaz. Tamam ataması, o anda odaklanmış erişilebilir öğeyi tıklamak için ekran öğesini geçici olarak inceler. Ekran metinleri, şifreler ve tuş geçmişi kaydedilmez. Yalnız sizin seçtiğiniz tuş atamaları cihazda saklanır; internet erişimi, veri aktarımı, reklam ve analiz yoktur. Onay vermezseniz genel eşleme çalışmaz. İzni uygulamadan veya Android ayarlarından istediğiniz an geri çekebilirsiniz.")
             .setNegativeButton("Şimdi değil",(d,w)->{})
             .setPositiveButton("Kabul et ve ayarları aç",(d,w)->{p.edit().putBoolean("consent",true).apply();openAccessibilitySettings();})
             .show();
@@ -165,54 +187,55 @@ public class MainActivity extends Activity {
                 .setMessage("TV'nin IR alıcısı, kumandası ve normal klavyesi oyun kolu değildir. Kolun USB/Bluetooth bağlantısını ve Android / Gamepad modunu kontrol edin; bağladıktan sonra tekrar deneyin.")
                 .setPositiveButton("Tamam",null).show();return;
         }
-        for(InputDevice d:devs)names.add(d.getName()+"  •  "+MapperService.capabilities(d)+"  (VID "+d.getVendorId()+", PID "+d.getProductId()+")");
+        for(InputDevice d:devs)names.add(GamepadIdentity.runtimeLabel(d)+" • "+MapperService.capabilities(d)+" • "+GamepadIdentity.axesLabel(d)+" (VID "+d.getVendorId()+", PID "+d.getProductId()+")");
         new AlertDialog.Builder(this).setTitle("Yalnız gerçek oyun kolları").setItems(names.toArray(new String[0]),(dlg,i)->{
-            InputDevice d=MapperService.findDevice(devs.get(i).getDescriptor());
-            if(!MapperService.allowedDevice(d)){msg("Kol bağlantısı kesildi. Yeniden bağlayın.");updateDeviceStatus();return;}
-            p.edit().putString("device",d.getDescriptor()).putString("name",d.getName()).apply();
+            InputDevice requested=devs.get(i),d=InputDevice.getDevice(requested.getId());
+            if(!MapperService.allowedDevice(d)||!GamepadIdentity.sameRuntime(requested,d)){msg("Kol bağlantısı değişti. Yeniden seçin.");updateDeviceStatus();return;}
+            GamepadIdentity.select(p,d);
             MapperService.cancelCapture("Yeni kol seçildi.");
-            MapperService.captureStatus="Seçili kol: "+d.getName()+". Önce Tuş testi (atama yapmaz) düğmesine basın.";
-            refresh();updateDeviceStatus();msg(d.getName()+" seçildi. Önce tuş testi yapın.");
+            MapperService.captureStatus="Seçili kol: "+GamepadIdentity.runtimeLabel(d)+". Önce Tuş testi (atama yapmaz) düğmesine basın.";
+            refresh();updateDeviceStatus();msg(GamepadIdentity.runtimeLabel(d)+" seçildi.");
         }).setNegativeButton("Vazgeç",null).show();
     }
     void edit(String id,String desc){
-        int from=p.getInt(MapperService.row(p.getString("device",""),id),0);
+        final InputDevice target=selectedGamepad();
+        if(target==null||!GamepadIdentity.profileUnique(target)){msg("Önce ayırt edilebilen bağlı kolu seçin.");return;}
+        int from=GamepadIdentity.mappingAction(p,target,id);
         ArrayList<String> a=new ArrayList<>(Arrays.asList(MapperService.ACTIONS));if(Build.VERSION.SDK_INT<33)a.subList(9,a.size()).clear();
         new AlertDialog.Builder(this).setTitle(desc+"\nGörev seçin").setSingleChoiceItems(a.toArray(new String[0]),from,(d,w)->{
-            p.edit().putInt(MapperService.row(p.getString("device",""),id),w).apply();d.dismiss();refresh();msg(id+" → "+MapperService.ACTIONS[w]);
+            InputDevice actual=selectedGamepad();
+            if(!GamepadIdentity.sameRuntime(target,actual)||!GamepadIdentity.profileUnique(actual)){d.dismiss();msg("Kol seçimi değişti; yeniden tanıtın.");return;}
+            p.edit().putInt(GamepadIdentity.mapPrefix(actual)+id,w).apply();d.dismiss();refresh();msg(id+" → "+MapperService.ACTIONS[w]);
         }).setNegativeButton("Vazgeç",null).show();
     }
     void refresh(){
-        rows.removeAllViews();rows.addView(label("Seçili kol: "+p.getString("name","Seçilmedi"),18,teal));
-        String prefix="map:"+p.getString("device","")+":";TreeMap<String,Integer> all=new TreeMap<>();
-        for(Map.Entry<String,?> e:p.getAll().entrySet())if(e.getKey().startsWith(prefix)&&e.getValue() instanceof Integer)all.put(e.getKey().substring(prefix.length()),(Integer)e.getValue());
+        rows.removeAllViews();InputDevice d=selectedGamepad();
+        rows.addView(label("Seçili kol: "+(d==null?p.getString("name","Seçilmedi"):GamepadIdentity.runtimeLabel(d)),18,teal));
+        if(d==null&&!p.getString("device","").isEmpty()){rows.addView(label("Bağlantı veya seçim doğrulanmadı; kayıtlı atamalar korunuyor.",16,white));return;}
+        if(d!=null&&!GamepadIdentity.profileUnique(d)){rows.addView(label("Aynı kimlik ve özellikli iki cihaz; güvenli kalıcı atama yok.",16,white));return;}
+        TreeMap<String,Integer> all=d==null?new TreeMap<>():GamepadIdentity.mappings(p,d);
         for(Map.Entry<String,Integer> e:all.entrySet()){String id=e.getKey();int n=e.getValue();if(n>=0&&n<MapperService.ACTIONS.length)rows.addView(button(id+"  →  "+MapperService.ACTIONS[n],()->edit(id,id)));}
         if(all.isEmpty())rows.addView(label("Henüz atama yok.",16,white));
     }
     void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
     // Foreground events are not proof that Android grants global interception.
     @Override public boolean dispatchKeyEvent(KeyEvent e){
-        InputDevice d=e.getDevice();
-        if(MapperService.capturing()&&e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0
-              &&MapperService.allowedDevice(d)&&p.getString("device","").equals(MapperService.descriptor(d))){
+        String key=e.getDeviceId()+":"+MapperService.key(e);
+        if(e.getAction()==KeyEvent.ACTION_UP&&foregroundHeld.remove(key))return true;
+        if(foregroundHeld.contains(key))return true;
+        if(p.getBoolean("consent",false)&&MapperService.acceptsCapture(p,e)){
             MapperService.cancelCapture("Yalnız uygulama içinde alındı: "+MapperService.describe(e)+". Sistem genelinde eşleme doğrulanmadı; atama kaydedilmedi.");
-            return true;
+            foregroundHeld.add(key);return true;
         }
         return super.dispatchKeyEvent(e);
     }
     @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e){
         if((e.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK&&e.getAction()==MotionEvent.ACTION_MOVE){
             InputDevice d=e.getDevice();if(!MapperService.allowedDevice(d))return super.dispatchGenericMotionEvent(e);
-            boolean selected=p.getString("device","").equals(d.getDescriptor());
-            StringBuilder b=new StringBuilder("Joystick: "+d.getName());
-            if(!selected)b.append(" • Seçili değil! 2. düğmeyle bu kolu seçin.");
-            else{
-                b.append(" • ");
-                for(InputDevice.MotionRange r:d.getMotionRanges()){
-                    int axis=r.getAxis();if((r.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK)
-                        b.append(MotionEvent.axisToString(axis)).append("=").append(String.format(java.util.Locale.US,"%.2f",e.getAxisValue(axis))).append("  ");
-                }
-            }
+            InputDevice chosen=selectedGamepad();
+            boolean selected=chosen!=null&&chosen.getId()==d.getId();
+            StringBuilder b=new StringBuilder("Hareket algılandı: "+GamepadIdentity.runtimeLabel(d)+(selected?" • Seçili":" • Diğer giriş"));
+            b.append(" • GÖRSEL OYUN KOLU TESTİ ile kontrol edin.");
             motion.setText(b.toString());return true;
         }return super.dispatchGenericMotionEvent(e);
     }

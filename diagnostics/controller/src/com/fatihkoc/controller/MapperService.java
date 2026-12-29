@@ -10,22 +10,33 @@ import java.util.*;
 public class MapperService extends AccessibilityService {
     static volatile MapperService instance;
     static boolean isReady(){return instance!=null;}
-    static volatile boolean learning=false, diagnostic=false;
+    static volatile boolean learning=false, diagnostic=false, captureAll=false;
+    static volatile int captureDeviceId=-1, learnedDeviceId=-1;
     static volatile long captureUntil=0;
     static volatile String captureStatus="";
     static boolean capturing(){return (learning||diagnostic)&&android.os.SystemClock.elapsedRealtime()<captureUntil;}
-    static void beginCapture(boolean learn){
-        last=""; captureStatus=""; learning=learn; diagnostic=!learn;
+    static void beginCapture(boolean learn,InputDevice d,boolean all){
+        last=""; captureStatus=""; learning=learn; diagnostic=!learn;captureAll=all&&!learn;
+        captureDeviceId=d==null?-1:d.getId();
         captureUntil=android.os.SystemClock.elapsedRealtime()+10000;
+    }
+    static boolean acceptsCapture(SharedPreferences p,KeyEvent e){
+        if(!capturing()||e.getAction()!=KeyEvent.ACTION_DOWN||e.getRepeatCount()!=0||!allowedDevice(e.getDevice()))return false;
+        if(captureAll&&diagnostic)return true;
+        InputDevice selected=GamepadIdentity.selected(p);
+        return selected!=null&&selected.getId()==captureDeviceId&&e.getDeviceId()==captureDeviceId;
     }
     static void cancelCapture(String reason){
         if(learning||diagnostic)captureStatus=reason;
-        learning=false;diagnostic=false;
+        learning=false;diagnostic=false;captureAll=false;captureDeviceId=-1;
     }
     static void expireCapture(){
         if((learning||diagnostic)&&!capturing())cancelCapture("10 saniyede tuş olayı alınmadı. TV bu kısayolu Android'den önce işliyor olabilir. Başka bir tuşu deneyin.");
     }
-    static String describe(KeyEvent e){return "Kod: "+e.getScanCode()+"   Android: "+e.getKeyCode()+" ("+KeyEvent.keyCodeToString(e.getKeyCode())+")";}
+    static String describe(KeyEvent e){
+        InputDevice d=e.getDevice();
+        return (d==null?"":GamepadIdentity.runtimeLabel(d)+" • ")+"Kod: "+e.getScanCode()+"   Android: "+e.getKeyCode()+" ("+KeyEvent.keyCodeToString(e.getKeyCode())+") • Kaynak 0x"+Integer.toHexString(e.getSource());
+    }
 
     static volatile String last="", learnedId="", learnedLabel="";
     static volatile long learnedAt=0;
@@ -37,7 +48,7 @@ public class MapperService extends AccessibilityService {
     static String row(String d,String key){return "map:"+d+":"+key;}
     static boolean receiverName(String raw){
         String n=raw==null?"":raw.toLowerCase(java.util.Locale.ROOT);
-        return n.contains("ir receiver")||n.contains("infrared receiver")||n.contains("ir remote")||n.contains("infrared remote");
+        return n.contains("ir receiver")||n.contains("infrared receiver")||n.contains("ir remote")||n.contains("infrared remote")||n.contains("virtual search gamepad");
     }
     static boolean physical(InputDevice d){return d!=null&&!d.isVirtual()&&d.getId()>=0;}
     // Real controller capability, not merely a physical Android input device.
@@ -58,25 +69,29 @@ public class MapperService extends AccessibilityService {
         if(d.supportsSource(InputDevice.SOURCE_JOYSTICK))return "Joystick";
         return "Oyun tuşları";
     }
-    static InputDevice findDevice(String descriptor){
-        if(descriptor==null||descriptor.isEmpty())return null;
-        for(int id:InputDevice.getDeviceIds()){
-            InputDevice d=InputDevice.getDevice(id);
-            if(d!=null&&descriptor.equals(d.getDescriptor()))return d;
-        }
-        return null;
-    }
-    // 1.0.0 could persist a TV IR receiver. Reset only that invalid selection.
-    // Valid saved gamepad assignments, consent and disconnected-device choices stay intact.
+    // Migrate only actually invalid or ambiguous legacy selections; never map a TV receiver.
     static boolean repairLegacySelection(SharedPreferences p){
+        GamepadIdentity.noteAmbiguities(p);
         String id=p.getString("device","");
         if(id.isEmpty())return false;
-        InputDevice d=findDevice(id);
-        if(!receiverName(p.getString("name",""))&&(d==null||allowedDevice(d)))return false;
-        p.edit().remove("device").remove("name").putBoolean("enabled",false).apply();
-        cancelCapture("TV kumandası alıcısı oyun kolu değildir. 2. düğmeyle gerçek oyun kolunuzu seçin.");
-        captureStatus="TV kumandası alıcısı oyun kolu değildir. 2. düğmeyle gerçek oyun kolunuzu seçin.";
-        return true;
+        boolean seen=false,valid=false;
+        for(int did:InputDevice.getDeviceIds()){
+            InputDevice d=InputDevice.getDevice(did);
+            if(d!=null&&id.equals(d.getDescriptor())){seen=true;if(allowedDevice(d))valid=true;}
+        }
+        if(receiverName(p.getString("name",""))||(seen&&!valid)){
+            p.edit().remove("device").remove("name").remove("profile").putBoolean("enabled",false).apply();
+            GamepadIdentity.forgetRuntime();
+            cancelCapture("TV kumandası alıcısı veya sanal arama cihazı oyun kolu değildir. Gerçek kolunuzu seçin.");
+            captureStatus="TV kumandası alıcısı veya sanal arama cihazı oyun kolu değildir. Gerçek kolunuzu seçin.";
+            return true;
+        }
+        if(p.getString("profile","").isEmpty()&&GamepadIdentity.descriptorCount(id)>1&&p.getBoolean("enabled",false)){
+            p.edit().putBoolean("enabled",false).apply();
+            captureStatus="Birden fazla aynı cihaz kimliği var. 2. düğmeyle doğru Android girişini seçin.";
+            return true;
+        }
+        return false;
     }
     @Override public void onServiceConnected(){
         super.onServiceConnected();
@@ -106,22 +121,22 @@ public class MapperService extends AccessibilityService {
         // An already-consumed down must always consume its matching up.
         if(e.getAction()==KeyEvent.ACTION_UP&&held.remove(full))return true;
         if(!allowedDevice(d))return false;
-        String desc=descriptor(d);
         if(!p.getBoolean("consent",false))return false;
-        String selected=p.getString("device","");
         if(e.getAction()!=KeyEvent.ACTION_DOWN)return false;
         if(held.contains(full))return true;
         expireCapture();
-        if(capturing()&&selected.equals(desc)&&e.getRepeatCount()==0){
+        if(capturing()){
+            if(!acceptsCapture(p,e))return false; // no stored action while identifying device
             last=describe(e);
-            boolean assign=learning;
+            boolean assign=learning&&GamepadIdentity.profileUnique(d);
             captureStatus="Sistem filtresi tuşu gördü: "+last;
-            learning=false;diagnostic=false;
-            if(assign){learnedId=id;learnedLabel=last;learnedAt=android.os.SystemClock.elapsedRealtime();}
+            if(learning&&!assign)captureStatus+=" • Aynı kimlik ve özellikli iki cihaz; kalıcı atama yapılmadı.";
+            learning=false;diagnostic=false;captureAll=false;captureDeviceId=-1;
+            if(assign){learnedId=id;learnedLabel=last;learnedDeviceId=d.getId();learnedAt=android.os.SystemClock.elapsedRealtime();}
             held.add(full);return true;
         }
         if(!p.getBoolean("enabled",false))return false;
-        int action=p.getInt(row(desc,id),0);
+        int action=GamepadIdentity.mappingAction(p,d,id);
         if(action<=0||action>=ACTIONS.length)return false;
         held.add(full);
         if(e.getRepeatCount()==0)doAction(action);

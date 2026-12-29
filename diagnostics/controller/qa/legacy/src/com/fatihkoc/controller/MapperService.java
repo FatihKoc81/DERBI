@@ -35,10 +35,53 @@ public class MapperService extends AccessibilityService {
     public static String key(KeyEvent e){ return e.getScanCode()!=0?"S"+e.getScanCode():"K"+e.getKeyCode(); }
     static String descriptor(InputDevice d){return d==null?"":d.getDescriptor();}
     static String row(String d,String key){return "map:"+d+":"+key;}
-    static boolean allowedDevice(InputDevice d){return d!=null&&!d.isVirtual()&&d.getId()>=0;}
+    static boolean receiverName(String raw){
+        String n=raw==null?"":raw.toLowerCase(java.util.Locale.ROOT);
+        return n.contains("ir receiver")||n.contains("infrared receiver")||n.contains("ir remote")||n.contains("infrared remote");
+    }
+    static boolean physical(InputDevice d){return d!=null&&!d.isVirtual()&&d.getId()>=0;}
+    // Real controller capability, not merely a physical Android input device.
+    // An IR TV receiver, ordinary keyboard or D-pad-only remote is not safe to remap.
+    static boolean allowedDevice(InputDevice d){
+        if(!physical(d)||receiverName(d.getName()))return false;
+        if(d.supportsSource(InputDevice.SOURCE_GAMEPAD)||d.supportsSource(InputDevice.SOURCE_JOYSTICK))return true;
+        try {
+            boolean[] gameKeys=d.hasKeys(KeyEvent.KEYCODE_BUTTON_A,KeyEvent.KEYCODE_BUTTON_B,KeyEvent.KEYCODE_BUTTON_X,KeyEvent.KEYCODE_BUTTON_Y,
+                KeyEvent.KEYCODE_BUTTON_L1,KeyEvent.KEYCODE_BUTTON_R1,KeyEvent.KEYCODE_BUTTON_START,KeyEvent.KEYCODE_BUTTON_SELECT);
+            int n=0;for(boolean yes:gameKeys)if(yes)n++;
+            return n>=2;
+        }catch(RuntimeException ignored){return false;}
+    }
+    static String capabilities(InputDevice d){
+        if(d.supportsSource(InputDevice.SOURCE_GAMEPAD)&&d.supportsSource(InputDevice.SOURCE_JOYSTICK))return "Gamepad + joystick";
+        if(d.supportsSource(InputDevice.SOURCE_GAMEPAD))return "Gamepad";
+        if(d.supportsSource(InputDevice.SOURCE_JOYSTICK))return "Joystick";
+        return "Oyun tuşları";
+    }
+    static InputDevice findDevice(String descriptor){
+        if(descriptor==null||descriptor.isEmpty())return null;
+        for(int id:InputDevice.getDeviceIds()){
+            InputDevice d=InputDevice.getDevice(id);
+            if(d!=null&&descriptor.equals(d.getDescriptor()))return d;
+        }
+        return null;
+    }
+    // 1.0.0 could persist a TV IR receiver. Reset only that invalid selection.
+    // Valid saved gamepad assignments, consent and disconnected-device choices stay intact.
+    static boolean repairLegacySelection(SharedPreferences p){
+        String id=p.getString("device","");
+        if(id.isEmpty())return false;
+        InputDevice d=findDevice(id);
+        if(!receiverName(p.getString("name",""))&&(d==null||allowedDevice(d)))return false;
+        p.edit().remove("device").remove("name").putBoolean("enabled",false).apply();
+        cancelCapture("TV kumandası alıcısı oyun kolu değildir. 2. düğmeyle gerçek oyun kolunuzu seçin.");
+        captureStatus="TV kumandası alıcısı oyun kolu değildir. 2. düğmeyle gerçek oyun kolunuzu seçin.";
+        return true;
+    }
     @Override public void onServiceConnected(){
         super.onServiceConnected();
         p=getSharedPreferences("map",MODE_PRIVATE);
+        repairLegacySelection(p);
         AccessibilityServiceInfo info=getServiceInfo();
         if(info!=null&&(info.getCapabilities()&AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS)!=0){
             if((info.flags&AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS)==0){
@@ -58,10 +101,12 @@ public class MapperService extends AccessibilityService {
     @Override public void onInterrupt(){held.clear();}
     @Override protected boolean onKeyEvent(KeyEvent e) {
         InputDevice d=e.getDevice();
-        if(!allowedDevice(d)||p==null)return false;
-        String desc=descriptor(d), id=key(e), full=e.getDeviceId()+":"+id;
+        if(p==null)return false;
+        String id=key(e), full=e.getDeviceId()+":"+id;
         // An already-consumed down must always consume its matching up.
         if(e.getAction()==KeyEvent.ACTION_UP&&held.remove(full))return true;
+        if(!allowedDevice(d))return false;
+        String desc=descriptor(d);
         if(!p.getBoolean("consent",false))return false;
         String selected=p.getString("device","");
         if(e.getAction()!=KeyEvent.ACTION_DOWN)return false;

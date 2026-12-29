@@ -31,6 +31,7 @@ public class UiProbe extends Instrumentation {
         Rect r=new Rect();n.getBoundsInScreen(r);
         x.attribute(null,"bounds",String.format("[%d,%d][%d,%d]",r.left,r.top,r.right,r.bottom));
         x.attribute(null,"text",n.getText()==null?"":n.getText().toString());
+        x.attribute(null,"desc",n.getContentDescription()==null?"":n.getContentDescription().toString());
         x.attribute(null,"resource-id",n.getViewIdResourceName()==null?"":n.getViewIdResourceName());
         x.attribute(null,"package",n.getPackageName()==null?"":n.getPackageName().toString());
         for(int i=0;i<n.getChildCount();i++){AccessibilityNodeInfo c=n.getChild(i);if(c!=null){node(x,c);c.recycle();}}

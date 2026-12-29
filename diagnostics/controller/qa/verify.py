@@ -83,80 +83,130 @@ shot("ready");shot("listing-ready");logs("ready-log")
 assert "Accessibility service connected; key filter requested" in (E/"ready-log.txt").read_text()
 (E/"accessibility.txt").write_text(adb("shell","dumpsys","accessibility"))
 print("PASS actual onServiceConnected callback and ready UI after explicit consent")
-# CI-only real evdev/uinput devices: one true gamepad and one TV IR remote receiver.
+# True visual test evidence. ContentDescription is emitted by the same drawing state;
+# the captured PNG additionally verifies the actual active face-button pixel color.
+def visual_state(root):
+    return next((n for n in root.iter("node") if n.get("desc","").startswith("Gamepad görsel testi •")),None)
+def wait_visual(name,active,seconds=30):
+    end=time.monotonic()+seconds
+    while time.monotonic()<end:
+        root=dump(name);node=visual_state(root)
+        if node is not None and active in node.get("desc",""):return root,node
+        time.sleep(.5)
+    shot(name+"-timeout");logs(name+"-timeout-log");raise AssertionError("Visual state missing: "+active)
+def png_pixel(path,x,y):
+    import struct,zlib
+    raw=Path(path).read_bytes();pos=8;chunks=[]
+    while pos<len(raw):
+        n=struct.unpack(">I",raw[pos:pos+4])[0];tag=raw[pos+4:pos+8];data=raw[pos+8:pos+8+n];pos+=12+n
+        if tag==b"IHDR":w,h,depth,color,_,_,interlace=struct.unpack(">IIBBBBB",data)
+        elif tag==b"IDAT":chunks.append(data)
+    assert depth==8 and color in [2,6] and interlace==0,(depth,color,interlace)
+    channels=3 if color==2 else 4;stride=w*channels;decomp=zlib.decompress(b"".join(chunks));prev=bytearray(stride)
+    def paeth(a,b,c):
+        v=a+b-c;aa=abs(v-a);bb=abs(v-b);cc=abs(v-c);return a if aa<=bb and aa<=cc else b if bb<=cc else c
+    for row in range(y+1):
+        k=row*(stride+1);kind=decomp[k];out=bytearray(decomp[k+1:k+1+stride])
+        for i in range(stride):
+            a=out[i-channels] if i>=channels else 0;b=prev[i];c=prev[i-channels] if i>=channels else 0
+            if kind==1:q=a
+            elif kind==2:q=b
+            elif kind==3:q=(a+b)//2
+            elif kind==4:q=paeth(a,b,c)
+            else:q=0
+            out[i]=(out[i]+q)&255
+        prev=out
+    return tuple(prev[x*channels:x*channels+3])
+def assert_face_pixel(node,name,point,lit):
+    l,t,r,b=map(int,re.findall(r"-?\d+",node.get("bounds","")))
+    scale=min((r-l)/1000,(b-t)/520);xx=round(l+(r-l-1000*scale)/2+point[0]*scale);yy=round(t+(b-t-520*scale)/2+point[1]*scale)
+    rgb=png_pixel(E/(name+".png"),xx,yy);green=all(abs(a-b)<20 for a,b in zip(rgb,(55,234,210)))
+    assert green==lit,(name,point,rgb,lit,node.get("bounds"))
+def open_visual(h):
+    tap(h,"GÖRSEL OYUN KOLU TESTİ")
+    r,node=wait_visual("visual-open","Aktif: Yok");assert has(r,"Görsel oyun kolu testi")
+    assert has(r,"Eşleme kapalı");shot("visual-neutral");return r,node
 if physical:
     adb("push","qa/virtual_pad","/data/local/tmp/controller-virtual-pad")
     adb("shell","chmod","755","/data/local/tmp/controller-virtual-pad")
     def start_pad(mode):
         q=subprocess.Popen(["adb","shell","-T","/data/local/tmp/controller-virtual-pad",mode],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
-        line=q.stdout.readline();assert "READY" in line,line
-        return q
+        assert "READY" in q.stdout.readline();return q
     def cmdpad(proc,line):
         proc.stdin.write(line+"\n");proc.stdin.flush();assert "OK" in proc.stdout.readline()
-    pad=start_pad("digital");remote=start_pad("remote")
+    axes=start_pad("axes");buttons=None;virtual=None
     try:
       time.sleep(4)
-      inputs=adb("shell","dumpsys","input")
-      (E/"physical-multi-device.txt").write_text(inputs)
-      assert "Controller QA USB Controller" in inputs and "MTK Smart TV IR Receiver" in inputs
-      # Reproduce 1.0.0: candidate list accepts both physical devices, including IR.
+      # Actual 1.0.1 single gamepad mapping exists before update; same signing identity.
       h=wait("legacy-ready","Erişilebilirlik açık")
-      tap(h,"USB / Bluetooth kolunu seç");r=wait("legacy-both","Controller QA USB Controller")
-      assert has(r,"MTK Smart TV IR Receiver")
-      tap(r,"Controller QA USB Controller");h=wait("legacy-gamepad-selected","Seçili kol: Controller QA USB Controller")
-      # Set one legitimate mapping in old version to verify preservation after migration.
+      tap(h,"USB / Bluetooth kolunu seç");r=wait("legacy-device","USB Gamepad")
+      tap(r,"USB Gamepad");h=wait("legacy-selected","Seçili kol: USB Gamepad")
       tap(h,"Tuş tanıt ve görev ata");wait("legacy-learn","Tanıtmak istediğiniz kol tuşuna")
-      cmdpad(pad,"tap 304")
+      cmdpad(axes,"tap 304")
       r=wait("legacy-mapping","Görev seçin");tap(r,"Ana sayfa");h=wait("legacy-assigned","S304")
-      tap(h,"USB / Bluetooth kolunu seç");r=wait("legacy-remote-option","MTK Smart TV IR Receiver")
-      tap(r,"MTK Smart TV IR Receiver");h=wait("legacy-ir-selected","Seçili kol: MTK Smart TV IR Receiver")
-      tap(h,"Eşlemeyi AÇ / KAPAT");h=wait("legacy-ir-enabled","Eşleme açık");shot("legacy-ir-selected")
-      print("PASS reproduced 1.0.0 wrong IR selection; legitimate gamepad assignment exists")
       uid=adb("shell","cmd","package","list","packages","-U",PKG).strip()
       adb("install","-r","qa/current/app.apk")
       assert uid==adb("shell","cmd","package","list","packages","-U",PKG).strip()
-      assert "versionCode=2" in adb("shell","dumpsys","package",PKG)
-      assert PKG in secure()
-      time.sleep(5);launch()
+      assert "versionCode=3" in adb("shell","dumpsys","package",PKG)
+      assert PKG in secure();time.sleep(5);launch()
       activity=adb("shell","dumpsys","activity","activities")
-      if not re.search(r"(mResumedActivity|topResumedActivity).*"+re.escape(PKG),activity):
-          time.sleep(2);launch()
-      h=wait("migration-gamepad-found","1 oyun kolu bulundu: Controller QA USB Controller",90)
-      assert has(h,"Eşleme kapalı") and has(h,"Seçili kol: Seçilmedi"),ET.tostring(h,encoding="unicode")
-      assert not has(h,"Seçili kol: MTK Smart TV IR Receiver")
-      shot("migration-remediated")
-      tap(h,"USB / Bluetooth kolunu seç");r=wait("current-filtered-list","Controller QA USB Controller")
-      assert not has(r,"MTK Smart TV IR Receiver"),ET.tostring(r,encoding="unicode")
-      assert has(r,"Yalnız gerçek oyun kolları")
-      tap(r,"Controller QA USB Controller");h=wait("actual-gamepad-selected","Seçili kol: Controller QA USB Controller")
-      assert has(h,"S304") and has(h,"Ana sayfa"),"Legitimate old mapping lost"
-      shot("current-gamepad-selected")
-      print("PASS in-place 1.0.0 to exact 1.0.1 upgrade kept UID/grant/valid mapping and cleared invalid IR choice")
-      # Ignore the TV remote even when listening, then learn one event from the actual gamepad.
-      tap(h,"Tuş testi (atama yapmaz)");wait("test-ready","Test için kol tuşuna")
-      cmdpad(remote,"tap 103")
-      h=dump("remote-ignored")
-      assert has(h,"Test için kol tuşuna") and not has(h,"Sistem filtresi tuşu gördü"),ET.tostring(h,encoding="unicode")
-      cmdpad(pad,"tap 304")
-      h=wait("actual-gamepad-key-test","Sistem filtresi tuşu gördü")
-      assert has(h,"KEYCODE_BUTTON_A") and has(h,"S304")
-      shot("gamepad-diagnostic")
-      print("PASS actual remote key ignored; physical gamepad key observed")
-      tap(h,"Tuş testi (atama yapmaz)");h=wait("test-timeout","10 saniyede tuş olayı alınmadı",30)
-      # Existing mapping was preserved; enable it and verify actual Home on emulator.
-      tap(h,"Eşlemeyi AÇ / KAPAT");h=wait("mapping-enabled","Eşleme açık")
-      cmdpad(pad,"tap 304");time.sleep(3)
-      act=adb("shell","dumpsys","activity","activities")
-      (E/"after-home.txt").write_text(act)
-      assert re.search(r"(mResumedActivity|topResumedActivity).*(launcher|Launcher)",act),act
-      launch();h=wait("mapping-active","Eşleme açık");assert has(h,"S304")
-      print("PASS migrated valid gamepad Home mapping operates and diagnostic timeout remains honest")
+      if not re.search(r"(mResumedActivity|topResumedActivity).*"+re.escape(PKG),activity):time.sleep(2);launch()
+      h=wait("upgrade-kept-mapping","S304",90);assert has(h,"Ana sayfa") and has(h,"Eşleme kapalı")
+      print("PASS exact same-signer v1.0.1 → v1.0.2 update kept UID/grant/valid old mapping")
+      # Add two same VID/PID-name interfaces: one exposes axes, one buttons only.
+      buttons=start_pad("buttons");virtual=start_pad("search");time.sleep(4)
+      inputs=adb("shell","dumpsys","input");(E/"dual-inputs.txt").write_text(inputs)
+      assert inputs.count("USB Gamepad")>=2 and "Virtual Search Gamepad" in inputs
+      h=wait("dual-ready","Erişilebilirlik açık");tap(h,"USB / Bluetooth kolunu seç")
+      r=wait("dual-chooser","Yalnız gerçek oyun kolları")
+      options=[n.get("text","") for n in r.iter("node") if "USB Gamepad • ID " in n.get("text","") and "VID 2064, PID 571" in n.get("text","")]
+      assert len(options)==2 and options[0]!=options[1] and not has(r,"Virtual Search Gamepad"),options
+      ids=[int(re.search(r"ID (\d+)",x).group(1)) for x in options];assert len(set(ids))==2
+      shot("dual-device-chooser")
+      tap(r,options[1]);h=wait("second-device-selected","Bağlı oyun kolu: USB Gamepad • ID "+str(ids[1]));shot("second-device-selected")
+      print("PASS same USB VID/PID entries preserve distinct runtime IDs; selected second, auxiliary Virtual Search excluded")
+      r,node=open_visual(h);assert_face_pixel(node,"visual-neutral",(795,300),False)
+      # Actual button presses update visual only in foreground, not the app's controls.
+      cmdpad(buttons,"key 304 1");r,node=wait_visual("a-pressed","Aktif: A")
+      aid=int(re.search(r"ID (\d+)",node.get("desc")).group(1));shot("visual-a-pressed")
+      assert_face_pixel(node,"visual-a-pressed",(795,300),True);assert_face_pixel(node,"visual-a-pressed",(850,245),False)
+      cmdpad(buttons,"key 304 0");r,node=wait_visual("a-released","Aktif: Yok")
+      shot("visual-a-released");assert_face_pixel(node,"visual-a-released",(795,300),False)
+      tap(r,"Ham kodlar / ayrıntı");r=wait("raw-a-detail","DOWN • USB Gamepad");assert has(r,"UP • USB Gamepad") and has(r,"KEYCODE_BUTTON_A")
+      tap(r,"Ayrıntıyı gizle")
+      # Generic ENTER must not highlight the standardized face A.
+      cmdpad(buttons,"key 28 1");r,node=wait_visual("generic-enter","Aktif: Android / diğer giriş")
+      shot("visual-other-key");assert_face_pixel(node,"visual-other-key",(795,300),False)
+      cmdpad(buttons,"key 28 0");wait_visual("generic-up","Aktif: Yok")
+      # Another real interface sends motion; it must not inherit the first key.
+      cmdpad(axes,"axis 0 22000");r,node=wait_visual("left-axis","Aktif: Sol analog")
+      xid=int(re.search(r"ID (\d+)",node.get("desc")).group(1));assert xid!=aid;shot("visual-left-stick")
+      assert_face_pixel(node,"visual-left-stick",(795,300),False)
+      cmdpad(axes,"axis 0 0");wait_visual("left-rest","Aktif: Yok")
+      cmdpad(axes,"axis 2 22000");r,node=wait_visual("right-axis","Sağ analog");shot("visual-right-stick")
+      cmdpad(axes,"axis 2 0");wait_visual("right-rest","Aktif: Yok")
+      cmdpad(axes,"axis 16 1");r,node=wait_visual("dpad-right","Yön sağ");shot("visual-dpad")
+      cmdpad(axes,"axis 16 0");wait_visual("dpad-rest","Aktif: Yok")
+      print("PASS actual A DOWN/UP pixels, generic ENTER not A, another runtime source left/right analog + actual HAT dpad visual")
+      # Verify an actual trigger axis when reported by Android fixture.
+      cmdpad(axes,"axis 10 255");r,node=wait_visual("trigger","L2");shot("visual-trigger")
+      cmdpad(axes,"axis 10 0");wait_visual("trigger-rest","Aktif: Yok")
+      tap(r,"Kapat");h=wait("main-after-visual","Eşleme kapalı")
+      # Service one-event diagnostic uses exact device ID; no stored action.
+      tap(h,"Hangi koldan geliyor? (atama yapmaz)");wait("all-test","Herhangi bir gerçek oyun kolunun tuşuna")
+      cmdpad(buttons,"tap 310");h=wait("all-test-real","Sistem filtresi tuşu gördü")
+      assert has(h,"ID "+str(aid)) and has(h,"KEYCODE_BUTTON_L1")
+      shot("service-distinct-key")
+      print("PASS all-gamepad single event identifies actual interface, no mapping enabled")
     finally:
-      for q in [pad,remote]:
-        if q.poll() is None:
+      for q in [axes,buttons,virtual]:
+        if q is not None and q.poll() is None:
           q.stdin.write("quit\n");q.stdin.flush();q.wait(timeout=10)
 else:
-    print("TV: launcher, accessibility consent and bound service on exact 1.0.1; physical multi-device regression runs on emulator with uinput.")
+    h=wait("tv-main","Erişilebilirlik açık");r,node=open_visual(h);shot("tv-visual-neutral")
+    assert_face_pixel(node,"tv-visual-neutral",(795,300),False)
+    tap(r,"Kapat");h=wait("tv-main-return","Eşleme kapalı")
+    print("PASS exact native Android TV visual screen opens and no false highlights")
 # Verify revocation via actual UI; scroll to privacy if needed.
 h=wait("before-revoke","Erişilebilirlik açık")
 if not has(h,"Gizlilik ve izinleri geri çek"):
