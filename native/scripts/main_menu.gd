@@ -297,6 +297,11 @@ func show_page(name: String) -> void:
 			focused.release_focus()
 	elif first:
 		first.grab_focus()
+	if GS.pad_audit_enabled and first and first.is_visible_in_tree():
+		var center := first.get_global_rect().get_center()
+		var area := get_viewport().get_visible_rect().size
+		if area.x > 0.0 and area.y > 0.0:
+			print("DERBI_PAD_TARGET page=%s x=%d y=%d" % [name, roundi(center.x / area.x * 10000.0), roundi(center.y / area.y * 10000.0)])
 
 # ---------------------------------------------------------------- ana sayfa
 func _tile(parent: Control, pos: Vector2, size: Vector2, title: String, accent: Color, icon: String, cb: Callable, tsize := 40) -> Button:
@@ -1183,6 +1188,8 @@ func _menu_accept_deferred(button: BaseButton, page: String) -> void:
 	button.pressed.emit()
 
 func _input(e: InputEvent) -> void:
+	if GS.pad_audit_enabled and (e is InputEventKey or e is InputEventJoypadButton or e is InputEventScreenTouch or e is InputEventMouseButton):
+		print("DERBI_PAD_RAW page=" + cur_page + " " + e.as_text())
 	if GS.local_two and cur_page == "teams" and not (duo_panel and duo_panel.visible):
 		if e is InputEventJoypadButton or e is InputEventJoypadMotion:
 			_duo_team_input(e)

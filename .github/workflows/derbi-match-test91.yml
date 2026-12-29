@@ -203,6 +203,8 @@ jobs:
             native-match*.png
             native-gamepad-plus.png
             native-gamepad-plus.log
+            native-input-focus.log
+            native-key-routing.log
             native-graphics-fresh.png
             native-graphics-fresh.log
           if-no-files-found: warn
