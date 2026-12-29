@@ -35,7 +35,7 @@ public final class GamepadTestActivity extends Activity {
             toggle.setText(open?"Ayrıntıyı gizle":"Ham kodlar / ayrıntı");if(open)refreshDetails();
         });
         controls.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
-        controls.addView(button("Kapat",v->finish()),new LinearLayout.LayoutParams(0,-2,1));page.addView(controls);
+        controls.addView(button("Ana ekrana dön",v->finish()),new LinearLayout.LayoutParams(0,-2,1));page.addView(controls);
         detailScroll=new ScrollView(this);details=label("",14,white);detailScroll.addView(details);
         int h=(int)(getResources().getDisplayMetrics().density*150);page.addView(detailScroll,new LinearLayout.LayoutParams(-1,h));detailScroll.setVisibility(View.GONE);
         setContentView(page);
@@ -50,6 +50,7 @@ public final class GamepadTestActivity extends Activity {
         super.onPause();wasPaused=true;
         if(visual!=null){visual.pressed.clear();visual.axes.clear();visual.update();}
     }
+    @Override protected void onStop(){super.onStop();if(!isChangingConfigurations())finish();}
     @Override protected void onResume(){
         super.onResume();if(wasPaused&&status!=null)status.setText("Test ekranından çıkıldı; TV bir kısayolu Android'den önce işlemiş olabilir. Eşleme kapalı.");
         wasPaused=false;
