@@ -1,0 +1,77 @@
+name: DERBI Test92 exact separate APK publication
+on:
+  push:
+    branches: ["candidate/derbi-match-92"]
+    paths: [".github/workflows/derbi-match-release92.yml"]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: derbi-permanent-test
+  cancel-in-progress: false
+jobs:
+  publish-test-only:
+    if: github.repository == 'FatihKoc81/DERBI' && github.ref == 'refs/heads/candidate/derbi-match-92' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify exact signed build and all gates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          changes="$(gh api repos/FatihKoc81/DERBI/compare/eb0c876e717e01820b7bf787ac68ea4f17dff24b...$GITHUB_SHA --jq '.files[].filename' | sort)"
+          test "$changes" = ".github/workflows/derbi-match-release92.yml"
+          API="https://api.github.com/repos/FatihKoc81/DERBI/actions"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/52620261586" > run.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/runs/52620261586/jobs" > jobs.json
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/artifacts/18185533379" > artifact.json
+          python - <<'PY'
+          import json
+          r=json.load(open("run.json"))
+          assert r["head_sha"]=="eb0c876e717e01820b7bf787ac68ea4f17dff24b"
+          assert r["conclusion"]=="success" and r["run_attempt"]==1
+          jobs={j["name"]:j["conclusion"] for j in json.load(open("jobs.json"))["jobs"]}
+          assert all(jobs.get(n)=="success" for n in ("build","regression","native-upgrade")),jobs
+          a=json.load(open("artifact.json"))
+          assert not a["expired"] and a["name"]=="DERBI-Match-Test92" and a["id"]==18185533379 and a["digest"]=="sha256:2c3a7f7f9ad167e66ca92639ed9d91eb6fdebaef29c4154348d9e039a8f04139"
+          assert a["workflow_run"]["head_sha"]==r["head_sha"] and a["workflow_run"]["id"]==r["id"]
+          PY
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "$API/artifacts/18185533379/zip" -o signed.zip
+          echo "2c3a7f7f9ad167e66ca92639ed9d91eb6fdebaef29c4154348d9e039a8f04139  signed.zip" | sha256sum -c -
+          unzip -oq signed.zip DERBI-Test.apk cert.txt package.txt
+          echo "9be27e8f2504ebf167ccf76d64623c5ff1fd2f2ca18e776d0753bf7bacdcd396  DERBI-Test.apk" | sha256sum -c -
+          grep -F 'certificate SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0' cert.txt
+          grep -F "name='com.derbi.mobile.test' versionCode='92' versionName='3.42.0'" package.txt
+          cp DERBI-Test.apk DERBI-3.42.0-Test.apk
+      - name: Verify stable 89 remains unchanged before publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/"
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "${API}derbi-test-latest" > stable.json
+          python -c 'import json;d=json.load(open("stable.json")); assert "versionCode=89" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:ce7e451d19276f2ad2533c5c27656fb99fd785ccb0040877250b93e0b15aa3e5")]'
+          test "$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -o /dev/null -w '%{http_code}' "${API}derbi-test-3.42.0-v92")" = 404
+      - name: Publish only the verified 3.42.0 Test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: FatihKoc81/DERBI
+        run: |
+          set -euo pipefail
+          gh release create derbi-test-3.42.0-v92 DERBI-3.42.0-Test.apk \
+            --target eb0c876e717e01820b7bf787ac68ea4f17dff24b --prerelease --latest=false \
+            --title 'DERBİ 3.42.0 Test 92' \
+            --notes 'Yakın pas, tek dokunuş, verkaç, savunma yerleşimi, kaleci çıkışları ve koşu animasyonları iyileştirildi. Verkaç için KOŞU tuşunu basılı tutup PAS tuşuna dokunun. Test 91 üzerine kurulum ve maç açılışı Android 14 emülatöründe doğrulandı. Paket com.derbi.mobile.test, versionCode=92.'
+      - name: Verify public HTTP 200 and byte-equal APK; confirm stable unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status=$(curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 4 --retry-all-errors --max-time 180 "https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk" -o immutable.apk --write-out '%{http_code}')
+          test "$status" = 200
+          cmp immutable.apk DERBI-Test.apk
+          echo "Public APK verified HTTP $status"
+          sha256sum immutable.apk
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/derbi-test-latest" > stable-after.json
+          python -c 'import json;d=json.load(open("stable-after.json")); assert "versionCode=89" in d["body"]; assert [(a["name"],a["digest"]) for a in d["assets"]]==[("DERBI-Test.apk","sha256:ce7e451d19276f2ad2533c5c27656fb99fd785ccb0040877250b93e0b15aa3e5")]'
