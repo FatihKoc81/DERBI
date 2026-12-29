@@ -7,8 +7,8 @@ final class DiagnosticDevices {
         return (d==null?"":GamepadIdentity.runtimeLabel(d)+" • ")+"Kod: "+e.getScanCode()+"   Android: "+e.getKeyCode()+" ("+KeyEvent.keyCodeToString(e.getKeyCode())+") • Kaynak 0x"+Integer.toHexString(e.getSource());
     }
     static boolean receiverName(String raw){
-        String n=raw==null?"":raw.toLowerCase(java.util.Locale.ROOT);
-        return n.equals("bt_rc833a_b1")||n.startsWith("bt_rc833a_b1 ")||n.contains("ir receiver")||n.contains("infrared receiver")||n.contains("ir remote")||n.contains("infrared remote")||n.contains("virtual search gamepad");
+        String n=raw==null?"":raw.toLowerCase(java.util.Locale.ROOT).replaceAll("[\\s_-]+"," ").trim();
+        return n.equals("bt rc833a b1")||n.startsWith("bt rc833a b1 ")||n.contains("ir receiver")||n.contains("infrared receiver")||n.contains("ir remote")||n.contains("infrared remote")||n.contains("virtual search")||n.equals("virtual")||n.startsWith("virtual ");
     }
     static boolean physical(InputDevice d){return d!=null&&!d.isVirtual()&&d.getId()>=0;}
     // Real controller capability, not merely a physical Android input device.
