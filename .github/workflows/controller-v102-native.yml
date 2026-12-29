@@ -50,3 +50,7 @@ jobs:
 # Exact payload unchanged. Retest Android locale-neutral privacy control and post-replacement relaunch.
 
 # Normalize aapt2 source root so both exact bundle resource digests match.
+
+# Final owner-approved minimal white gamepad icon and TV banner; exact final AAB payload.
+
+# Final owner-approved ice-blue enlarged gamepad icon and TV banner; exact final AAB.

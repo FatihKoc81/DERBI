@@ -25,7 +25,7 @@ final class GamepadVisual extends View {
     final HashMap<Integer,Float> axes=new HashMap<>();
     InputDevice device;
     boolean leftReported,rightReported,alternateRight,hasHat,hasLTrigger,hasRTrigger;
-    GamepadVisual(Context c){super(c);setFocusable(false);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);setContentDescription("Gamepad görsel testi • Giriş bekleniyor");}
+    GamepadVisual(Context c){super(c);setFocusable(false);setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);update();}
     void choose(InputDevice d){
         if(device!=null&&d!=null&&device.getId()==d.getId())return;
         device=d;pressed.clear();axes.clear();
