@@ -1,0 +1,47 @@
+name: DERBI 92 in-engine match review
+on:
+  push:
+    branches: ["candidate/derbi-match-92"]
+    paths: ["tools/derbi90/**", ".github/workflows/derbi-gameplay-review-92.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  match-video:
+    strategy:
+      fail-fast: false
+      matrix:
+        segment: [start, corner, penalty]
+    env:
+      SEGMENT: ${{ matrix.segment }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.5.1 and software display
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          if ! command -v xvfb-run; then sudo apt-get update -q && sudo apt-get install -y xvfb libgl1-mesa-dri; fi
+          godot --headless --editor --path native --import
+
+      - name: Record match, corner and penalty from the actual simulation
+        run: |
+          set -eo pipefail
+          if ! command -v ffmpeg; then sudo apt-get update -q && sudo apt-get install -y ffmpeg; fi
+          cp tools/derbi90/show_match.gd native/scripts/_review90.gd
+          export DERBI_MOBILE=1 LIBGL_ALWAYS_SOFTWARE=1
+          timeout 780 xvfb-run -a --server-args="-screen 0 1920x1080x24" godot --path native --rendering-method gl_compatibility --resolution 1200x540 --write-movie "$RUNNER_TEMP/match.avi" --fixed-fps 24 --script res://scripts/_review90.gd 2>&1 | tee engine.log
+          grep -F 'PLAYBACK ' engine.log
+          if grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error' engine.log; then exit 1; fi
+          ffmpeg -hide_banner -loglevel error -i "$RUNNER_TEMP/match.avi" -c:v libx264 -preset fast -crf 14 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart review.mp4
+          ffprobe -v error -show_entries format=duration,size review.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-92-gameplay-${{ matrix.segment }}
+          path: |
+            engine.log
+            review.mp4
+          if-no-files-found: error
