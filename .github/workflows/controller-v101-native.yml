@@ -48,3 +48,5 @@ jobs:
           path: diagnostics/controller/mapper-evidence/
 
 # Exact payload unchanged. Retest Android locale-neutral privacy control and post-replacement relaunch.
+
+# Normalize aapt2 source root so both exact bundle resource digests match.

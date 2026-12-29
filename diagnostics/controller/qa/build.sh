@@ -7,12 +7,17 @@ android="$sdk/platforms/android-36/android.jar"
 mkdir -p qa/classes qa/dex
 curl --fail --location --silent --show-error https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o qa/bundletool.jar
 make_bundle(){
- local source="$1" out="$2"
+ local source="$1" out="$PWD/$2" root="$PWD"
  mkdir -p "$out/classes" "$out/dex"
- javac -source 8 -target 8 -classpath "$android" -d "$out/classes" $(find "$source/src" -name '*.java')
+ # aapt2 serializes source paths in resources.pb: compile relative res/ paths
+ # exactly as the original locally signed bundle for each source tree.
+ (
+ cd "$source"
+ javac -source 8 -target 8 -classpath "$android" -d "$out/classes" $(find src -name '*.java')
  "$bt/d8" --lib "$android" --min-api 24 --output "$out/dex" $(find "$out/classes" -name '*.class')
- "$bt/aapt2" compile --dir "$source/res" -o "$out/resources.zip"
- "$bt/aapt2" link --proto-format -I "$android" --manifest "$source/AndroidManifest.xml" --min-sdk-version 24 --target-sdk-version 36 -o "$out/resources.apk" "$out/resources.zip"
+ "$bt/aapt2" compile --dir res -o "$out/resources.zip"
+ "$bt/aapt2" link --proto-format -I "$android" --manifest AndroidManifest.xml --min-sdk-version 24 --target-sdk-version 36 -o "$out/resources.apk" "$out/resources.zip"
+ )
  python - "$out" <<'PYB'
 import sys
 from pathlib import Path
