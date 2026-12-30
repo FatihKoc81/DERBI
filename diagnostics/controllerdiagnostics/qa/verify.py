@@ -1,7 +1,7 @@
 import subprocess, time, pathlib, xml.etree.ElementTree as ET, re, base64, os, sys
 from pathlib import Path
 E=Path("diagnostics-evidence");E.mkdir(exist_ok=True)
-PKG="com.fatihkoc.controllerdiagnostics"
+PKG="com.fatihkoc.controllerdiagnostics.test"
 def adb(*args,check=True):
     p=subprocess.run(["adb",*args],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,check=False)
     if check and p.returncode: raise RuntimeError((args,p.returncode,p.stdout))
@@ -43,7 +43,7 @@ def wait(name,expect,seconds=45):
     (E/(name+"-timeout-accessibility.txt")).write_text(adb("shell","dumpsys","accessibility"))
     raise AssertionError("No "+expect)
 def launch():
-    o=adb("shell","am","start","-W","-f","0x14000000","-n",PKG+"/.MainActivity")
+    o=adb("shell","am","start","-W","-f","0x14000000","-n",PKG+"/com.fatihkoc.controllerdiagnostics.MainActivity")
     (E/"main-start.txt").write_text(o)
     time.sleep(2)
 def logs(name): (E/(name+".txt")).write_text(adb("logcat","-d","-s","Controller","AndroidRuntime",check=False))
@@ -71,6 +71,8 @@ adb("shell","input","keyevent","4");h=wait("system-back","Controller Diagnostics
 tap(h,"GÖRSEL OYUN KOLU TESTİ");wait("visual-before-home","Görsel oyun kolu testi")
 adb("shell","input","keyevent","3");time.sleep(2);launch();h=wait("system-home-return","Controller Diagnostics");shot("home-relaunch")
 assert PKG not in adb("shell","settings","get","secure","enabled_accessibility_services")
+tap(h,"T3 BLUETOOTH");r=wait("t3-no-fixture","T3 Bluetooth • 30 dakika");assert has(r,"Kol seçilmedi") and has(r,"donanım uyku süresi değişmez")
+tap(r,"Ana ekrana dön");h=wait("t3-back","Controller Diagnostics")
 if physical:
     adb("push","qa/virtual_pad","/data/local/tmp/diagnostics-virtual-pad");adb("shell","chmod","755","/data/local/tmp/diagnostics-virtual-pad")
     def start_pad(mode):
@@ -86,7 +88,7 @@ if physical:
             if node is not None and active in node.get("desc",""):return root,node
             time.sleep(.5)
         shot(name+"-timeout");logs(name+"-timeout-log");raise AssertionError("Visual state missing: "+active)
-    pad=start_pad("axes");remote=start_pad("remote")
+    pad=start_pad("axes");remote=start_pad("remote");t3=start_pad("t3")
     try:
         h=wait("native-inventory","USB Gamepad");assert not has(h,"MTK Smart TV IR Receiver");shot("listing-device")
         tap(h,"USB / Bluetooth oyun kolunu seç");r=wait("device-chooser","USB Gamepad");tap(r,"USB Gamepad")
@@ -100,9 +102,27 @@ if physical:
         r=dump("physical-before-details");tap(r,"Ham kodlar / ayrıntı");r=wait("physical-raw","Android'in bildirdiği bilinen tuş sayısı");assert has(r,"Tarama") and has(r,"Kaynak");shot("listing-raw-physical")
         cmdpad(remote,"tap 158");h=wait("physical-remote-back","Controller Diagnostics")
         assert PKG not in adb("shell","settings","get","secure","enabled_accessibility_services")
+        tap(h,"T3 BLUETOOTH");r=wait("t3-main","T3 Bluetooth • 30 dakika")
+        tap(r,"T3 olarak kullanılacak");r=wait("t3-chooser","T3 Bluetooth Fixture");tap(r,"T3 Bluetooth Fixture")
+        r=wait("t3-selected","T3 profili (elle seçildi)")
+        tap(r,"Oturum sırasında ekranı açık tut");r=wait("t3-checkbox","T3 profili")
+        tap(r,"30 dakikalık oturumu başlat");r=wait("t3-running","Kalan ")
+        cmdpad(pad,"key 304 1");cmdpad(pad,"key 304 0")
+        r=dump("t3-other-pad-ignored");assert has(r,"Henüz gerçek tuş/eksen")
+        cmdpad(t3,"key 304 1");cmdpad(t3,"key 304 0")
+        r=wait("t3-real-input","KEYCODE_BUTTON_A")
+        t3.stdin.write("quit\n");t3.stdin.flush();t3.wait(timeout=5)
+        r=wait("t3-lost","kayıp 1")
+        t3=start_pad("t3");r=wait("t3-reconnect","yeniden görüldü 1")
+        tap(r,"Oturumu bitir");r=wait("t3-stopped","Kullanıcı durdurdu")
+        tap(r,"30 dakikalık oturumu başlat");r=wait("t3-restart","Kalan ")
+        adb("shell","input","keyevent","3");time.sleep(2);launch();h=wait("t3-home","Controller Diagnostics")
+        tap(h,"T3 BLUETOOTH");r=wait("t3-no-background","Kol seçilmedi");assert not has(r,"Kalan")
+        print("PASS native T3 fixture selection, unrelated pad ignored, real input, disconnect and reconnect, explicit stop, Home no background")
+        adb("shell","input","keyevent","4")
         print("PASS native physical A/B/X/Y edges, analog, source ID/raw codes, IR exclusion and real remote back")
     finally:
-        for q in (pad,remote):
+        for q in (pad,remote,t3):
             try:q.stdin.write("quit\n");q.stdin.flush();q.wait(timeout=5)
             except Exception:q.terminate()
 logs("final-log");assert "FATAL EXCEPTION" not in (E/"final-log.txt").read_text()
