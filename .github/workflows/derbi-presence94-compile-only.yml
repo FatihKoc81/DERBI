@@ -1,7 +1,7 @@
 name: DERBI Test94 configured Test candidate / no public release
 on:
   push:
-    branches: ["candidate/derbi-presence94-compile-only"]
+    branches: ["candidate/derbi-presence94-configured"]
     paths: [".github/workflows/derbi-presence94-compile-only.yml"]
 permissions:
   contents: read
