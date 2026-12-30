@@ -11,3 +11,7 @@ USB ham tanılama, yalnız VID 2064/PID 571 hedefindeki seçilen saf gamepad/joy
 Uygulama hiçbir veriyi cihaz dışına göndermez, üçüncü kişilerle paylaşmaz veya satmaz. Kalıcı veri veya sunucu hesabı yoktur. Politikaya kullanıcı tıklarsa bağlantı varsayılan tarayıcıda açılır. Sorular: Google Play geliştirici iletişim adresi veya https://github.com/FatihKoc81 .
 
 English summary: Controller Diagnostics is a separate, offline, foreground-only gamepad and USB diagnostic utility. It does not contain an Accessibility Service, global button remapping, network permission, account, advertisement or analytics. Live Android gamepad events and chosen device metadata remain transient in process memory; selected safe USB HID gamepad reports are read only during explicitly permitted bounded foreground tests. No data is collected or transferred off-device.
+
+
+## T3 Test (ayrı paket)
+T3 oturumu yalnız ön planda 30 dakika sürer. Kullanıcı Android tarafından bildirilen giriş cihazını elle seçer; geçici tanılama sırasında bağlantı görünürlüğü, gerçek tuş/eksen ve süresi ölçülür. Ekranı açık tutma isteğe bağlıdır; Bluetooth komutu, fiziksel uyku değişikliği, yapay giriş, kalıcı geçmiş veya arka plan çalışması yoktur. Android Bluetooth ayarlarına yönlendirme dışında Bluetooth izni gerekmez. Bu ayrı Test paketi mevcut Play uygulamasını değiştirmez.
