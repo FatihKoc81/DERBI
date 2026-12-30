@@ -1,2 +1,0 @@
-Bu klasördeki ağlar ve dokular npm paketi ara3d-data@1.3.0 içindeki MakeHuman tabanlı varlıklardan üretilmiştir.
-Lisans: CC0-1.0 (Data Collection AB, Joel Palmius, Jonas Hauquier). Üretim betikleri: tools/players/.
