@@ -1,4 +1,4 @@
-name: DERBI Test94 presence compile-only / no config / copy task guard
+name: DERBI Test94 configured Test candidate / no public release
 on:
   push:
     branches: ["candidate/derbi-presence94-compile-only"]
@@ -72,9 +72,10 @@ jobs:
       - name: Build and verify same Test signer, package and monotonic version
         env:
           FK_PRESENCE_TEST_BUILD: '1'
-          FK_PRESENCE_COMPILE_WITHOUT_CONFIG: '1'
+          FK_PRESENCE_PRIVATE_CONFIG: '${{ github.workspace }}/qa/fk-presence-test.json'
         run: |
           set -euo pipefail
+          test -s "$FK_PRESENCE_PRIVATE_CONFIG" || { echo 'Scoped QA client config absent'; exit 2; }
           test -s ~/.android/derbi-test/derbi-test.p12
           test -s ~/.android/derbi-test/pass
           echo "::add-mask::$(cat ~/.android/derbi-test/pass)"
@@ -102,19 +103,21 @@ jobs:
           /usr/bin/python3 native/tests/verify_tv_manifest.py tv-manifest.txt DERBI-Android.apk tv-resources.txt 3.44.0 94 | tee tv-manifest-test.log
           cp DERBI-Android.apk DERBI-Test.apk
           sha256sum DERBI-Test.apk | tee signed-sha256.txt
-      - name: Assert compiled plugin and absence of Firebase config
+      - name: Assert compiled plugin and exact scoped Firebase config
         run: |
           python3 - <<'PY'
-          import zipfile
+          import zipfile, hashlib
           with zipfile.ZipFile('DERBI-Test.apk') as z:
-              assert not any(n.endswith('fk-presence-test.json') for n in z.namelist())
+              matches=[n for n in z.namelist() if n.endswith('fk-presence-test.json')]
+              assert len(matches)==1
+              assert hashlib.sha256(z.read(matches[0])).hexdigest() == '08a2a8ca146017524de2058d4087e9fd6f3efd05049110db9ec942bf3f2d6d2c'
               assert any(b'FkPresencePlugin' in z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
           PY
-          mv DERBI-Test.apk DERBI-Test94-NO-CONFIG.apk
+          mv DERBI-Test.apk DERBI-Test94-CONFIGURED.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: derbi-test94-no-config-not-for-publication
-          path: DERBI-Test94-NO-CONFIG.apk
+          name: derbi-test94-configured-private-validation
+          path: DERBI-Test94-CONFIGURED.apk
           retention-days: 1
           compression-level: 0
   native:
@@ -125,7 +128,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: derbi-test94-no-config-not-for-publication
+          name: derbi-test94-configured-private-validation
       - name: Fetch prior signed Test92
         run: |
           curl -fsSL --retry 4 'https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk' -o prior.apk
@@ -142,12 +145,12 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
           script: bash native/tests/fk-presence94-native.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: derbi-test94-no-config-native-proof
+          name: derbi-test94-configured-native-proof
           path: proof/*
           retention-days: 7
