@@ -26,13 +26,15 @@ java -jar qa/bundletool.jar dump manifest --bundle=qa/current/app.aab --module=b
 python3 - <<'PY'
 import xml.etree.ElementTree as E
 r=E.parse('qa/current/manifest.xml').getroot();a='{http://schemas.android.com/apk/res/android}'
-assert r.get('package')=='com.fatihkoc.controllerdiagnostics' and r.get(a+'versionCode')=='1' and r.get(a+'versionName')=='1.0.0'
+assert r.get('package')=='com.fatihkoc.controllerdiagnostics.test' and r.get(a+'versionCode')=='1' and r.get(a+'versionName')=='1.0.1-T3-Test'
 assert not r.findall('uses-permission') and not r.findall('application/service')
 assert r.find('uses-sdk').get(a+'minSdkVersion')=='24' and r.find('uses-sdk').get(a+'targetSdkVersion')=='36'
 print('PASS distinct package/version, no permission or service, min24 target36')
 PY
 javac -source 8 -target 8 -d qa/parser-test src/com/fatihkoc/controllerdiagnostics/UsbGamepadReport.java qa/UsbGamepadReportTest.java
 java -cp qa/parser-test com.fatihkoc.controllerdiagnostics.UsbGamepadReportTest
+javac -source 8 -target 8 -d qa/parser-test src/com/fatihkoc/controllerdiagnostics/T3SessionClock.java qa/T3SessionClockTest.java
+java -cp qa/parser-test com.fatihkoc.controllerdiagnostics.T3SessionClockTest
 sha256sum qa/current/app.aab | tee qa/current/app.aab.sha256
 keytool -genkeypair -keystore qa/ephemeral.p12 -storetype PKCS12 -storepass android -keypass android -alias qa -keyalg RSA -keysize 2048 -validity 1 -dname CN=Disposable-CI-QA >/dev/null 2>&1
 java -jar qa/bundletool.jar build-apks --bundle=qa/current/app.aab --output=qa/current/app.apks --mode=universal --ks=qa/ephemeral.p12 --ks-pass=pass:android --ks-key-alias=qa --key-pass=pass:android
