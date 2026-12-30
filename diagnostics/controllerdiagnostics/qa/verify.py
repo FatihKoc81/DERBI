@@ -23,7 +23,7 @@ def tap(root,text):
     cand=[n for n in root.iter("node") if text==n.get("resource-id","")]
     if not cand: cand=[n for n in root.iter("node") if text.casefold() in n.get("text","").casefold() and n.get("resource-id")!="android:id/message"]
     if not cand: raise AssertionError("Missing UI "+text+" "+ET.tostring(root,encoding="unicode"))
-    n=cand[0];rid=n.get("resource-id","");txt=n.get("text","")
+    n=min(cand,key=lambda n: len(n.get("text","")));rid=n.get("resource-id","");txt=n.get("text","")
     key="clickId" if text==rid else "clickText";value=rid if key=="clickId" else txt
     import shlex
     command="am instrument -w -r -e "+key+" "+shlex.quote(value)+" com.fatihkoc.controllerdiagnostics.qaprobe/.UiProbe"
@@ -71,7 +71,7 @@ adb("shell","input","keyevent","4");h=wait("system-back","Controller Diagnostics
 tap(h,"GÖRSEL OYUN KOLU TESTİ");wait("visual-before-home","Görsel oyun kolu testi")
 adb("shell","input","keyevent","3");time.sleep(2);launch();h=wait("system-home-return","Controller Diagnostics");shot("home-relaunch")
 assert PKG not in adb("shell","settings","get","secure","enabled_accessibility_services")
-tap(h,"T3 BLUETOOTH");r=wait("t3-no-fixture","T3 Bluetooth • 30 dakika");assert has(r,"Kol seçilmedi") and has(r,"donanım uyku süresi değişmez")
+tap(h,"T3 BLUETOOTH • 30 DAKİKA TEST");r=wait("t3-no-fixture","T3 Bluetooth • 30 dakika");assert has(r,"Kol seçilmedi") and has(r,"donanım uyku süresi değişmez")
 tap(r,"Ana ekrana dön");h=wait("t3-back","Controller Diagnostics")
 if physical:
     adb("push","qa/virtual_pad","/data/local/tmp/diagnostics-virtual-pad");adb("shell","chmod","755","/data/local/tmp/diagnostics-virtual-pad")
@@ -102,7 +102,7 @@ if physical:
         r=dump("physical-before-details");tap(r,"Ham kodlar / ayrıntı");r=wait("physical-raw","Android'in bildirdiği bilinen tuş sayısı");assert has(r,"Tarama") and has(r,"Kaynak");shot("listing-raw-physical")
         cmdpad(remote,"tap 158");h=wait("physical-remote-back","Controller Diagnostics")
         assert PKG not in adb("shell","settings","get","secure","enabled_accessibility_services")
-        tap(h,"T3 BLUETOOTH");r=wait("t3-main","T3 Bluetooth • 30 dakika")
+        tap(h,"T3 BLUETOOTH • 30 DAKİKA TEST");r=wait("t3-main","T3 Bluetooth • 30 dakika")
         tap(r,"T3 olarak kullanılacak");r=wait("t3-chooser","T3 Bluetooth Fixture");tap(r,"T3 Bluetooth Fixture")
         r=wait("t3-selected","T3 profili (elle seçildi)")
         tap(r,"Oturum sırasında ekranı açık tut");r=wait("t3-checkbox","T3 profili")
@@ -117,7 +117,7 @@ if physical:
         tap(r,"Oturumu bitir");r=wait("t3-stopped","Kullanıcı durdurdu")
         tap(r,"30 dakikalık oturumu başlat");r=wait("t3-restart","Kalan ")
         adb("shell","input","keyevent","3");time.sleep(2);launch();h=wait("t3-home","Controller Diagnostics")
-        tap(h,"T3 BLUETOOTH");r=wait("t3-no-background","Kol seçilmedi");assert not has(r,"Kalan")
+        tap(h,"T3 BLUETOOTH • 30 DAKİKA TEST");r=wait("t3-no-background","Kol seçilmedi");assert not has(r,"Kalan")
         print("PASS native T3 fixture selection, unrelated pad ignored, real input, disconnect and reconnect, explicit stop, Home no background")
         adb("shell","input","keyevent","4")
         print("PASS native physical A/B/X/Y edges, analog, source ID/raw codes, IR exclusion and real remote back")
