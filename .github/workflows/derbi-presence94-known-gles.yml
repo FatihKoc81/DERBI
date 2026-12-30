@@ -1,0 +1,63 @@
+name: DERBI exact Test94 established real GLES match gate (no release)
+on:
+  push:
+    branches: ["candidate/derbi-presence94-known-gles"]
+    paths: [".github/workflows/derbi-presence94-known-gles.yml"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          name: derbi-test94-configured-private-validation
+          run-id: 52791172885
+          github-token: ${{ github.token }}
+      - name: Verify real baseline and exact existing configured signed Test94
+        run: |
+          echo '5eb01382bf7726cf0c326cd430465e83be36db10d553f3b2f8959ab750acc953  DERBI-Test94-CONFIGURED.apk' | sha256sum -c
+          curl -fsSL --retry 4 'https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk' -o DERBI-92.apk
+          echo '9be27e8f2504ebf167ccf76d64623c5ff1fd2f2ca18e776d0753bf7bacdcd396  DERBI-92.apk' | sha256sum -c
+          mv DERBI-Test94-CONFIGURED.apk DERBI-Test.apk
+      - name: Reuse exact previous Play92 working Xvfb Mesa GLES setup
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+          Xvfb :99 -screen 0 2400x1080x24 +extension GLX +render -noreset >/tmp/derbi-xvfb.log 2>&1 &
+          sleep 2
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Established exact offline GLES compatibility match gate; never claim default Vulkan
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: adb shell cmd connectivity airplane-mode enable; adb shell svc wifi disable; adb shell svc data disable; DERBI_PREVIOUS_CODE=92 DERBI_TARGET_CODE=94 bash native/tests/verify_match91_upgrade.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: derbi-Test94-configured-established-gles-match-proof
+          path: |
+            native-match*.png
+            native-gamepad-plus.png
+            native-gamepad-plus.log
+            native-input-focus.log
+            native-key-routing.log
+            native-graphics-fresh.png
+            native-graphics-fresh.log
+          if-no-files-found: warn
+          retention-days: 7
