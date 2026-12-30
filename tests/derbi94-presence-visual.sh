@@ -9,7 +9,9 @@ adb shell svc data disable
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install prior.apk
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$pkg"
-sleep 30
+sleep 40
+adb shell pidof "$pkg"
+adb shell dumpsys activity activities | grep -E "(mResumedActivity|topResumedActivity).*$pkg" > proof/prior-activity.txt
 adb exec-out screencap -p > proof/prior.png
 adb shell am force-stop "$pkg"
 adb shell dumpsys package "$pkg" | grep -E 'firstInstallTime=|userId=|appId=' > proof/before.txt
