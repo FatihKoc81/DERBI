@@ -65,6 +65,10 @@ var keeper_plan := {}
 var keeper_hold := 0.0
 
 var local_two := false
+var online := false
+var net: Node
+var _net_target := {}
+var _net_result_done := false
 var _side_state := [{}, {}]
 const LOCAL_FIELDS := ["controlled", "switch_cd", "charge", "charging", "pressing", "full_press", "slide_wait", "recv_auto", "recv_free", "second_press", "buffered", "buffered_t", "buffered_dir", "buffered_power", "buffered_player", "def_chord_latched", "special_chord_latched", "trigger_wait", "trigger_side"]
 var human_team := 0
@@ -145,10 +149,12 @@ var leaving: Array = []               # kırmızı kart görüp saha dışına y
 
 func _ready() -> void:
 	GS = get_node("/root/GameState")
+	net = get_node_or_null("/root/OnlineSession")
+	online = net != null and net.active
 	GS.apply_render_scale(get_viewport(), self)
 	rng.randomize()
 	human_team = -1 if GS.demo else clampi(GS.human_side, 0, 1)
-	local_two = GS.local_two and not GS.demo
+	local_two = (GS.local_two or online) and not GS.demo
 	if local_two:
 		human_team = 0
 		for side in 2:
@@ -242,6 +248,10 @@ func _ready() -> void:
 		hud.intro_banner(team_data[0], team_data[1])
 	sfx.set_excitement(0.7)
 	hiz_ozellik(GS.hiz.ozellik if Stadium.phone() and GS.auto_quality else 0)
+	if online and net.seat == 1:
+		_seat_enter(1)
+		net.remote_snapshot.connect(_online_receive)
+		if not net.last_snapshot.is_empty(): _online_receive(net.last_snapshot)
 	if GS.pad_audit_enabled:
 		print("DERBI_PAD_MATCH_READY kind=" + match_kind)
 
@@ -969,18 +979,23 @@ func _seat_leave(prev: int) -> void:
 		_seat_enter(prev)
 
 func _pressed(action: String) -> bool:
+	if online: return net.remote_action(action) if human_team == 1 else Input.is_action_pressed(action)
 	return GS.pad_action(human_team, action) if local_two else Input.is_action_pressed(action)
 
 func _just_pressed(action: String) -> bool:
+	if online: return net.remote_action(action, 1) if human_team == 1 else Input.is_action_just_pressed(action)
 	return GS.pad_action(human_team, action, 1) if local_two else Input.is_action_just_pressed(action)
 
 func _just_released(action: String) -> bool:
+	if online: return net.remote_action(action, -1) if human_team == 1 else Input.is_action_just_released(action)
 	return GS.pad_action(human_team, action, -1) if local_two else Input.is_action_just_released(action)
 
 func _pad_chord(a: String, b: String) -> bool:
+	if online: return _pressed(a) and _pressed(b)
 	return GS.physical_pad_chord(a, b, human_team if local_two else -1)
 
 func _any_just(action: String) -> bool:
+	if online: return Input.is_action_just_pressed(action) or net.remote_action(action, 1)
 	return (GS.pad_action(0, action, 1) or GS.pad_action(1, action, 1)) if local_two else Input.is_action_just_pressed(action)
 
 func _seat_stick(team: int) -> Vector3:
@@ -991,7 +1006,9 @@ func _seat_stick(team: int) -> Vector3:
 
 func _stick() -> Vector3:
 	var v: Vector2 = GS.pad_vector(human_team) if local_two else Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	if not local_two and hud and hud.touch_stick.length() > 0.08:
+	if online:
+		v = net.remote_stick if human_team == 1 else _online_local_stick()
+	elif not local_two and hud and hud.touch_stick.length() > 0.08:
 		v = hud.touch_stick
 	if camera == null:
 		return Vector3(v.x, 0, v.y)
@@ -4024,7 +4041,7 @@ func _ball_update(delta: float) -> void:
 				# 3.25 (sahip: "ortada oyuncum kafa atsın, rövaşata çeksin"): ceza sahasında ortayı karşılayan insan oyuncu
 				# tuşa basmasa da vurur (A/pas basılıysa topu kontrol eder)
 				if not want and pass_kind == "cross" and p == pass_target and ball.position.y > 0.6 \
-						and dist2d(p.position, opp_goal(p.team)) < 18.0 and _seat_value(p.team, "buffered") != "pass_ball" and not (GS.pad_action(p.team, "pass_ball") if local_two else Input.is_action_pressed("pass_ball")):
+						and dist2d(p.position, opp_goal(p.team)) < 18.0 and _seat_value(p.team, "buffered") != "pass_ball" and not (net.remote_action("pass_ball") if online and p.team == 1 else (Input.is_action_pressed("pass_ball") if online else (GS.pad_action(p.team, "pass_ball") if local_two else Input.is_action_pressed("pass_ball")))):
 					want = true
 			elif near_goal and (ball.position.y > 0.5 or pass_kind == "cross"):
 				want = rng.randf() < 0.5
@@ -4606,7 +4623,128 @@ func _leaving_update(delta: float) -> void:
 		p.turn_toward(to, 5.0, delta)
 		p.tick(delta)
 
+func _online_local_stick() -> Vector2:
+	var v := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if hud and hud.touch_stick.length() > 0.08: v = hud.touch_stick
+	return v.limit_length()
+
+func _net_vec(v: Vector3) -> Array:
+	return [snappedf(v.x, 0.01), snappedf(v.y, 0.01), snappedf(v.z, 0.01)]
+
+func _net_read(a: Array) -> Vector3:
+	return Vector3(float(a[0]), float(a[1]), float(a[2]))
+
+func _net_id(p: Footballer) -> String:
+	return str(p.name) if is_instance_valid(p) else ""
+
+func _net_player(id: String) -> Footballer:
+	return get_node_or_null(NodePath(id)) as Footballer if not id.is_empty() else null
+
+func _online_pack() -> Dictionary:
+	var roster := []
+	# Absolute scene node ids survive substitution; absent sent-off players hide on guest.
+	for p in _ip_bodies():
+		if not is_instance_valid(p): continue
+		roster.append([_net_id(p), _net_vec(p.position), _net_vec(p.vel), snappedf(p.facing, 0.001), p.anim, snappedf(p.anim_t, 0.01), snappedf(p.phase, 0.01), p.anim_side, p.stamina, p.energy, p.pname, p.number, p.sent_off, p.kick_kind, p.dive_kind, p.cel_kind, p.windup])
+	var result := {"state": state, "st": state_t, "clock": game_time, "half": half, "score": score, "added": added, "dir": attack_dir, "players": roster,
+		"ball": _net_vec(ball.position), "bv": _net_vec(ball.vel), "camera": _net_vec(camera.position), "rot": _net_vec(camera.rotation), "fov": camera.fov,
+		"holder": _net_id(holder), "controlled": [_net_id(seat_player(0)), _net_id(seat_player(1))], "restart": restart_kind, "restart_team": restart_team,
+		"taker": _net_id(restart_taker), "charge": [_seat_value(0, "charge"), _seat_value(1, "charge")], "charging": [_seat_value(0, "charging"), _seat_value(1, "charging")]}
+	if state == "fulltime": result["result"] = GS.last_result
+	return result
+
+func _online_receive(s: Dictionary) -> void:
+	if not s.has_all(["players", "state", "score", "ball", "camera", "clock", "controlled"]): return
+	if s.players is not Array or s.players.size() > 25: return
+	_net_target = s
+
+func _online_guest(delta: float) -> void:
+	if _net_target.is_empty() or not net.paired: return
+	var s := _net_target
+	var blend := 1.0 - exp(-delta * 22.0)
+	var previous := state
+	state = str(s.state)
+	state_t = float(s.st)
+	game_time = float(s.clock)
+	half = clampi(int(s.half), 1, 4)
+	added = s.added.duplicate()
+	attack_dir = s.dir.duplicate()
+	var new_score := [int(s.score[0]), int(s.score[1])]
+	if new_score != score:
+		score = new_score
+		hud.update_score()
+	restart_kind = str(s.restart)
+	restart_team = int(s.restart_team)
+	restart_taker = _net_player(str(s.taker))
+	holder = _net_player(str(s.holder))
+	for side in 2:
+		_seat_set(side, "controlled", _net_player(str(s.controlled[side])))
+		_seat_set(side, "charge", float(s.charge[side]))
+		_seat_set(side, "charging", str(s.charging[side]))
+	var seen := {}
+	for a in s.players:
+		var p := _net_player(str(a[0]))
+		if p == null: continue
+		seen[p] = true
+		p.visible = not bool(a[12])
+		p.sent_off = bool(a[12])
+		if p.pname != str(a[10]) and p.team in [0, 1]:
+			# Match host and guest use the same exact bundled roster.
+			for d in Teams.squad(GS.home_team if p.team == 0 else GS.away_team):
+				if str(d.name) == str(a[10]) and int(d.number) == int(a[11]):
+					p.replace_identity(d)
+					break
+		var target := _net_read(a[1])
+		p.position = target if p.position.distance_to(target) > 6.0 or previous != state else p.position.lerp(target, blend)
+		p.vel = _net_read(a[2])
+		p.facing = lerp_angle(p.facing, float(a[3]), blend)
+		p.anim = str(a[4])
+		p.anim_t = float(a[5])
+		p.phase = float(a[6])
+		p.anim_side = float(a[7])
+		p.stamina = float(a[8])
+		p.energy = float(a[9])
+		p.kick_kind = str(a[13])
+		p.dive_kind = str(a[14])
+		p.cel_kind = str(a[15])
+		p.windup = float(a[16])
+		p.tick(delta)
+	for p in _ip_bodies():
+		if is_instance_valid(p) and not seen.has(p): p.visible = false
+	var b := _net_read(s.ball)
+	ball.position = b if ball.position.distance_to(b) > 3.0 or previous != state else ball.position.lerp(b, blend)
+	ball.vel = _net_read(s.bv)
+	ball.goster(1.0)
+	var c := _net_read(s.camera)
+	camera.position = c if camera.position.distance_to(c) > 6.0 or previous != state else camera.position.lerp(c, blend)
+	var rot := _net_read(s.rot)
+	camera.rotation = rot
+	camera.fov = float(s.fov)
+	hud.refresh(delta)
+	if state == "fulltime" and s.has("result") and not _net_result_done:
+		_net_result_done = true
+		hud.show_results(s.result)
+
+func _online_tick(delta: float) -> void:
+	# No silent bot takeover: either connection missing freezes authoritative match.
+	if not net.game_ready():
+		Engine.time_scale = 1.0
+		return
+	if net.seat == 1:
+		net.capture_local(_online_local_stick())
+		_online_guest(delta)
+		return
+	_interp_restore()
+	_physics_step(delta)
+	# Snapshots are canonical authoritative state, before interpolation alters coordinates.
+	if net.snapshot_due(): net.send_snapshot(_online_pack())
+	_interp_record()
+	net.flush_remote_edges()
+
 func _physics_process(delta: float) -> void:
+	if online:
+		_online_tick(delta)
+		return
 	_interp_restore()
 	if not local_two or GS.pads_ready():
 		_physics_step(delta)
@@ -5405,6 +5543,8 @@ func _after_goal() -> void:
 
 # ---------------------------------------------------------------- kamera
 func cycle_camera() -> void:
+	if online:
+		return
 	cam_mode = (cam_mode + 1) % GS.CAMERA_NAMES.size()
 	GS.camera_mode = cam_mode
 	GS.save()
@@ -5620,11 +5760,15 @@ func _surname(p: Footballer) -> String:
 	return parts[parts.size() - 1]
 
 func quit_to_menu() -> void:
+	if online: net.leave()
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
 func restart_match() -> void:
+	if online:
+		quit_to_menu()
+		return
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	get_tree().reload_current_scene()

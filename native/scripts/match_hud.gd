@@ -836,7 +836,7 @@ func _process(delta: float) -> void:
 			for btn in _btns.values(): btn.modulate.a = 1.0
 		_dokun_t = 0.0 if _stick_idx >= 0 or not _touch_btn.is_empty() else _dokun_t + delta
 		touch_root.modulate.a = move_toward(touch_root.modulate.a, 1.0 if _dokun_t < 2.5 else 0.5, delta * (6.0 if _dokun_t < 2.5 else 0.8))
-	if Input.is_action_just_pressed("pause") and match_node and not match_node.local_two and match_node.state != "fulltime" and match_node.state != "replay":
+	if Input.is_action_just_pressed("pause") and match_node and (not match_node.local_two or match_node.online) and match_node.state != "fulltime" and match_node.state != "replay":
 		toggle_pause()
 
 ## Künye: 300x40 yarı saydam kutu, üstünde kondisyon çizgisi, dış ucunda arma. Dokunmatik tuşlar açıkken sağdaki tuşların soluna kayar.
@@ -1197,7 +1197,7 @@ func _update_touch_visibility() -> void:
 	_apply_touch_visibility()
 
 func _apply_touch_visibility() -> void:
-	if _cine or (match_node and match_node.local_two):
+	if _cine or (match_node and match_node.local_two and not match_node.online) or (match_node and match_node.online and pause_panel and pause_panel.visible):
 		touch_root.visible = false
 		_release_touch()
 		return
@@ -1222,7 +1222,7 @@ func _place_stick(c: Vector2) -> void:
 	_knob.position = c - _knob.size * 0.5
 
 func _input(event: InputEvent) -> void:
-	if match_node and match_node.local_two:
+	if match_node and match_node.local_two and not match_node.online:
 		var gs: Node = match_node.GS
 		if (event is InputEventJoypadButton or event is InputEventJoypadMotion) and gs.route_pad_event(event):
 			# Joining/rearming/unassigned events never pause or move either player.
@@ -1348,9 +1348,12 @@ func _build_pause() -> void:
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 18)
 	pause_panel.add_child(vb)
-	var t := _label(vb, "DURAKLATILDI", 48, Color(1, 0.9, 0.5))
+	var t := _label(vb, "ONLINE • MAÇ DEVAM EDİYOR" if match_node.online else "DURAKLATILDI", 38 if match_node.online else 48, Color(1, 0.9, 0.5))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_menu_button(vb, "DEVAM", toggle_pause)
+	if match_node.online:
+		_menu_button(vb, "ODADAN AYRIL", func(): match_node.quit_to_menu())
+		return
 	if match_node.human_team >= 0 and not match_node.local_two:
 		_menu_button(vb, "OYUNCU DEĞİŞİKLİĞİ", _open_subs)
 		var tb := _menu_button(vb, "", func(): pass)
@@ -1437,6 +1440,11 @@ func _open_subs() -> void:
 		first.grab_focus()
 
 func toggle_pause() -> void:
+	if match_node and match_node.online:
+		pause_panel.visible = not pause_panel.visible
+		_apply_touch_visibility()
+		if pause_panel.visible: (pause_panel.get_child(0).get_child(1) as Button).grab_focus()
+		return
 	var tree := get_tree()
 	if subs_panel:
 		subs_panel.queue_free()
@@ -1612,7 +1620,7 @@ func _match_report(r: Dictionary) -> void:
 
 func _result_buttons(hb: HBoxContainer, r: Dictionary) -> void:
 	var b1: Button
-	if str(r.get("comp","")) != "":
+	if match_node.online or str(r.get("comp","")) != "":
 		b1 = _menu_button(hb,"DEVAM",func(): match_node.quit_to_menu())
 	else:
 		b1 = _menu_button(hb,"RÖVANŞ",func(): match_node.restart_match())
@@ -1676,7 +1684,8 @@ func _duo_connection_ui() -> void:
 	if not match_node or not match_node.local_two:
 		return
 	var gs: Node = match_node.GS
-	if gs.pads_ready() or match_node.state == "fulltime":
+	var ready: bool = match_node.net.game_ready() if match_node.online else gs.pads_ready()
+	if ready or match_node.state == "fulltime":
 		if duo_wait:
 			duo_wait.visible = false
 		return
@@ -1696,6 +1705,9 @@ func _duo_connection_ui() -> void:
 		duo_wait_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_menu_button(vb, "ANA MENÜ", func(): match_node.quit_to_menu())
 	duo_wait.visible = true
+	if match_node.online:
+		duo_wait_text.text = "ONLINE • MAÇ BEKLİYOR\n" + ("Rakibin oyun bağlantısı hazırlanıyor." if match_node.net.paired else match_node.net.status)
+		return
 	var missing: int = gs.two_pads.find(-1)
 	var instruction := "%d. kolu bağlayın; herhangi bir tuşa basın veya çubuğu oynatıp bırakın." % (missing + 1) if missing >= 0 else "Tuşları ve çubukları bırakın."
 	duo_wait_text.text = "OYUN DURAKLATILDI\n%s\n%s" % [instruction, gs.pad_diagnostic()]

@@ -1,0 +1,75 @@
+name: DERBI online93 private-room two-client engineering test
+on:
+  push:
+    branches: ["candidate/derbi-online93"]
+    paths: [".github/workflows/derbi-online93-test.yml", "native/project.godot", "native/scripts/**", "native/export_presets.cfg", "online-relay/**"]
+permissions:
+  contents: read
+jobs:
+  two-real-clients:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install exact Godot and local-only relay emulator
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          cd online-relay
+          npm ci --no-audit --no-fund
+          python3 -m venv "$RUNNER_TEMP/relayvenv"
+          "$RUNNER_TEMP/relayvenv/bin/pip" install websockets==16.0
+      - name: Fresh app imports; preserve existing graphical and gamepad behavior
+        run: |
+          set -euo pipefail
+          godot --headless --editor --path native --quit
+          export XDG_DATA_HOME="$RUNNER_TEMP/graphics-profile"
+          export DERBI_MOBILE=1
+          for mode in fresh restart legacy; do
+            DERBI_GRAPHICS_CASE="$mode" timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_graphics_default.gd 2>&1 | tee "graphics-$mode.log"
+            grep -F "DERBI GRAPHICS VALIDATION OK: $mode" "graphics-$mode.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|FAIL:' "graphics-$mode.log"; then exit 1; fi
+          done
+          DERBI_DIGITAL_TRIGGER_TEST=1 timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_duo.gd 2>&1 | tee duo.log
+          grep -F "DUAL GAMEPAD VALIDATION OK" duo.log
+          if grep -E 'SCRIPT ERROR|Parse Error|FAIL:' duo.log; then exit 1; fi
+      - name: Actual local Worker runtime over WebSockets and two separate game processes
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/online-fixture" "$RUNNER_TEMP/host-home" "$RUNNER_TEMP/guest-home"
+          (cd online-relay; WRANGLER_SEND_METRICS=false ./node_modules/.bin/wrangler dev --local --ip 127.0.0.1 --port 18759 --persist-to "$RUNNER_TEMP/relay-storage") > relay.log 2>&1 &
+          relay=$!
+          trap 'kill "$relay" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do if curl -fsS http://127.0.0.1:18759/derbi/health > health.json; then break; fi; sleep 2; done
+          cat health.json
+          grep -F 'derbi-online-relay' health.json
+          "$RUNNER_TEMP/relayvenv/bin/python" online-relay/test_protocol.py | tee protocol.log
+          export DERBI_ONLINE_RELAY=ws://127.0.0.1:18759 DERBI_ONLINE_TEST_DIR="$RUNNER_TEMP/online-fixture"
+          XDG_DATA_HOME="$RUNNER_TEMP/host-home" DERBI_ONLINE_TEST_ROLE=host timeout 190 godot --headless --path native --script res://scripts/_validate_online93.gd > host.log 2>&1 &
+          h=$!
+          XDG_DATA_HOME="$RUNNER_TEMP/guest-home" DERBI_ONLINE_TEST_ROLE=guest timeout 190 godot --headless --path native --script res://scripts/_validate_online93.gd > guest.log 2>&1 &
+          g=$!
+          set +e
+          wait "$h"; hr=$?
+          wait "$g"; gr=$?
+          set -e
+          cat host.log guest.log
+          test "$hr" = 0 && test "$gr" = 0
+          grep -F "DERBI ONLINE HOST PASS" host.log
+          grep -F "DERBI ONLINE GUEST PASS" guest.log
+          if grep -E 'SCRIPT ERROR|Parse Error|FAIL ' host.log guest.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-online93-engineering-evidence
+          path: |
+            *.log
+            health.json
+          if-no-files-found: warn

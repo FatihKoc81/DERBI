@@ -53,6 +53,12 @@ var squad_team := -1
 var squad_view: Control
 var cur_page := "main"
 var accept_pending := false
+var net: Node
+var online_status: Label
+var online_code: LineEdit
+var online_start: Button
+var online_home: OptionButton
+var online_away: OptionButton
 
 const FONT_BIG := 32
 
@@ -132,6 +138,12 @@ func _panel(parent: Control, pos: Vector2, size: Vector2) -> PanelContainer:
 
 func _ready() -> void:
 	GS = get_node("/root/GameState")
+	net = get_node("/root/OnlineSession")
+	if GS.has_meta("online_backup"):
+		for k in GS.get_meta("online_backup"):
+			GS.set(k, GS.get_meta("online_backup")[k])
+		GS.remove_meta("online_backup")
+	if net.active: net.leave()
 	GS.apply_render_scale(get_viewport())
 	get_tree().paused = false
 	Engine.time_scale = 1.0
@@ -226,6 +238,7 @@ func _ready() -> void:
 	ver.offset_left = -160
 	ver.offset_top = -60
 	_build_main()
+	_build_online()
 	_build_teams()
 	_build_forma()
 	_page("league")
@@ -256,6 +269,8 @@ func _clear(c: Control) -> void:
 		c.remove_meta(m)
 
 func show_page(name: String) -> void:
+	if cur_page == "online" and name != "online" and net and not net.active:
+		net.leave()
 	if GS.pad_audit_enabled:
 		print("DERBI_PAD_MENU page=" + name)
 	_confirm = ""
@@ -389,6 +404,9 @@ func _build_main() -> void:
 			GS.match_kind = "friendly"
 		show_page("teams"), 46)
 	pg.set_meta("first", quick)
+	var online := _action_button(pg, "ONLINE", func(): show_page("online"), Vector2(1530, 70), Vector2(320, 88), "blue")
+	online.name = "online_button"
+	quick.focus_neighbor_top = quick.get_path_to(online)
 	var tw := (1800.0 - 420.0 - 4 * 22.0) / 4.0
 	var x := 60.0 + 420.0 + 22.0
 	_tile(pg, Vector2(x, y0), Vector2(tw, th), "LİG", Color(0.16, 0.3, 0.75), "league", func(): show_page("league"))
@@ -424,6 +442,8 @@ func _build_main() -> void:
 				1: tb.focus_neighbor_right = path
 				2: tb.focus_neighbor_top = path
 				3: tb.focus_neighbor_bottom = path
+	quick.focus_neighbor_top = quick.get_path_to(online)
+	online.focus_neighbor_bottom = online.get_path_to(quick)
 	info_lbl = _label(pg, _controls_line(), 21, Color(0.8, 0.88, 1.0, 0.7))
 	info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info_lbl.position = Vector2(0, 1010)
@@ -2248,6 +2268,96 @@ func _build_settings() -> void:
 	updater = Updater.new()
 	add_child(updater)
 	updater.closed.connect(func(): if pages["settings"].visible: update_btn.grab_focus())
+
+func _build_online() -> void:
+	var pg := _page("online")
+	var wrap := PanelContainer.new()
+	wrap.position = Vector2(400, 190)
+	wrap.size = Vector2(1120, 760)
+	wrap.add_theme_stylebox_override("panel", _sb(Color(0.025, 0.07, 0.14, 0.96), 24, Color(0.24, 0.65, 1.0), 2))
+	pg.add_child(wrap)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	wrap.add_child(vb)
+	var title := _label(vb, "ONLINE • ÖZEL MAÇ", 42)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var detail := _label(vb, "İnternet üzerinden iki gerçek oyuncu. Aynı oda kodunu paylaşın.", 26)
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	online_code = LineEdit.new()
+	online_code.placeholder_text = "ODA KODU"
+	online_code.max_length = 24
+	online_code.custom_minimum_size = Vector2(900, 72)
+	online_code.add_theme_font_size_override("font_size", 32)
+	vb.add_child(online_code)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(row)
+	var host := _button(row, "ODA OLUŞTUR", func(): net.create_room(), 480, 70, 28)
+	host.name = "create_room"
+	var join := _button(row, "ODAYA KATIL", func(): net.open_room(online_code.text, 1), 480, 70, 28)
+	join.name = "join_room"
+	pg.set_meta("first", host)
+	var row2 := HBoxContainer.new()
+	row2.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(row2)
+	_button(row2, "KODU KOPYALA", func(): if not net.code.is_empty(): DisplayServer.clipboard_set(net.code), 480, 70, 28)
+	_button(row2, "BAĞLANTIYI KES", func(): net.leave(), 480, 70, 28)
+	var teamrow := HBoxContainer.new()
+	teamrow.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(teamrow)
+	online_home = OptionButton.new()
+	online_away = OptionButton.new()
+	for opt in [online_home, online_away]:
+		opt.custom_minimum_size = Vector2(480, 68)
+		opt.add_theme_font_size_override("font_size", 26)
+		teamrow.add_child(opt)
+		for i in Teams.count():
+			opt.add_item(str(Teams.get_team(i).name), i)
+	online_home.select(GS.home_team)
+	online_away.select(GS.away_team)
+	online_start = _button(vb, "MAÇI BAŞLAT • EV SAHİBİ", func(): net.try_start(online_home.get_selected_id(), online_away.get_selected_id()), 960, 72, 30)
+	online_status = _label(vb, "Oda oluşturun veya arkadaşınızın koduyla katılın.", 26)
+	online_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	online_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_button(vb, "GERİ", func(): net.leave(); show_page("main"), 960, 68, 28)
+	net.changed.connect(_online_changed)
+	net.started.connect(_online_start_match)
+	_online_changed()
+
+func _online_changed() -> void:
+	if online_status == null: return
+	if net.seat == 0 and not net.code.is_empty():
+		online_code.text = net.code
+	online_status.text = net.status if not net.status.is_empty() else "Oda oluşturun veya arkadaşınızın koduyla katılın."
+	if net.ping_ms >= 0: online_status.text += "   •   %d ms" % net.ping_ms
+	online_start.disabled = not (net.seat == 0 and net.paired and net.connected)
+	online_home.disabled = net.seat != 0 and net.seat != -1
+	online_away.disabled = online_home.disabled
+
+func _online_start_match(c: Dictionary) -> void:
+	if not net.active: return
+	var h := clampi(int(c.home), 0, Teams.count() - 1)
+	var a := clampi(int(c.away), 0, Teams.count() - 1)
+	if h == a:
+		net.leave()
+		return
+	var backup := {}
+	for k in ["home_team", "away_team", "match_kind", "duration_idx", "difficulty", "user_formation", "user_style", "time_of_day", "weather", "night", "formalar"]:
+		backup[k] = GS.get(k)
+	GS.set_meta("online_backup", backup)
+	GS.home_team = h
+	GS.away_team = a
+	GS.match_kind = "friendly"
+	GS.duration_idx = 1
+	GS.difficulty = 1
+	GS.user_formation = ""
+	GS.user_style = ""
+	GS.time_of_day = 2
+	GS.weather = 0
+	GS.night = true
+	GS.formalar = [-1, -1]
+	GS.match_title = "ONLINE • ÖZEL MAÇ"
+	_start(false, false)
 
 func _kol_help() -> void:
 	var t := "A pas • X şut/kayarak • B orta/ayakta • Y ara pas • A+X baskı • R1 depar" if GS.pad_layout == 0 else "A pas • B şut/kayarak • X orta/ayakta • Y ara pas • A+B baskı • R1 depar"
