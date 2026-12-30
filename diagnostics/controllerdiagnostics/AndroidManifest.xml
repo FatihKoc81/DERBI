@@ -1,14 +1,15 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.fatihkoc.controllerdiagnostics" android:versionCode="1" android:versionName="1.0.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.fatihkoc.controllerdiagnostics.test" android:versionCode="1" android:versionName="1.0.1-T3-Test">
 <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <uses-feature android:name="android.software.leanback" android:required="false"/>
 <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
 <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
-<application android:label="Controller Diagnostics" android:allowBackup="false" android:icon="@drawable/icon" android:banner="@drawable/banner" android:theme="@android:style/Theme.Material.NoActionBar">
-<activity android:name=".MainActivity" android:exported="true" android:clearTaskOnLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize">
+<application android:label="Controller Diagnostics Test" android:allowBackup="false" android:icon="@drawable/icon" android:banner="@drawable/banner" android:theme="@android:style/Theme.Material.NoActionBar">
+<activity android:name="com.fatihkoc.controllerdiagnostics.MainActivity" android:exported="true" android:clearTaskOnLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
 </activity>
-<activity android:name=".GamepadTestActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
-<activity android:name=".UsbReceiverTestActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
+<activity android:name="com.fatihkoc.controllerdiagnostics.GamepadTestActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
+<activity android:name="com.fatihkoc.controllerdiagnostics.UsbReceiverTestActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
+<activity android:name="com.fatihkoc.controllerdiagnostics.T3SessionActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
 </application></manifest>
