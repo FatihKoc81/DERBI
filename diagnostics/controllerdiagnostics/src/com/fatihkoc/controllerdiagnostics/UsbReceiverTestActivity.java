@@ -12,7 +12,7 @@ import java.util.concurrent.TimeoutException;
 
 /** Explicitly selected, bounded foreground-only USB HID diagnostic; no mapping or logging. */
 public final class UsbReceiverTestActivity extends Activity {
-    private static final String PERMISSION="com.fatihkoc.controllerdiagnostics.USB_DIAGNOSTIC_PERMISSION";
+    private static final String PERMISSION="com.fatihkoc.controllerdiagnostics.test.USB_DIAGNOSTIC_PERMISSION";
     private UsbManager manager;
     private TextView status, inventory;
     private Button choose, permission, run, force, stop;
