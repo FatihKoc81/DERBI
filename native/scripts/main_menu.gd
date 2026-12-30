@@ -2260,7 +2260,14 @@ func _build_settings() -> void:
 	kh.autowrap_mode = TextServer.AUTOWRAP_WORD
 	settings_btns["kol_help"] = kh
 	_kol_help()
-	update_btn = _button(vb2, "GÜNCELLEMELERİ DENETLE", func(): updater.check_manual(), 720)
+	if preload("res://fk_presence/FkPresence.gd").available():
+		var action_row := HBoxContainer.new()
+		action_row.add_theme_constant_override("separation", 8)
+		vb2.add_child(action_row)
+		update_btn = _button(action_row, "GÜNCELLEME DENETLE", func(): updater.check_manual(), 432, 74, 23)
+		_button(action_row, "TEST ÖLÇÜMÜ", preload("res://fk_presence/FkPresence.gd").show_consent, 280, 74, 23)
+	else:
+		update_btn = _button(vb2, "GÜNCELLEMELERİ DENETLE", func(): updater.check_manual(), 720)
 	update_btn.name = "update_btn"
 	# 3.29: Google Play sürümü (dışa aktarım özelliği "play") kendini güncelleyemez; güncelleme Play Store'dan gelir
 	if OS.has_feature("play"):

@@ -1,0 +1,153 @@
+name: DERBI Test94 presence compile-only / no config
+on:
+  push:
+    branches: ["candidate/derbi-presence94-compile-only"]
+    paths: [".github/workflows/derbi-presence94-compile-only.yml"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: derbi-presence94-compile-only
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+      - name: Install exact Godot 4.5.1
+        run: |
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+      - name: Verify exact previous Test APK and safe updater
+        env:
+          FIXTURE_CODE: "92"
+          FIXTURE_BYTES: "114667972"
+          FIXTURE_SHA: "9be27e8f2504ebf167ccf76d64623c5ff1fd2f2ca18e776d0753bf7bacdcd396"
+        run: |
+          set -euo pipefail
+          export FIXTURE_APK="$RUNNER_TEMP/derbi92.apk"
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk -o "$FIXTURE_APK"
+          echo "$FIXTURE_SHA  $FIXTURE_APK" | sha256sum -c -
+          godot --headless --editor --path native --quit
+          timeout 120 godot --headless --path native --script res://scripts/_validate_updater.gd | tee updater.log
+          grep -F "UPDATER VALIDATION OK" updater.log
+      - name: Verify Ayarlar Gamepad Plus location, Back, independent team cards and gameplay
+        run: |
+          set -euo pipefail
+          DERBI_DIGITAL_TRIGGER_TEST=1 timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_duo.gd 2>&1 | tee duo.log
+          grep -F "DUAL GAMEPAD VALIDATION OK" duo.log
+          if grep -E 'SCRIPT ERROR|Parse Error|FAIL:' duo.log; then exit 1; fi
+      - name: Fresh Low, actual graphics controls and persisted High
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$RUNNER_TEMP/graphics-profile"
+          export DERBI_MOBILE=1
+          for mode in fresh restart legacy; do
+            DERBI_GRAPHICS_CASE="$mode" timeout 240 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_graphics_default.gd 2>&1 | tee "graphics-$mode.log"
+            grep -F "DERBI GRAPHICS VALIDATION OK: $mode" "graphics-$mode.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|FAIL:' "graphics-$mode.log"; then exit 1; fi
+          done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: TV banner and manifest evidence tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y imagemagick python3-pil
+      - name: Restore original persistent Test signing key only
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
+          fail-on-cache-miss: true
+      - name: Build and verify same Test signer, package and monotonic version
+        env:
+          FK_PRESENCE_TEST_BUILD: '1'
+          FK_PRESENCE_COMPILE_WITHOUT_CONFIG: '1'
+        run: |
+          set -euo pipefail
+          test -s ~/.android/derbi-test/derbi-test.p12
+          test -s ~/.android/derbi-test/pass
+          echo "::add-mask::$(cat ~/.android/derbi-test/pass)"
+          export DERBI_KEYSTORE=~/.android/derbi-test/derbi-test.p12 DERBI_KEY_ALIAS=derbitest
+          export DERBI_KEY_PASS_FILE=~/.android/derbi-test/pass DERBI_EXPECT_PACKAGE=com.derbi.mobile.test
+          GODOT_BIN=godot native/build_android.sh
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          aapt="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)"
+          "$signer" verify --print-certs DERBI-Android.apk | tee cert.txt
+          "$signer" verify --print-certs "$RUNNER_TEMP/derbi92.apk" > old-cert.txt
+          grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" cert.txt
+          grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" old-cert.txt
+          if ! "$aapt" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+            legacy="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)"
+            if ! "$legacy" dump badging DERBI-Android.apk > package.txt 2>badging-error.txt; then
+              grep -F "failed to read attribute 'android:required': attribute is not an integer value" badging-error.txt
+            fi
+          fi
+          grep -F "name='com.derbi.mobile.test' versionCode='94' versionName='3.44.0'" package.txt
+          grep -F "application-label:'DERBİ Test'" package.txt
+          manifest_aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
+          "$manifest_aapt" dump xmltree DERBI-Android.apk AndroidManifest.xml > tv-manifest.txt
+          res_aapt="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
+          "$res_aapt" dump resources DERBI-Android.apk > tv-resources.txt
+          /usr/bin/python3 native/tests/verify_tv_manifest.py tv-manifest.txt DERBI-Android.apk tv-resources.txt 3.44.0 94 | tee tv-manifest-test.log
+          cp DERBI-Android.apk DERBI-Test.apk
+          sha256sum DERBI-Test.apk | tee signed-sha256.txt
+      - name: Assert compiled plugin and absence of Firebase config
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('DERBI-Test.apk') as z:
+              assert not any(n.endswith('fk-presence-test.json') for n in z.namelist())
+              assert any(b'FkPresencePlugin' in z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
+          PY
+          mv DERBI-Test.apk DERBI-Test94-NO-CONFIG.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: derbi-test94-no-config-not-for-publication
+          path: DERBI-Test94-NO-CONFIG.apk
+          retention-days: 1
+          compression-level: 0
+  native:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: derbi-test94-no-config-not-for-publication
+      - name: Fetch prior signed Test92
+        run: |
+          curl -fsSL --retry 4 'https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk' -o prior.apk
+          echo '9be27e8f2504ebf167ccf76d64623c5ff1fd2f2ca18e776d0753bf7bacdcd396  prior.apk' | sha256sum -c
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native offline upgrade and launch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash native/tests/fk-presence94-native.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: derbi-test94-no-config-native-proof
+          path: proof/*
+          retention-days: 7

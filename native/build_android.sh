@@ -97,6 +97,15 @@ WRAPPER
   chmod +x "$BDIR/gradlew" "$BDIR/gradlew.godot"
 fi
 
+# Explicit isolated Test opt-in build only. No stock build or production package injection.
+if [[ "${FK_PRESENCE_TEST_BUILD:-}" == 1 ]]; then
+  if [[ "${FK_PRESENCE_COMPILE_WITHOUT_CONFIG:-}" == 1 ]]; then
+    python3 "$PROJECT/fk_presence/patch_generated.py" derbi "$PROJECT/android/build" --compile-without-config
+  else
+    [[ -f "${FK_PRESENCE_PRIVATE_CONFIG:-}" ]] || { echo "Private verified Test config absent" >&2; exit 2; }
+    python3 "$PROJECT/fk_presence/patch_generated.py" derbi "$PROJECT/android/build" "$FK_PRESENCE_PRIVATE_CONFIG"
+  fi
+fi
 CONFIG_DIR="$HOME/.config/godot"
 mkdir -p "$CONFIG_DIR"
 JAVA_HOME_PATH="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
