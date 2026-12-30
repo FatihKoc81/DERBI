@@ -1,7 +1,7 @@
 name: DERBI Play95 configured signed AAB validation only
 on:
   push:
-    branches: [candidate/derbi-play-presence95-configured]
+    branches: [candidate/derbi-play-presence95-configured-b]
     paths: ['.github/workflows/derbi-play-presence95-configured.yml']
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
           grep -F 'VALIDATION PASSED' validate.log
           godot --headless --path native --export-release "Android Play" "$PWD/out/DERBI-Play95-UNSIGNED.aab"
           curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar -o "$RUNNER_TEMP/bundletool.jar"
-          A=out/DERBI-Play95-COMPILE-ONLY.aab
+          A=out/DERBI-Play95-UNSIGNED.aab
           java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$A"
           java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$A" > out/manifest.xml
           python3 - <<'PY'
@@ -50,7 +50,7 @@ jobs:
           p=[e.get(a+'name') for e in r.findall('uses-permission')]
           assert 'android.permission.REQUEST_INSTALL_PACKAGES' not in p and 'android.permission.INTERNET' in p
           assert r.find('application').get(a+'debuggable')!='true'
-          with zipfile.ZipFile('out/DERBI-Play95-COMPILE-ONLY.aab') as z:
+          with zipfile.ZipFile('out/DERBI-Play95-UNSIGNED.aab') as z:
            names=[n for n in z.namelist() if n.endswith('/fk-play-presence.json')]
            assert len(names)==1
            import json,pathlib
