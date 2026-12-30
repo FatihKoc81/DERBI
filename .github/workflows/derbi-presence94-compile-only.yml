@@ -1,4 +1,4 @@
-name: DERBI Test94 presence compile-only / no config
+name: DERBI Test94 presence compile-only / no config / copy task guard
 on:
   push:
     branches: ["candidate/derbi-presence94-compile-only"]
