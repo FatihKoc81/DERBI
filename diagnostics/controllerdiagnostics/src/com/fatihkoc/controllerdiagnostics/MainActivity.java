@@ -9,7 +9,7 @@ import android.widget.*;
 import java.util.*;
 /** Foreground diagnostic dashboard. No service, global mappings, network, ads or persistent event history. */
 public final class MainActivity extends Activity implements InputManager.InputDeviceListener {
-    static final String PRIVACY_URL="https://github.com/FatihKoc81/DERBI/blob/candidate/controllerdiagnostics-v100/diagnostics/controllerdiagnostics/PRIVACY.md";
+    static final String PRIVACY_URL="https://github.com/FatihKoc81/DERBI/blob/candidate/controllerdiagnostics-t3-test/diagnostics/controllerdiagnostics/PRIVACY.md";
     LinearLayout page;TextView inventory,selection;InputManager manager;
     final int bg=0xff10171e,teal=0xff42e8d4,white=0xffedf4f6;
     TextView label(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(8,8,8,8);return t;}
@@ -17,10 +17,11 @@ public final class MainActivity extends Activity implements InputManager.InputDe
     @Override public void onCreate(Bundle b){super.onCreate(b);manager=(InputManager)getSystemService(INPUT_SERVICE);
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(bg);
         page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(24,18,24,20);sc.addView(page);setContentView(sc);
-        page.addView(label("Controller Diagnostics",29,teal));page.addView(label("Oyun kolu ve USB tanılama merkezi • 1.0.0",18,white));
+        page.addView(label("Controller Diagnostics Test",29,teal));page.addView(label("Oyun kolu ve USB tanılama merkezi • 1.0.1 T3 Test",18,white));
         page.addView(label("Yalnızca bu uygulama içinde gerçek Android girişlerini ölçer. Genel tuş eşleme veya erişilebilirlik hizmeti yoktur.",16,white));
         inventory=label("",17,white);page.addView(inventory);selection=label("",17,teal);page.addView(selection);
         page.addView(button("USB / Bluetooth oyun kolunu seç",this::choose));
+        page.addView(button("T3 BLUETOOTH • 30 DAKİKA TEST",()->startActivity(new Intent(this,T3SessionActivity.class))));
         page.addView(button("GÖRSEL OYUN KOLU TESTİ",()->startActivity(new Intent(this,GamepadTestActivity.class))));
         page.addView(button("USB ALICI HAM TESTİ",()->startActivity(new Intent(this,UsbReceiverTestActivity.class))));
         page.addView(button("Cihaz listesini yenile",this::refresh));
