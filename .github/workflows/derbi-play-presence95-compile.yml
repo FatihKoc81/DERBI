@@ -1,0 +1,67 @@
+name: DERBI Play95 config-free compile only
+on:
+  push:
+    branches: [candidate/derbi-play-presence95-compile]
+    paths: ['.github/workflows/derbi-play-presence95-compile.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v3
+        with: {packages: 'platform-tools platforms;android-36 platforms;android-35 build-tools;35.0.0'}
+      - name: Exact engine and isolated compile-only production plugin
+        run: |
+          set -euo pipefail
+          python3 fk_build_overlay/prepare_source.py derbi .
+          base=https://github.com/godotengine/godot/releases/download/4.5.1-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.5.1.stable" "$HOME/.config/godot" native/android/build out
+          unzip -jq "$RUNNER_TEMP/templates.tpz" 'templates/android_source.zip' -d "$HOME/.local/share/godot/export_templates/4.5.1.stable"
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_source.zip" -d native/android/build
+          printf '4.5.1.stable\n' > native/android/.build_version
+          touch native/android/build/.gdignore
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.tres"
+          sed -i -E 's/(compileSdk[[:space:]]*:[[:space:]]*)[0-9]+/\136/' native/android/build/config.gradle
+          echo "android.suppressUnsupportedCompileSdk=36" >> native/android/build/gradle.properties
+          FK_PLAY_PRESENCE_BUILD=1 FK_PLAY_PRESENCE_COMPILE_ONLY=1 python3 native/fk_play_presence/patch_generated.py derbi native/android/build
+          godot --headless --editor --path native --import 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' import.log
+          timeout 900 godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd 2>&1 | tee validate.log
+          grep -F 'VALIDATION PASSED' validate.log
+          godot --headless --path native --export-release "Android Play" "$PWD/out/DERBI-Play95-COMPILE-ONLY.aab"
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          A=out/DERBI-Play95-COMPILE-ONLY.aab
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$A"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$A" > out/manifest.xml
+          python3 - <<'PY'
+          import zipfile,xml.etree.ElementTree as E,re
+          r=E.parse('out/manifest.xml').getroot();a='{http://schemas.android.com/apk/res/android}';v=r.find('uses-sdk')
+          assert (r.get('package'),r.get(a+'versionCode'),r.get(a+'versionName'),v.get(a+'minSdkVersion'),v.get(a+'targetSdkVersion'))==('com.derbi.mobile','95','3.44.1','24','36')
+          p=[e.get(a+'name') for e in r.findall('uses-permission')]
+          assert 'android.permission.REQUEST_INSTALL_PACKAGES' not in p and 'android.permission.INTERNET' in p
+          assert r.find('application').get(a+'debuggable')!='true'
+          with zipfile.ZipFile('out/DERBI-Play95-COMPILE-ONLY.aab') as z:
+           assert not any('fk-play-presence.json' in n for n in z.namelist())
+           assert not any(re.fullmatch(r'META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))',n,re.I) for n in z.namelist())
+           assert any(b'Lcom/fk/playpresence/FkPlayPresence;' in z.read(n) for n in z.namelist() if re.fullmatch(r'base/dex/classes[0-9]*\.dex',n))
+          print('PASS package SDK unsigned no config native adapter compiled')
+          PY
+          sha256sum "$A" > out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: derbi-play95-config-free-compile-only
+          path: |
+            out/
+            import.log
+            validate.log
+          retention-days: 2
