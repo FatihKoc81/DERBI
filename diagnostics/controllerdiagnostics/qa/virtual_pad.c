@@ -22,6 +22,7 @@ static void emit(int fd, unsigned short type, unsigned short code, int value) {
 static void sync_event(int fd) { emit(fd, EV_SYN, SYN_REPORT, 0); }
 
 int main(int argc, char **argv) {
+    int t3 = argc > 1 && !strcmp(argv[1], "t3");
     int btremote = argc > 1 && !strcmp(argv[1], "btremote");
     int remote = btremote || (argc > 1 && !strcmp(argv[1], "remote"));
     int auxiliary = argc > 1 && !strcmp(argv[1], "auxiliary");
@@ -50,10 +51,10 @@ int main(int argc, char **argv) {
     int axes[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y, ABS_BRAKE, ABS_GAS };
     struct uinput_user_dev d;
     memset(&d, 0, sizeof(d));
-    snprintf(d.name, sizeof(d.name), "%s",btremote?"BT_RC833A_B1 Consumer Control":remote?"MTK Smart TV IR Receiver":auxiliary?"USB Auxiliary Navigation":search?"Virtual Search Gamepad":"USB Gamepad");
-    d.id.bustype = btremote ? BUS_BLUETOOTH : BUS_USB;
-    d.id.vendor = remote ? 0x0e8d : search ? 0x1234 : 0x0810;
-    d.id.product = remote ? 0x0001 : search ? 0x0001 : 0x023b;
+    snprintf(d.name, sizeof(d.name), "%s",btremote?"BT_RC833A_B1 Consumer Control":remote?"MTK Smart TV IR Receiver":auxiliary?"USB Auxiliary Navigation":search?"Virtual Search Gamepad":t3?"T3 Bluetooth Fixture":"USB Gamepad");
+    d.id.bustype = (btremote||t3) ? BUS_BLUETOOTH : BUS_USB;
+    d.id.vendor = remote ? 0x0e8d : (search||t3) ? 0x1234 : 0x0810;
+    d.id.product = remote ? 0x0001 : search ? 0x0001 : t3 ? 0x0903 : 0x023b;
     d.id.version = 0x0110;
     for (unsigned int i=0;(!remote||btremote)&&!auxiliary&&!buttonsOnly&&i<sizeof(axes)/sizeof(axes[0]);i++) {
         int a = axes[i];
