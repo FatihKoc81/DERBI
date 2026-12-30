@@ -238,7 +238,6 @@ func _ready() -> void:
 	ver.offset_left = -160
 	ver.offset_top = -60
 	_build_main()
-	_build_online()
 	_build_teams()
 	_build_forma()
 	_page("league")
@@ -269,6 +268,8 @@ func _clear(c: Control) -> void:
 		c.remove_meta(m)
 
 func show_page(name: String) -> void:
+	if name == "online" and not pages.has("online"):
+		_build_online()
 	if cur_page == "online" and name != "online" and net and not net.active:
 		net.leave()
 	if GS.pad_audit_enabled:

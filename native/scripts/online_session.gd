@@ -3,7 +3,7 @@ extends Node
 signal changed
 signal started(config: Dictionary)
 signal remote_snapshot(snapshot: Dictionary)
-const ACTIONS := ["pass_ball", "shoot", "lob", "through_ball", "switch_player", "sprint", "finesse", "skill", "left_trigger", "right_trigger", "camera", "pause"]
+const ACTIONS := ["pass_ball", "shoot", "lob", "through_ball", "switch_player", "sprint", "finesse", "skill", "right_trigger", "camera", "pause"]
 const RELAY_CONFIG := "res://online_relay.cfg"
 const RATE := 20.0
 var ws: WebSocketPeer
@@ -167,7 +167,7 @@ func _process(_delta: float) -> void:
 			if ws and connected and now >= _next_ping:
 				_next_ping = now + 2000
 				_send({"t": "ping", "stamp": now})
-		WebSocketPeer.STATE_CLOSED:
+		WebSocketPeer.STATE_CLOSING, WebSocketPeer.STATE_CLOSED:
 			ws = null
 			_reset_input()
 			if connected or paired:

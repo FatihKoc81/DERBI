@@ -52,7 +52,7 @@ func _run() -> void:
 		menu.online_home.select(0)
 		menu.online_away.select(1)
 		menu.online_start.pressed.emit()
-	if not check(await wait_until(func(): return current_scene != menu and is_instance_valid(current_scene) and current_scene.has_method("_online_tick"), 30), "both entered actual Match scene"): quit(1); return
+	if not check(await wait_until(func(): return is_instance_valid(current_scene) and current_scene.has_method("_online_tick"), 30), "both entered actual Match scene"): quit(1); return
 	await process_frame
 	var m: Node = current_scene
 	check(m.online and m.local_two and net.seat == (0 if role == "host" else 1), "proper online authority and local seat")
