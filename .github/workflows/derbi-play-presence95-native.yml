@@ -1,12 +1,41 @@
-name: DERBI Play95 exact config-free offline native upgrade fixture
+name: DERBI Play95 exact signed configured AAB readback and offline native gate
 on:
   push:
-    branches: [candidate/derbi-play-presence95-native]
+    branches: [candidate/derbi-play-presence95-configured-native]
     paths: ['.github/workflows/derbi-play-presence95-native.yml']
 permissions:
   contents: read
   actions: read
 jobs:
+  signed-readback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: derbi-play95-configured-signed-validated
+          run-id: 52804447090
+          github-token: ${{ github.token }}
+          path: exact
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Exact signed SHA and original upload certificate
+        run: |
+          set -euo pipefail
+          cd exact/out
+          sha256sum -c SIGNED-SHA256SUMS
+          cat SIGNED-SHA256SUMS
+          F=DERBI-3.44.1-Play95-SIGNED.aab
+          jarsigner -J-Duser.language=en -verify "$F" | grep -Fx 'jar verified.'
+          keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile "$F" | grep -F '1D:68:1D:D3:80:B1:CE:0E:BD:33:7A:57:39:96:45:FE:F3:93:71:64:4C:53:33:7E:91:5C:E6:1D:D1:E3:A8:77'
+          python3 - <<'PY'
+          import json,zipfile
+          with zipfile.ZipFile('DERBI-3.44.1-Play95-SIGNED.aab') as z:
+           q=[n for n in z.namelist() if n.endswith('/fk-play-presence.json')]
+           assert len(q)==1
+           j=json.loads(z.read(q[0]));assert j['projectId']=='fk-play-production-metrics' and j['slug']=='derbi' and j['packageName']=='com.derbi.mobile' and j['namespace']=='play'
+           print('PASS exact configured signed AAB; no user data or secrets printed')
+          PY
   native-play-upgrade:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -16,8 +45,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: derbi-play95-config-free-compile-only
-          run-id: 52798478117
+          name: derbi-play95-configured-signed-validated
+          run-id: 52804447090
           github-token: ${{ github.token }}
           path: play95
       - uses: actions/download-artifact@v4
@@ -34,13 +63,13 @@ jobs:
       - name: Exact old and new Play bundles with same ephemeral emulator signer
         run: |
           set -euo pipefail
-          echo "$(cut -d' ' -f1 play95/out/SHA256SUMS)  play95/out/DERBI-Play95-COMPILE-ONLY.aab" | sha256sum -c
+          (cd play95/out;sha256sum -c SIGNED-SHA256SUMS; sha256sum DERBI-3.44.1-Play95-SIGNED.aab)
           echo 'f38d3269a9ad7533f6c1b217e6a41d243ca5902d6fc0e602eaff1143bd910c42  play92/DERBI-3.42.0-Play92.aab' | sha256sum -c -
           curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
           echo "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
           keytool -genkeypair -keystore "$RUNNER_TEMP/emulator.jks" -alias emulator -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable offline Android fixture' -storepass android -keypass android
           for code in 92 95; do
-            if [ "$code" = 92 ]; then bundle=play92/DERBI-3.42.0-Play92.aab; else bundle=play95/out/DERBI-Play95-COMPILE-ONLY.aab; fi
+            if [ "$code" = 92 ]; then bundle=play92/DERBI-3.42.0-Play92.aab; else bundle=play95/out/DERBI-3.44.1-Play95-SIGNED.aab; fi
             java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$bundle"
             java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle="$bundle" --output="$RUNNER_TEMP/play$code.apks" --mode=universal --ks="$RUNNER_TEMP/emulator.jks" --ks-key-alias=emulator --ks-pass=pass:android --key-pass=pass:android
             unzip -p "$RUNNER_TEMP/play$code.apks" universal.apk > "DERBI-$code.apk"
@@ -74,7 +103,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DERBI-Play95-configfree-native-evidence
+          name: DERBI-Play95-configured-sideload-native-evidence
           path: |
             native-match*.png
             native-gamepad-plus.png
