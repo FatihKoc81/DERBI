@@ -1,0 +1,88 @@
+name: DERBI Play95 exact config-free offline native upgrade fixture
+on:
+  push:
+    branches: [candidate/derbi-play-presence95-native]
+    paths: ['.github/workflows/derbi-play-presence95-native.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-play-upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: derbi-play95-config-free-compile-only
+          run-id: 52798478117
+          github-token: ${{ github.token }}
+          path: play95
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-3.42.0-Play92-SIGNED
+          run-id: 52624175454
+          github-token: ${{ github.token }}
+          repository: FatihKoc81/DERBI
+          path: play92
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact old and new Play bundles with same ephemeral emulator signer
+        run: |
+          set -euo pipefail
+          echo "$(cut -d' ' -f1 play95/out/SHA256SUMS)  play95/out/DERBI-Play95-COMPILE-ONLY.aab" | sha256sum -c
+          echo 'f38d3269a9ad7533f6c1b217e6a41d243ca5902d6fc0e602eaff1143bd910c42  play92/DERBI-3.42.0-Play92.aab' | sha256sum -c -
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          echo "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+          keytool -genkeypair -keystore "$RUNNER_TEMP/emulator.jks" -alias emulator -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Disposable offline Android fixture' -storepass android -keypass android
+          for code in 92 95; do
+            if [ "$code" = 92 ]; then bundle=play92/DERBI-3.42.0-Play92.aab; else bundle=play95/out/DERBI-Play95-COMPILE-ONLY.aab; fi
+            java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$bundle"
+            java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --bundle="$bundle" --output="$RUNNER_TEMP/play$code.apks" --mode=universal --ks="$RUNNER_TEMP/emulator.jks" --ks-key-alias=emulator --ks-pass=pass:android --key-pass=pass:android
+            unzip -p "$RUNNER_TEMP/play$code.apks" universal.apk > "DERBI-$code.apk"
+          done
+          mv DERBI-95.apk DERBI-Test.apk
+          sed 's/pkg=com.derbi.mobile.test/pkg=com.derbi.mobile/' native/tests/verify_match91_upgrade.sh > "$RUNNER_TEMP/play92-upgrade.sh"
+          test "$(grep -c '^pkg=com.derbi.mobile$' "$RUNNER_TEMP/play92-upgrade.sh")" = 1
+      - name: Enable emulator KVM and host GLES
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+          Xvfb :99 -screen 0 2400x1080x24 +extension GLX +render -noreset >/tmp/derbi-xvfb.log 2>&1 &
+          sleep 2
+          DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 glxinfo -B
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native in-place Play92 to Play95 config-free fixture update, normal input and real match
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: adb shell cmd connectivity airplane-mode enable || true; adb shell svc wifi disable || true; adb shell svc data disable || true; DERBI_PREVIOUS_CODE=92 DERBI_TARGET_CODE=95 bash "$RUNNER_TEMP/play92-upgrade.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-Play95-configfree-native-evidence
+          path: |
+            native-match*.png
+            native-gamepad-plus.png
+            native-gamepad-plus.log
+            native-input-focus.log
+            native-key-routing.log
+            native-graphics-fresh.png
+            native-graphics-fresh.log
+          if-no-files-found: warn
+          retention-days: 7
+
