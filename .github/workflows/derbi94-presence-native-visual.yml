@@ -1,0 +1,44 @@
+name: derbi94 exact config-free APK native rendered screen recheck
+on:
+  push:
+    branches: [candidate/derbi-presence94-compile-only]
+    paths: ['.github/workflows/derbi94-presence-native-visual.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: derbi-test94-no-config-not-for-publication
+          run-id: 52782871242
+          github-token: ${{ github.token }}
+      - name: Verify prior release checksum
+        run: |
+          curl -fsSL --retry 4 'https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk' -o prior.apk
+          echo '9be27e8f2504ebf167ccf76d64623c5ff1fd2f2ca18e776d0753bf7bacdcd396  prior.apk' | sha256sum -c
+          python3 -m pip install Pillow
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash tests/derbi94-presence-visual.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: derbi94-presence-native-visual-proof
+          path: proof/*
+          retention-days: 7
