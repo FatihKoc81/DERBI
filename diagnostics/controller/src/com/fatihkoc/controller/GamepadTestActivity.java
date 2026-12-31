@@ -1,5 +1,6 @@
 package com.fatihkoc.controller;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.graphics.Color;
@@ -10,9 +11,9 @@ import java.util.*;
 /** Explicit foreground-only test. No global injection or USB access; only Android
  * KeyEvent/MotionEvent actually delivered to this activity. */
 public final class GamepadTestActivity extends Activity {
-    SharedPreferences p;GamepadVisual visual;TextView identity,status,details;Button toggle;
+    SharedPreferences p; GamepadVisual visual;TextView identity,status,details;Button toggle;
     ScrollView detailScroll;InputDevice active;String lastDown="",lastUp="";final HashMap<String,Float> liveAxes=new HashMap<>();
-    boolean wasPaused=false;
+    boolean wasPaused=false; int chosenId=-1, waiting=-1; final String[] measured=new String[4]; final String[] target={"Yön + yukarı","Sol analog yukarı","A tuşu","Sağ analog aşağı"}; TextView comparison;
     final ArrayDeque<String> history=new ArrayDeque<>();
     static final int HISTORY_LIMIT=16;
     final int teal=0xff37ead2,white=0xffedf4f6,bg=0xff10171e;
@@ -21,14 +22,15 @@ public final class GamepadTestActivity extends Activity {
     }
     Button button(String s,View.OnClickListener listener){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(listener);return b;}
     @Override public void onCreate(Bundle state){
-        super.onCreate(state);p=getSharedPreferences("map",MODE_PRIVATE);
-        p.edit().putBoolean("enabled",false).apply();MapperService.cancelCapture("Görsel test başladı.");
+        super.onCreate(state);p=getSharedPreferences("map",MODE_PRIVATE);p.edit().putBoolean("enabled",false).apply();MapperService.cancelCapture("Görsel test başladı.");MapperService.stopGuard();
         LinearLayout page=new LinearLayout(this);page.setOrientation(LinearLayout.VERTICAL);page.setPadding(18,10,18,10);page.setBackgroundColor(bg);
         page.addView(label("Görsel oyun kolu testi",25,teal));
         identity=label("Bir oyun kolu tuşuna basın veya analog kolu hareket ettirin.",18,white);page.addView(identity);
         status=label("Eşleme kapalı • Yalnız Android'in bu ekrana gönderdiği gerçek girişler gösterilir.",16,teal);page.addView(status);
         visual=new GamepadVisual(this);page.addView(visual,new LinearLayout.LayoutParams(-1,0,1));
-        page.addView(label("DİĞER KOD bir tuş değil, yalnız göstergedir. Ekran kontrolü TV kumandasından; oyun kolu girişleri yalnız test içindir. Android aynı kodu gönderirse fiziksel düğmeler ayrılamaz.",14,white));
+        page.addView(label("Yön: DPAD veya HAT; sol X/Y, sağ Z/RZ veya RX/RY. X/Y fiziksel yön/çubuk ayrımını tek başına kanıtlamaz. DİĞER KOD bir tuş değildir.",14,white));
+        comparison=label("Girdi karşılaştır: fiziksel hareketi kendiniz seçip ayrı ayrı ölçün.",14,teal);page.addView(comparison);
+        page.addView(button("Girdi karşılaştır",v->comparePick()));
         LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.HORIZONTAL);
         toggle=button("Ham kodlar / ayrıntı",v->{
             boolean open=detailScroll.getVisibility()!=View.VISIBLE;detailScroll.setVisibility(open?View.VISIBLE:View.GONE);
@@ -42,12 +44,12 @@ public final class GamepadTestActivity extends Activity {
         InputDevice selected=GamepadIdentity.selected(p);if(selected!=null)useDevice(selected);
     }
     void useDevice(InputDevice device){
-        if(active!=null&&active.getId()==device.getId())return;
-        active=device;lastDown="";lastUp="";liveAxes.clear();visual.choose(device);
+        if(active!=null&&active.getId()==device.getId()&&active.getDescriptor().equals(device.getDescriptor()))return;
+        active=device;lastDown="";lastUp="";liveAxes.clear();visual.choose(device);if(chosenId>=0&&chosenId!=device.getId()){Arrays.fill(measured,null);waiting=-1;chosenId=-1;}
         identity.setText(GamepadIdentity.runtimeLabel(device)+" • "+MapperService.capabilities(device)+" • VID "+device.getVendorId()+" / PID "+device.getProductId());
     }
     @Override protected void onPause(){
-        super.onPause();wasPaused=true;
+        super.onPause();wasPaused=true;waiting=-1;history.clear();lastDown="";lastUp="";liveAxes.clear();
         if(visual!=null){visual.pressed.clear();visual.axes.clear();visual.update();}
     }
     @Override protected void onStop(){super.onStop();if(!isChangingConfigurations())finish();}
@@ -65,31 +67,34 @@ public final class GamepadTestActivity extends Activity {
         return MapperService.receiverName(n)||n.contains("remote")
             ||n.contains("kumanda")||(n.contains("tcl")&&n.contains("rc"));
     }
+    void comparePick(){new AlertDialog.Builder(this).setTitle("Ölçülecek fiziksel hareketi seçin").setItems(target,(d,i)->{waiting=i;if(active!=null)chosenId=active.getId();comparison.setText("Önce kolu ortaya alın; şimdi yalnız "+target[i]+" uygulayın.");}).setNegativeButton("Vazgeç",null).show();}
+    void capture(String signature){if(waiting<0||signature.isEmpty())return;if(chosenId<0&&active!=null)chosenId=active.getId();measured[waiting]=signature;waiting=-1;StringBuilder s=new StringBuilder();for(int i=0;i<4;i++)if(measured[i]!=null)s.append(target[i]).append(": ").append(measured[i]).append(" • ");for(int i=0;i<4;i+=2)if(measured[i]!=null&&measured[i+1]!=null)s.append(target[i]).append(" / ").append(target[i+1]).append(measured[i].equals(measured[i+1])?" AYNI ANDROID KODU: ayırt edilemez. ":" FARKLI ANDROID KODU: ayırt edilebilir. ");comparison.setText(s.toString());}
+    boolean selected(InputDevice d){return MapperService.allowedDevice(d)&&(waiting<0||chosenId<0||d.getId()==chosenId);}
     void note(String line){if(history.size()>=HISTORY_LIMIT)history.removeFirst();history.addLast(line);}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         InputDevice d=e.getDevice();
-        if(MapperService.allowedDevice(d)&&(e.getAction()==KeyEvent.ACTION_DOWN||e.getAction()==KeyEvent.ACTION_UP)){
+        if(selected(d)&&(e.getAction()==KeyEvent.ACTION_DOWN||e.getAction()==KeyEvent.ACTION_UP)){
             useDevice(d);visual.key(e);
             String edge=e.getAction()==KeyEvent.ACTION_DOWN?"DOWN":"UP",desc=MapperService.describe(e);
             String codes=" • Kod "+e.getKeyCode()+" / Tarama "+e.getScanCode()+" / Kaynak 0x"+Integer.toHexString(e.getSource());
-            if(e.getAction()==KeyEvent.ACTION_DOWN){lastDown=edge+" • "+desc+codes;if(e.getRepeatCount()==0)note("ID "+d.getId()+" • "+desc+codes);}
+            if(e.getAction()==KeyEvent.ACTION_DOWN){lastDown=edge+" • "+desc+codes;if(e.getRepeatCount()==0){note("ID "+d.getId()+" • "+desc+codes);capture("KEY "+e.getKeyCode()+"/SCAN "+e.getScanCode()+"/SRC 0x"+Integer.toHexString(e.getSource()));}}
             else lastUp=edge+" • "+desc+codes;
             String name=visual.labelFor(e.getKeyCode());
             status.setText(name+(e.getAction()==KeyEvent.ACTION_DOWN?" basıldı.":" bırakıldı.")+" • ID "+d.getId()+codes+" • Eşleme kapalı");
             refreshDetails();return true; // foreground only: do not let the visual test operate its own buttons
         }
-        if(identifiedRemote(d))return super.dispatchKeyEvent(e);
+        if(identifiedRemote(d)||((d==null||d.isVirtual())&&e.getKeyCode()==KeyEvent.KEYCODE_BACK))return super.dispatchKeyEvent(e);
         // Unknown/virtual input cannot click/focus/exit the diagnostic. Do not record unrelated keyboard or media content.
         return true;
     }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e){
         InputDevice d=e.getDevice();
-        if(MapperService.allowedDevice(d)&&e.getAction()==MotionEvent.ACTION_MOVE&&(e.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
+        if(selected(d)&&e.getAction()==MotionEvent.ACTION_MOVE&&(e.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
             useDevice(d);visual.motion(e);
-            liveAxes.clear();for(InputDevice.MotionRange r:d.getMotionRanges())
-                if((r.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK)
-                    liveAxes.put(MotionEvent.axisToString(r.getAxis()),e.getAxisValue(r.getAxis()));
-            status.setText("Analog / yön ekseni geldi • ID "+d.getId()+" • Eşleme kapalı");refreshDetails();return true;
+            TreeSet<String> changed=new TreeSet<>();StringBuilder raw=new StringBuilder();for(InputDevice.MotionRange r:d.getMotionRanges())if((r.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){int axis=r.getAxis();String n=MotionEvent.axisToString(axis);float vv=e.getAxisValue(axis),cc=visual.center(axis);Float before=liveAxes.get(n);if(before==null||Math.abs(vv-before)>.03f){raw.append(n).append("=").append(String.format(Locale.US,"%.2f",vv)).append(" ");if(Math.abs(cc)>.5f)changed.add(n+(cc<0?"-":"+"));}liveAxes.put(n,vv);}
+            if(!changed.isEmpty())capture("AXIS "+android.text.TextUtils.join(",",changed)+"/SRC 0x"+Integer.toHexString(e.getSource()));
+            if(raw.length()>0)note("MOTION ID "+d.getId()+" • SRC 0x"+Integer.toHexString(e.getSource())+" • "+raw);
+            status.setText("Gerçek eksen • ID "+d.getId()+" • SRC 0x"+Integer.toHexString(e.getSource())+" • "+raw);refreshDetails();return true;
         }
         if(identifiedRemote(d))return super.dispatchGenericMotionEvent(e);
         return true;
@@ -121,10 +126,10 @@ public final class GamepadTestActivity extends Activity {
             MotionEvent.AXIS_HAT_X,MotionEvent.AXIS_HAT_Y,MotionEvent.AXIS_LTRIGGER,MotionEvent.AXIS_RTRIGGER,MotionEvent.AXIS_BRAKE,MotionEvent.AXIS_GAS};
         ArrayList<String> missing=new ArrayList<>();for(int n:typical)if(!seen.contains(n))missing.add(MotionEvent.axisToString(n));
         b.append("Android tarafından bildirilmeyen standart eksenler: ").append(android.text.TextUtils.join(", ",missing)).append("\n");
-        b.append("Son ").append(HISTORY_LIMIT).append(" oyun kolu tuş basımı (atama yapılmaz):\n");
+        b.append("Son ").append(HISTORY_LIMIT).append(" oyun kolu tuş basımı / eksen (sistem ataması yok):\n");
         if(history.isEmpty())b.append("Henüz tuş yok.\n");
         else for(String line:history)b.append(line).append("\n");
-        b.append("Aynı Android eksenine birleşen fiziksel hareketler ayrıştırılamaz. RX/RY yalnız alternatif gösterimdir. Görsel test sistem geneli eşleme değildir.");
+        b.append("Aynı Android eksenine birleşen fiziksel hareketler ayrıştırılamaz. Z/RZ ve RX/RY ayrı ham eksenlerdir. Bu test uygulama içindedir; sistem genelinde tuş eşlemez.");
         details.setText(b.toString());
     }
 }

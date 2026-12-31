@@ -8,7 +8,7 @@ import android.view.*;
 import android.widget.*;
 import java.util.*;
 public class MainActivity extends Activity {
-    SharedPreferences p; LinearLayout page, rows; TextView state, info, motion, devicesStatus;
+    SharedPreferences p; LinearLayout page, rows; TextView state, info, motion, devicesStatus, guardInfo;
     Handler h=new Handler(); String current=""; long nextDeviceRefresh=0;
     final HashSet<String> foregroundHeld=new HashSet<>();
     // The learned event belongs to the service process, not to one Activity.
@@ -19,7 +19,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}
     @Override protected void onPause(){foregroundHeld.clear();MapperService.cancelCapture("Ekran kapandı ve tuş filtresinden olay alınmadı. TV kısayolu önce çalışmış olabilir; başka bir tuş deneyin.");h.removeCallbacks(tick);super.onPause();}
     final Runnable tick=new Runnable(){public void run(){
-        MapperService.expireCapture();
+        MapperService.expireCapture();MapperService.expireGuard(p);if(guardInfo!=null)setTextIfChanged(guardInfo,MapperService.guardStatus);
         long now=android.os.SystemClock.elapsedRealtime();
         if(now>=nextDeviceRefresh){
             nextDeviceRefresh=now+1000;
@@ -51,18 +51,18 @@ public class MainActivity extends Activity {
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(0xff10171e);
         page=vertical();page.setPadding(28,20,28,24);sc.addView(page);setContentView(sc);
         page.addView(label("Controller  •  Oyun kolu eşleme",30,teal));
-        page.addView(label("Android TV ve telefon  |  İç test 1.0.4  |  Ücretsiz, çevrimdışı",16,white));
+        page.addView(label("Android TV ve telefon  |  İç test 1.0.5  |  Ücretsiz, çevrimdışı",16,white));
         state=label("",19,teal);page.addView(state);
         devicesStatus=label("",18,white);page.addView(devicesStatus);
         page.addView(button("1. Erişilebilirlik ayarlarını aç",this::requestConsent));
         page.addView(button("2. USB / Bluetooth kolunu seç",this::choose));
         page.addView(button("GÖRSEL OYUN KOLU TESTİ",()->{
-            MapperService.cancelCapture("Görsel test başladı.");
+            MapperService.cancelCapture("Görsel test başladı.");MapperService.stopGuard();
             p.edit().putBoolean("enabled",false).apply();
             startActivity(new Intent(this,GamepadTestActivity.class));
         }));
         page.addView(button("USB ALICI HAM TESTİ",()->{
-            MapperService.cancelCapture("USB ham testi başladı.");
+            MapperService.cancelCapture("USB ham testi başladı.");MapperService.stopGuard();
             p.edit().putBoolean("enabled",false).apply();
             startActivity(new Intent(this,UsbReceiverTestActivity.class));
         }));
@@ -94,6 +94,19 @@ public class MainActivity extends Activity {
         page.addView(label("Tuş atamaları",22,white));rows=vertical();page.addView(rows);
         page.addView(button("Tüm atamaları temizle",()->new AlertDialog.Builder(this).setMessage("Seçili kolun tüm eşlemeleri silinsin mi?").setNegativeButton("Vazgeç",null).setPositiveButton("Sil",(d,w)->{InputDevice selected=selectedGamepad();if(selected==null||!GamepadIdentity.profileUnique(selected)){msg("Önce ayırt edilebilen bağlı bir kol seçin.");return;}GamepadIdentity.clearMappings(p,selected);refresh();}).show()));
         page.addView(button("Gizlilik ve izinleri geri çek",this::privacy));
+        page.addView(label("Netflix / YouTube kısayol engeli (isteğe bağlı)",20,teal));
+        guardInfo=label("Kısayol engeli kapalı.",16,white);page.addView(guardInfo);
+        page.addView(button("Kısayol tuşunu öğren (10 saniye)",()->{
+            if(!p.getBoolean("consent",false)){requestConsent();return;}
+            if(!MapperService.isReady()||!ensureConnectedGamepad()||!GamepadIdentity.profileUnique(selectedGamepad())){msg("Önce erişilebilirliği ve ayırt edilebilir gerçek kolu seçin.");return;}
+            MapperService.cancelCapture("Geçici engel öğreniliyor.");
+            MapperService.learnGuard(selectedGamepad());guardInfo.setText(MapperService.guardStatus);
+        }));
+        page.addView(button("Öğrenilen tuşu 30 dakika engelle",()->new AlertDialog.Builder(this)
+              .setTitle("Geçici kısayol engeli")
+              .setMessage("Yalnız seçili kolda, erişilebilirlik filtresine gerçekten ulaşan öğrenilmiş kod engellenir. Aynı tuş oyunlara da iletilmez. TV önce işlerse bu uygulama durduramaz. 30 dakika sonra kapanır.")
+              .setNegativeButton("Vazgeç",null).setPositiveButton("Engeli başlat",(d,w)->{msg(MapperService.enableGuard(p)?MapperService.guardStatus:"Önce tuşu öğrenin.");}).show()));
+        page.addView(button("Geçici engeli durdur",()->{MapperService.stopGuard();msg(MapperService.guardStatus);}));
         page.addView(label("TV kısayolu kontrolü: X / A tuşları Netflix veya YouTube açıyorsa önce Tuş testi kullanın. Sistem filtresi olayı hiç görmezse Controller bu tuşu güvenli Android API’leriyle engelleyemez. Kolun alternatif tuşlarını veya varsa kendi Android/gamepad modunu kullanın.",15,0xffe0aa69));
         page.addView(label("DİKKAT: Seçtiğiniz cihazlarda yalnız atanmış tuşlar eşlenir. İkinci kolu da seçip tanıtabilirsiniz; diğer kumandalar değişmez. 290 ile 291 gibi aynı fiziksel kodu gönderen hareketler ayrıştırılamaz. Android 12'de analog eksenlerin sistem geneline yeniden atanması desteklenmez; Tamam, odaklanmış erişilebilir öğeye tıklar. Oyun motoruna tuş aktarımı henüz yok; normal tuşları normal bırakın.",15,0xffb8c7d2));
         refresh();updateDeviceStatus();
@@ -181,7 +194,7 @@ public class MainActivity extends Activity {
           .setMessage("Controller ücretsiz ve çevrimdışıdır. İnternet izni ve üçüncü taraf reklam/analiz SDK'sı bulunmaz. Seçtiğiniz cihaz ve tuş atamaları yalnız cihazınızda tutulur. Başka uygulamaların içerikleri kaydedilmez. İzni geri çekerek eşlemeyi hemen durdurabilirsiniz; cihazdaki atamaları ayrıca temizleyebilir veya uygulamayı kaldırabilirsiniz.")
           .setNegativeButton("Kapat",null)
           .setNeutralButton("Gizlilik politikası",(d,w)->openPrivacyPolicy())
-          .setPositiveButton("İzni geri çek",(d,w)->{p.edit().putBoolean("consent",false).putBoolean("enabled",false).apply();MapperService.cancelCapture("İzin geri çekildi.");if(android.os.Build.VERSION.SDK_INT>=24&&MapperService.instance!=null)MapperService.instance.disableSelf();else if(serviceEnabled())openAccessibilitySettings();msg("Eşleme ve izin onayı kapatıldı.");})
+          .setPositiveButton("İzni geri çek",(d,w)->{p.edit().putBoolean("consent",false).putBoolean("enabled",false).apply();MapperService.cancelCapture("İzin geri çekildi.");MapperService.stopGuard();if(android.os.Build.VERSION.SDK_INT>=24&&MapperService.instance!=null)MapperService.instance.disableSelf();else if(serviceEnabled())openAccessibilitySettings();msg("Eşleme ve izin onayı kapatıldı.");})
           .show();
     }
     void choose(){
@@ -197,7 +210,7 @@ public class MainActivity extends Activity {
             InputDevice requested=devs.get(i),d=InputDevice.getDevice(requested.getId());
             if(!MapperService.allowedDevice(d)||!GamepadIdentity.sameRuntime(requested,d)){msg("Kol bağlantısı değişti. Yeniden seçin.");updateDeviceStatus();return;}
             GamepadIdentity.select(p,d);
-            MapperService.cancelCapture("Yeni kol seçildi.");
+            MapperService.cancelCapture("Yeni kol seçildi.");MapperService.stopGuard();
             MapperService.captureStatus="Seçili kol: "+GamepadIdentity.runtimeLabel(d)+". Önce Tuş testi (atama yapmaz) düğmesine basın.";
             refresh();updateDeviceStatus();msg(GamepadIdentity.runtimeLabel(d)+" seçildi.");
         }).setNegativeButton("Vazgeç",null).show();

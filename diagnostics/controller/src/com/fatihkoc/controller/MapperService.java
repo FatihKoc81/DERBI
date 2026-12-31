@@ -14,6 +14,31 @@ public class MapperService extends AccessibilityService {
     static volatile int captureDeviceId=-1, learnedDeviceId=-1;
     static volatile long captureUntil=0;
     static volatile String captureStatus="";
+    // Separate nonpersistent, opt-in shortcut guard; ordinary stored mappings remain untouched.
+    static volatile long guardLearnUntil=0,guardUntil=0;
+    static volatile InputDevice guardDevice;
+    static volatile String guardSignature="";
+    static volatile String guardStatus="";
+    static String guardKey(KeyEvent e){return e.getKeyCode()+":"+e.getScanCode()+":"+e.getSource();}
+    static void stopGuard(){guardLearnUntil=0;guardUntil=0;guardDevice=null;guardSignature="";guardStatus="Kısayol engeli kapalı.";}
+    static void learnGuard(InputDevice d){stopGuard();guardDevice=d;guardLearnUntil=android.os.SystemClock.elapsedRealtime()+10000;guardStatus="10 saniye içinde yalnız engellenecek fiziksel tuşa basın.";}
+    static boolean guardReady(SharedPreferences prefs){
+        InputDevice d=guardDevice;
+        if(d==null)return false;
+        InputDevice now=InputDevice.getDevice(d.getId()), selected=GamepadIdentity.selected(prefs);
+        return allowedDevice(now)&&GamepadIdentity.sameRuntime(d,now)&&GamepadIdentity.sameRuntime(d,selected)&&GamepadIdentity.profileUnique(now)&&prefs.getBoolean("consent",false);
+    }
+    static boolean enableGuard(SharedPreferences prefs){
+        if(!guardReady(prefs)||guardSignature.isEmpty())return false;
+        guardUntil=android.os.SystemClock.elapsedRealtime()+30*60*1000L;guardLearnUntil=0;guardStatus="Seçili tuş 30 dakika engellenecek. Oyuna da iletilmez.";return true;
+    }
+    static void expireGuard(SharedPreferences prefs){
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(guardDevice!=null&&!guardReady(prefs)){stopGuard();return;}
+        if(guardLearnUntil>0&&now>=guardLearnUntil){stopGuard();guardStatus="Android filtresine tuş ulaşmadı; engel kurulmadı. TV/kol kısayolu önce işlenmiş olabilir.";}
+        if(guardUntil>0&&now>=guardUntil)stopGuard();
+    }
+    static boolean unsafeGuard(int k){return k==KeyEvent.KEYCODE_POWER||k==KeyEvent.KEYCODE_SLEEP||k==KeyEvent.KEYCODE_WAKEUP||k==KeyEvent.KEYCODE_VOLUME_UP||k==KeyEvent.KEYCODE_VOLUME_DOWN||k==KeyEvent.KEYCODE_VOLUME_MUTE||k==KeyEvent.KEYCODE_HOME||k==KeyEvent.KEYCODE_BACK||k==KeyEvent.KEYCODE_ASSIST||k==KeyEvent.KEYCODE_VOICE_ASSIST;}
     static boolean capturing(){return (learning||diagnostic)&&android.os.SystemClock.elapsedRealtime()<captureUntil;}
     static void beginCapture(boolean learn,InputDevice d,boolean all){
         last=""; captureStatus=""; learning=learn; diagnostic=!learn;captureAll=all&&!learn;
@@ -42,7 +67,10 @@ public class MapperService extends AccessibilityService {
     static volatile long learnedAt=0;
     static final String[] ACTIONS={"Normal bırak","Engelle","Geri","Ana sayfa","Tamam","Son uygulamalar","Bildirimler","Ses artır","Ses azalt","Yukarı (Android 13+)","Aşağı (Android 13+)","Sol (Android 13+)","Sağ (Android 13+)"};
     final HashSet<String> held=new HashSet<>();
+    final HashSet<String> guardHeld=new HashSet<>();
     SharedPreferences p;
+    android.hardware.input.InputManager inputManager;
+    final android.hardware.input.InputManager.InputDeviceListener guardListener=new android.hardware.input.InputManager.InputDeviceListener(){public void onInputDeviceAdded(int id){} public void onInputDeviceRemoved(int id){if(guardDevice!=null&&guardDevice.getId()==id)stopGuard();} public void onInputDeviceChanged(int id){if(guardDevice!=null&&guardDevice.getId()==id)stopGuard();}};
     public static String key(KeyEvent e){ return e.getScanCode()!=0?"S"+e.getScanCode():"K"+e.getKeyCode(); }
     static String descriptor(InputDevice d){return d==null?"":d.getDescriptor();}
     static String row(String d,String key){return "map:"+d+":"+key;}
@@ -97,6 +125,7 @@ public class MapperService extends AccessibilityService {
         super.onServiceConnected();
         p=getSharedPreferences("map",MODE_PRIVATE);
         repairLegacySelection(p);
+        inputManager=(android.hardware.input.InputManager)getSystemService(INPUT_SERVICE);if(inputManager!=null){inputManager.unregisterInputDeviceListener(guardListener);inputManager.registerInputDeviceListener(guardListener,new android.os.Handler(getMainLooper()));}
         AccessibilityServiceInfo info=getServiceInfo();
         if(info!=null&&(info.getCapabilities()&AccessibilityServiceInfo.CAPABILITY_CAN_REQUEST_FILTER_KEY_EVENTS)!=0){
             if((info.flags&AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS)==0){
@@ -110,14 +139,24 @@ public class MapperService extends AccessibilityService {
             android.util.Log.w("Controller","Accessibility service connected without key filter capability");
         }
     }
-    @Override public boolean onUnbind(android.content.Intent i){if(instance==this)instance=null;cancelCapture("Hizmet bağlantısı kesildi.");held.clear();return super.onUnbind(i);}
-    @Override public void onDestroy(){if(instance==this)instance=null;cancelCapture("Hizmet bağlantısı kesildi.");held.clear();super.onDestroy();}
+    @Override public boolean onUnbind(android.content.Intent i){if(instance==this)instance=null;cancelCapture("Hizmet bağlantısı kesildi.");stopGuard();held.clear();guardHeld.clear();return super.onUnbind(i);}
+    @Override public void onDestroy(){if(inputManager!=null)inputManager.unregisterInputDeviceListener(guardListener);if(instance==this)instance=null;cancelCapture("Hizmet bağlantısı kesildi.");stopGuard();held.clear();guardHeld.clear();super.onDestroy();}
     @Override public void onAccessibilityEvent(AccessibilityEvent e){}
-    @Override public void onInterrupt(){held.clear();}
+    @Override public void onInterrupt(){held.clear();guardHeld.clear();stopGuard();}
     @Override protected boolean onKeyEvent(KeyEvent e) {
         InputDevice d=e.getDevice();
         if(p==null)return false;
         String id=key(e), full=e.getDeviceId()+":"+id;
+        String exact=e.getDeviceId()+":"+guardKey(e);
+        if(e.getAction()==KeyEvent.ACTION_UP&&guardHeld.remove(exact))return true;
+        if(guardHeld.contains(exact))return true;
+        expireGuard(p);
+        if(guardDevice!=null&&d!=null&&GamepadIdentity.sameRuntime(guardDevice,d)&&e.getAction()==KeyEvent.ACTION_DOWN&&!unsafeGuard(e.getKeyCode())){
+            if(guardLearnUntil>0&&e.getRepeatCount()==0){
+                guardSignature=guardKey(e);guardLearnUntil=0;guardStatus="Filtre yakaladı: "+describe(e)+". Engeli başlatmak için onay verin.";guardHeld.add(exact);return true;
+            }
+            if(guardUntil>0&&guardSignature.equals(guardKey(e))){guardHeld.add(exact);guardStatus="Seçili tuş engellendi; 30 dakika sınırı geçerlidir.";return true;}
+        }
         // An already-consumed down must always consume its matching up.
         if(e.getAction()==KeyEvent.ACTION_UP&&held.remove(full))return true;
         if(!allowedDevice(d))return false;

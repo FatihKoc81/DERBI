@@ -147,12 +147,12 @@ if physical:
       uid=adb("shell","cmd","package","list","packages","-U",PKG).strip()
       adb("install","-r","qa/current/app.apk")
       assert uid==adb("shell","cmd","package","list","packages","-U",PKG).strip()
-      assert "versionCode=5" in adb("shell","dumpsys","package",PKG)
+      assert "versionCode=6" in adb("shell","dumpsys","package",PKG)
       assert PKG in secure();time.sleep(5);launch()
       activity=adb("shell","dumpsys","activity","activities")
       if not re.search(r"(mResumedActivity|topResumedActivity).*"+re.escape(PKG),activity):time.sleep(2);launch()
       h=wait("upgrade-kept-mapping","S304",90);assert has(h,"Ana sayfa") and has(h,"Eşleme kapalı")
-      print("PASS exact same-signer v1.0.3 → v1.0.4 update kept UID/grant/valid old mapping")
+      print("PASS exact same-signer v1.0.3 → v1.0.5 update kept UID/grant/valid old mapping")
       # Add two same VID/PID-name interfaces: one exposes axes, one buttons only.
       buttons=start_pad("buttons");virtual=start_pad("search");remote=start_pad("btremote");auxiliary=start_pad("auxiliary");time.sleep(4)
       inputs=adb("shell","dumpsys","input");(E/"dual-inputs.txt").write_text(inputs)
@@ -222,6 +222,31 @@ if physical:
       assert has(h,"ID "+str(aid)) and has(h,"KEYCODE_BUTTON_L1")
       shot("service-distinct-key")
       print("PASS all-gamepad single event identifies actual interface, no mapping enabled")
+      # Exact shortcut guard is independent from persistent mappings; select the key fixture.
+      tap(h,"USB / Bluetooth kolunu seç")
+      rr=wait("guard-choose","Yalnız gerçek oyun kolları")
+      option=next(n.get("text","") for n in rr.iter("node") if "USB Gamepad • ID "+str(aid)+" /" in n.get("text",""))
+      tap(rr,option);h=wait("guard-selected","Bağlı oyun kolu: USB Gamepad • ID "+str(aid))
+      def reveal(text):
+          for i in range(7):
+              rr=dump("guard-scroll")
+              if has(rr,text):return rr
+              adb("shell","input","swipe","500","800","500","250","350")
+          raise AssertionError("guard UI not visible: "+text)
+      rr=reveal("Kısayol tuşunu öğren")
+      tap(rr,"Kısayol tuşunu öğren");wait("guard-listen","yalnız engellenecek")
+      cmdpad(buttons,"tap 304");rr=wait("guard-learn","Filtre yakaladı")
+      tap(rr,"Öğrenilen tuşu 30 dakika engelle");rr=wait("guard-consent","Geçici kısayol engeli")
+      tap(rr,"Engeli başlat");rr=wait("guard-active","30 dakika engellenecek")
+      cmdpad(buttons,"tap 305");rr=dump("guard-other")
+      assert not has(rr,"Seçili tuş engellendi")
+      cmdpad(buttons,"tap 304");rr=wait("guard-a-blocked","Seçili tuş engellendi")
+      tap(rr,"Geçici engeli durdur");rr=wait("guard-stopped","Kısayol engeli kapalı")
+      cmdpad(buttons,"tap 304");rr=dump("guard-off")
+      assert not has(rr,"Seçili tuş engellendi")
+      print("PASS exact opted-in selected button guard, other button unaffected, stop restores normal delivery")
+      adb("shell","input","swipe","500","250","500","900","350")
+
     finally:
       for q in [axes,buttons,virtual,remote,auxiliary]:
         if q is not None and q.poll() is None:
