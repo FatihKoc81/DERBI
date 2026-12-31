@@ -40,9 +40,10 @@ public final class GamepadTestActivity extends Activity {
         controls.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
         controls.addView(button("Ana ekrana dön",v->finish()),new LinearLayout.LayoutParams(0,-2,1));page.addView(controls);
         detailScroll=new ScrollView(this);details=label("",14,white);detailScroll.addView(details);
-        int h=(int)(getResources().getDisplayMetrics().density*150);page.addView(detailScroll,new LinearLayout.LayoutParams(-1,h));detailScroll.setVisibility(View.GONE);
+        int h=(int)(getResources().getDisplayMetrics().density*150);page.addView(detailScroll,new LinearLayout.LayoutParams(-1,h));detailScroll.setVisibility(View.VISIBLE);toggle.setText("Ayrıntıyı gizle");
         setContentView(page);
         InputDevice selected=GamepadIdentity.selected(p);if(selected!=null)useDevice(selected);
+        refreshDetails();
     }
     void useDevice(InputDevice device){
         if(active!=null&&active.getId()==device.getId()&&active.getDescriptor().equals(device.getDescriptor()))return;
@@ -94,7 +95,7 @@ public final class GamepadTestActivity extends Activity {
         if(selected(d)&&e.getAction()==MotionEvent.ACTION_MOVE&&(e.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
             useDevice(d);visual.motion(e);
             TreeSet<String> changed=new TreeSet<>();StringBuilder raw=new StringBuilder();for(InputDevice.MotionRange r:d.getMotionRanges())if((r.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){int axis=r.getAxis();String n=MotionEvent.axisToString(axis);float vv=e.getAxisValue(axis),cc=visual.center(axis);Float before=liveAxes.get(n);if(before==null||Math.abs(vv-before)>.03f){raw.append(n).append("=").append(String.format(Locale.US,"%.2f",vv)).append(" ");if(Math.abs(cc)>.5f)changed.add(n+(cc<0?"-":"+"));}liveAxes.put(n,vv);}
-            if(!changed.isEmpty())bigCode.setText("ÇUBUK / EKSEN: "+android.text.TextUtils.join(", ",changed).replace("AXIS_","")+"   (tuş değil, gerçek eksen)");
+            if(!changed.isEmpty())bigCode.setText("ÇUBUK / EKSEN: "+android.text.TextUtils.join(", ",changed).replace("AXIS_","")+"   (tuş değil, gerçek eksen)  •  "+d.getName()+" VID "+d.getVendorId()+" PID "+d.getProductId());
             if(!changed.isEmpty())capture("AXIS "+android.text.TextUtils.join(",",changed)+"/SRC 0x"+Integer.toHexString(e.getSource()));
             if(raw.length()>0)note("MOTION ID "+d.getId()+" • SRC 0x"+Integer.toHexString(e.getSource())+" • "+raw);
             status.setText("Gerçek eksen • ID "+d.getId()+" • SRC 0x"+Integer.toHexString(e.getSource())+" • "+raw);refreshDetails();return true;
