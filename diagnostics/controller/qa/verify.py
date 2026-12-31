@@ -239,6 +239,10 @@ if physical:
       tap(rr,"Öğrenilen tuşu 30 dakika engelle");rr=wait("guard-consent","Geçici kısayol engeli")
       tap(rr,"Engeli başlat");rr=wait("guard-active","30 dakika engellenecek")
       cmdpad(buttons,"tap 305");rr=dump("guard-other")
+      # Android maps B to Back on this fixture; it must pass through and may leave the app.
+      activity=adb("shell","dumpsys","activity","activities")
+      assert "com.google.android.apps.nexuslauncher/.NexusLauncherActivity" in activity,activity
+      launch();rr=reveal("30 dakika engellenecek")
       assert not has(rr,"Seçili tuş engellendi")
       cmdpad(buttons,"tap 304");rr=wait("guard-a-blocked","Seçili tuş engellendi")
       tap(rr,"Geçici engeli durdur");rr=wait("guard-stopped","Kısayol engeli kapalı")
