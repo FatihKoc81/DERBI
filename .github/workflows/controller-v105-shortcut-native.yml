@@ -57,3 +57,5 @@ jobs:
           path: |
             diagnostics/controller/qa/current/app.aab
             diagnostics/controller/qa/current/app.aab.sha256
+
+# QA rerun: B is Android Back on fixture; resume Controller before checking exact guarded A.
