@@ -14,10 +14,13 @@ public class MainActivity extends Activity {
     // The learned event belongs to the service process, not to one Activity.
     // Do not reopen an old assignment when a mapped Home/Back recreates this UI.
     static long shown=0;
+    // Easy TV setup: 0 off, 1 waiting for A (Tamam), 2 waiting for B (Geri).
+    static int wizardStep=0; static long wizardSeen=0;
+    TextView easyInfo; Button gameToggle;
     final int teal=0xff37ead2, white=Color.WHITE;
     @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("map",MODE_PRIVATE);MapperService.repairLegacySelection(p);build();}
     @Override protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}
-    @Override protected void onPause(){foregroundHeld.clear();MapperService.cancelCapture("Ekran kapandı ve tuş filtresinden olay alınmadı. TV kısayolu önce çalışmış olabilir; başka bir tuş deneyin.");h.removeCallbacks(tick);super.onPause();}
+    @Override protected void onPause(){foregroundHeld.clear();wizardStep=0;MapperService.cancelCapture("Ekran kapandı ve tuş filtresinden olay alınmadı. TV kısayolu önce çalışmış olabilir; başka bir tuş deneyin.");h.removeCallbacks(tick);super.onPause();}
     final Runnable tick=new Runnable(){public void run(){
         MapperService.expireCapture();MapperService.expireGuard(p);if(guardInfo!=null)setTextIfChanged(guardInfo,MapperService.guardStatus);
         long now=android.os.SystemClock.elapsedRealtime();
@@ -37,6 +40,7 @@ public class MainActivity extends Activity {
         String active=mapping&&consent?(up?"Eşleme açık":"Eşleme bekliyor"):"Eşleme kapalı";
         setTextIfChanged(state,access+"   |   "+active);
         setTextIfChanged(info,MapperService.capturing()?(MapperService.learning?"Tanıtmak istediğiniz seçili kol tuşuna bir kez basın.":MapperService.captureAll?"Herhangi bir gerçek oyun kolunun tuşuna basın (10 saniye).":"Test için seçili kol tuşuna bir kez basın (10 saniye)."):(MapperService.captureStatus.isEmpty()?"Bir tuş tanıtın veya tuş testi yapın.":MapperService.captureStatus));
+        tickWizard();
         if(MapperService.learnedAt>shown){
             shown=MapperService.learnedAt;String id=MapperService.learnedId;InputDevice chosen=selectedGamepad();
             if(!id.isEmpty()&&chosen!=null&&chosen.getId()==MapperService.learnedDeviceId&&GamepadIdentity.profileUnique(chosen))edit(id,MapperService.learnedLabel);
@@ -51,9 +55,17 @@ public class MainActivity extends Activity {
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(0xff10171e);
         page=vertical();page.setPadding(28,20,28,24);sc.addView(page);setContentView(sc);
         page.addView(label("Controller  •  Oyun kolu eşleme",30,teal));
-        page.addView(label("Android TV ve telefon  |  İç test 1.0.5  |  Ücretsiz, çevrimdışı",16,white));
+        page.addView(label("Android TV ve telefon  |  İç test 1.0.6  |  Ücretsiz, çevrimdışı",16,white));
         state=label("",19,teal);page.addView(state);
         devicesStatus=label("",18,white);page.addView(devicesStatus);
+        page.addView(label("Kolay kurulum",22,teal));
+        easyInfo=label("TV'de A seçsin, B geri gitsin. Oyuna girince kol oyunun kendi tuşlarıyla çalışır.",17,white);page.addView(easyInfo);
+        page.addView(button("TV İÇİN HAZIRLA  (A = Seç, B = Geri)",this::startWizard));
+        page.addView(button("TUŞA BAS, NE YAPSIN SEÇ",this::learnKey));
+        gameToggle=button("",()->{boolean v=!p.getBoolean("game_pause",true);p.edit().putBoolean("game_pause",v).apply();updateGameToggle();msg(v?"Oyun açılınca eşleme durur.":"Eşleme oyunlarda da çalışır.");});
+        updateGameToggle();page.addView(gameToggle);
+        page.addView(label("Sağ çubuk X veya A gibi çalışıyorsa kolun ortasındaki ANALOG (bazı kollarda MODE) düğmesine basın. Işığı yanınca sağ çubuk ayrı çalışır.",15,0xffe0aa69));
+        page.addView(label("Gelişmiş ayarlar",20,white));
         page.addView(button("1. Erişilebilirlik ayarlarını aç",this::requestConsent));
         page.addView(button("2. USB / Bluetooth kolunu seç",this::choose));
         page.addView(button("GÖRSEL OYUN KOLU TESTİ",()->{
@@ -66,14 +78,7 @@ public class MainActivity extends Activity {
             p.edit().putBoolean("enabled",false).apply();
             startActivity(new Intent(this,UsbReceiverTestActivity.class));
         }));
-        page.addView(button("3. Tuş tanıt ve görev ata",()->{
-            if(!p.getBoolean("consent",false)){requestConsent();return;}
-            if(!MapperService.isReady()){msg(serviceEnabled()?"Hizmet henüz bağlanmadı. Biraz bekleyin.":"Önce Controller erişilebilirlik hizmetini etkinleştirin.");return;}
-            if(!ensureConnectedGamepad()){return;}
-            InputDevice chosen=selectedGamepad();
-            if(!GamepadIdentity.profileUnique(chosen)){msg("Aynı kimlik ve özellikli iki cihaz var. Kalıcı atama için birini ayırın.");return;}
-            MapperService.beginCapture(true,chosen,false);info.setText("Yalnız seçili Android ID'den gelen tuş tanıtılır.");
-        }));
+        page.addView(button("3. Tuş tanıt ve görev ata",this::learnKey));
         page.addView(button("Tuş testi (atama yapmaz)",()->{
             if(!p.getBoolean("consent",false)){requestConsent();return;}
             if(!MapperService.isReady()){msg("Önce Android erişilebilirlik hizmetini açın.");return;}
@@ -112,6 +117,43 @@ public class MainActivity extends Activity {
         refresh();updateDeviceStatus();
     }
 
+    boolean readyToLearn(){
+        if(!p.getBoolean("consent",false)){requestConsent();return false;}
+        if(!MapperService.isReady()){msg(serviceEnabled()?"Hizmet henüz bağlanmadı. Biraz bekleyin.":"Önce Controller erişilebilirlik hizmetini etkinleştirin.");return false;}
+        if(!ensureConnectedGamepad())return false;
+        if(!GamepadIdentity.profileUnique(selectedGamepad())){msg("Aynı kimlik ve özellikli iki cihaz var. Kalıcı atama için birini ayırın.");return false;}
+        return true;
+    }
+    void learnKey(){
+        if(!readyToLearn())return;
+        wizardStep=0;
+        MapperService.beginCapture(true,selectedGamepad(),false);
+        info.setText("Koldaki tuşa bir kez basın. Sonra ne yapacağını seçin.");
+        easyInfo.setText("Koldaki tuşa bir kez basın (10 saniye).");
+    }
+    void wizardCapture(int action,String prompt){
+        MapperService.beginCapture(true,selectedGamepad(),false);
+        MapperService.wizardAction=action;
+        wizardSeen=MapperService.wizardSavedAt;
+        easyInfo.setText(prompt);info.setText(prompt);
+    }
+    void startWizard(){
+        if(!readyToLearn())return;
+        wizardStep=1;wizardCapture(4,"1/2  Kolda A tuşuna basın (alttaki tuş). Bu tuş SEÇ olacak.");
+    }
+    void tickWizard(){
+        if(wizardStep==0)return;
+        if(MapperService.wizardSavedAt>wizardSeen){
+            if(wizardStep==1){wizardStep=2;wizardCapture(2,"2/2  Şimdi B tuşuna basın (sağdaki tuş). Bu tuş GERİ olacak.");refresh();return;}
+            wizardStep=0;p.edit().putBoolean("enabled",true).apply();refresh();
+            easyInfo.setText("Hazır. A seçer, B geri gider. Oyun açılınca eşleme kendiliğinden durur.");
+            msg("TV ayarı hazır: A seç, B geri");return;
+        }
+        if(!MapperService.capturing()){
+            wizardStep=0;easyInfo.setText("Tuş gelmedi. Tekrar deneyin. "+MapperService.captureStatus);
+        }
+    }
+    void updateGameToggle(){gameToggle.setText("Oyun açıkken eşlemeyi durdur: "+(p.getBoolean("game_pause",true)?"AÇIK":"KAPALI"));}
     InputDevice selectedGamepad(){
         return GamepadIdentity.selected(p);
     }

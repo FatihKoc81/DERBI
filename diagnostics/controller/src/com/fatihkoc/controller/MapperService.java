@@ -14,6 +14,13 @@ public class MapperService extends AccessibilityService {
     static volatile int captureDeviceId=-1, learnedDeviceId=-1;
     static volatile long captureUntil=0;
     static volatile String captureStatus="";
+    // 1.0.6 easy setup: the next learned key is saved directly with this action (0 = ask with dialog).
+    static volatile int wizardAction=0;
+    static volatile long wizardSavedAt=0;
+    static volatile String wizardSavedLabel="";
+    // 1.0.6 TV profile: mappings pause while a game is in front, so the game gets the real buttons.
+    static volatile String foregroundPackage="";
+    static volatile boolean foregroundGame=false;
     // Separate nonpersistent, opt-in shortcut guard; ordinary stored mappings remain untouched.
     static volatile long guardLearnUntil=0,guardUntil=0;
     static volatile InputDevice guardDevice;
@@ -53,6 +60,7 @@ public class MapperService extends AccessibilityService {
     }
     static void cancelCapture(String reason){
         if(learning||diagnostic)captureStatus=reason;
+        wizardAction=0;
         learning=false;diagnostic=false;captureAll=false;captureDeviceId=-1;
     }
     static void expireCapture(){
@@ -141,7 +149,24 @@ public class MapperService extends AccessibilityService {
     }
     @Override public boolean onUnbind(android.content.Intent i){if(instance==this)instance=null;cancelCapture("Hizmet bağlantısı kesildi.");stopGuard();held.clear();guardHeld.clear();return super.onUnbind(i);}
     @Override public void onDestroy(){if(inputManager!=null)inputManager.unregisterInputDeviceListener(guardListener);if(instance==this)instance=null;cancelCapture("Hizmet bağlantısı kesildi.");stopGuard();held.clear();guardHeld.clear();super.onDestroy();}
-    @Override public void onAccessibilityEvent(AccessibilityEvent e){}
+    @Override public void onAccessibilityEvent(AccessibilityEvent e){
+        if(e==null||e.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||e.getPackageName()==null)return;
+        String pkg=e.getPackageName().toString();
+        if(pkg.equals(foregroundPackage))return;
+        // System UI and our own screen never change the game decision of the app underneath.
+        if(pkg.equals("com.android.systemui"))return;
+        foregroundPackage=pkg;foregroundGame=isGame(pkg);
+    }
+    boolean isGame(String pkg){
+        if(pkg.equals(getPackageName()))return false;
+        try{
+            android.content.pm.ApplicationInfo a=getPackageManager().getApplicationInfo(pkg,0);
+            if(Build.VERSION.SDK_INT>=26&&a.category==android.content.pm.ApplicationInfo.CATEGORY_GAME)return true;
+            return (a.flags&android.content.pm.ApplicationInfo.FLAG_IS_GAME)!=0;
+        }catch(Exception ignored){return false;}
+    }
+    static boolean pausedForGame(SharedPreferences p){return foregroundGame&&p.getBoolean("game_pause",true);}
+
     @Override public void onInterrupt(){held.clear();guardHeld.clear();stopGuard();}
     @Override protected boolean onKeyEvent(KeyEvent e) {
         InputDevice d=e.getDevice();
@@ -171,10 +196,16 @@ public class MapperService extends AccessibilityService {
             captureStatus="Sistem filtresi tuşu gördü: "+last;
             if(learning&&!assign)captureStatus+=" • Aynı kimlik ve özellikli iki cihaz; kalıcı atama yapılmadı.";
             learning=false;diagnostic=false;captureAll=false;captureDeviceId=-1;
-            if(assign){learnedId=id;learnedLabel=last;learnedDeviceId=d.getId();learnedAt=android.os.SystemClock.elapsedRealtime();}
+            if(assign&&wizardAction>0&&wizardAction<ACTIONS.length){
+                p.edit().putInt(GamepadIdentity.mapPrefix(d)+id,wizardAction).apply();
+                wizardSavedLabel=last;wizardSavedAt=android.os.SystemClock.elapsedRealtime();
+                captureStatus="Kaydedildi: "+last+" → "+ACTIONS[wizardAction];
+            }else if(assign){learnedId=id;learnedLabel=last;learnedDeviceId=d.getId();learnedAt=android.os.SystemClock.elapsedRealtime();}
+            wizardAction=0;
             held.add(full);return true;
         }
         if(!p.getBoolean("enabled",false))return false;
+        if(pausedForGame(p))return false;
         int action=GamepadIdentity.mappingAction(p,d,id);
         if(action<=0||action>=ACTIONS.length)return false;
         held.add(full);
