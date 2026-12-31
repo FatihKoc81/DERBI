@@ -1,0 +1,32 @@
+name: DERBI original Play key possession audit
+on:
+  push:
+    branches: [audit/original-signers-20261231]
+permissions:
+  contents: read
+jobs:
+  challenge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sign ephemeral challenge with original Play upload key and verify expected public certificate
+        env:
+          DERBI_UPLOAD_KEYSTORE_B64: ${{ secrets.DERBI_UPLOAD_KEYSTORE_B64 }}
+          DERBI_UPLOAD_KEY_PASSWORD: ${{ secrets.DERBI_UPLOAD_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DERBI_UPLOAD_KEYSTORE_B64" && test -n "$DERBI_UPLOAD_KEY_PASSWORD"
+          umask 077
+          T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+          printf '%s' "$DERBI_UPLOAD_KEYSTORE_B64" | base64 -d > "$T/upload.p12"
+          EXPECTED='1D:68:1D:D3:80:B1:CE:0E:BD:33:7A:57:39:96:45:FE:F3:93:71:64:4C:53:33:7E:91:5C:E6:1D:D1:E3:A8:77'
+          mapfile -t MATCHES < <(keytool -J-Duser.language=en -J-Duser.country=US -list -v -storetype PKCS12 -keystore "$T/upload.p12" -storepass:env DERBI_UPLOAD_KEY_PASSWORD 2>/dev/null | awk -v expected="$EXPECTED" '/^Alias name: / {alias=substr($0,13);p=0;l=0} /^Entry type: PrivateKeyEntry$/ {p=1} /^Certificate\[1\]:$/ {l=1} /^Certificate\[[0-9]+\]:$/ && !/^Certificate\[1\]:$/ {l=0} p&&l&&$1=="SHA256:"&&$2==expected {print alias;l=0}')
+          test "${#MATCHES[@]}" = 1
+          printf 'DERBI original key challenge %s\n' "$GITHUB_RUN_ID" > "$T/challenge.txt"
+          jar --create --file "$T/challenge.jar" -C "$T" challenge.txt
+          jarsigner -keystore "$T/upload.p12" -storetype PKCS12 -storepass:env DERBI_UPLOAD_KEY_PASSWORD -keypass:env DERBI_UPLOAD_KEY_PASSWORD "$T/challenge.jar" "${MATCHES[0]}" >/dev/null
+          jarsigner -verify "$T/challenge.jar" | grep -q 'jar verified'
+          expected=1d681dd380b1ce0ebd337a57399645fef39371644c53337e915ce61dd1e3a877
+          keytool -printcert -jarfile "$T/challenge.jar" | grep -i SHA256: | tr -d ': ' | tr 'A-F' 'a-f' | grep -qF "$expected"
+          printf 'PASS DERBI Play public certificate SHA256 %s; verified signed ephemeral challenge\n' "$expected"
