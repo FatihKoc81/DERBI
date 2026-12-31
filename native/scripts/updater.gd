@@ -8,8 +8,10 @@ const PLAY_PACKAGE := "com.derbi.mobile"
 const EXPECT_CERT := "c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0"
 const GAME_LABEL := "DERBİ Test"
 const USER_AGENT := "DERBI-Android-Updater"
-const RELEASES_URL := "https://api.github.com/repos/FatihKoc81/DERBI/releases/tags/" + RELEASE_TAG
-const DOWNLOAD_URL := "https://github.com/FatihKoc81/DERBI/releases/download/" + RELEASE_TAG + "/" + ASSET_NAME
+const RELEASES_URL := "https://api.github.com/repos/FatihKoc81/DERBI/releases?per_page=100"
+const DOWNLOAD_BASE := "https://github.com/FatihKoc81/DERBI/releases/download/"
+const DOWNLOAD_URL := DOWNLOAD_BASE + RELEASE_TAG + "/" + ASSET_NAME
+const PLAY_STORE_URL := "https://play.google.com/store/apps/details?id=" + PLAY_PACKAGE
 const APK_PATH := "user://derbi-update.apk"
 const PART_PATH := APK_PATH + ".part"
 const NAVY := Color(0.043, 0.082, 0.157, 0.98)      # #0B1528
@@ -57,17 +59,22 @@ func is_open() -> bool:
 static func use_play() -> bool:
 	return OS.has_feature("play") or OS.has_feature("google_play")
 
+static func update_route(play_channel: bool) -> String:
+	return PLAY_STORE_URL if play_channel else RELEASES_URL
+
 func check_manual() -> void:
+	# Play sürümü asla dışarıdan APK denetlemez/indirmez. ARENA gibi resmî mağazayı doğrudan açar.
+	if use_play():
+		_manual = true
+		var err := OS.shell_open(update_route(true))
+		if err != OK:
+			_title.text = "DERBİ GÜNCELLEMESİ"
+			_open()
+			_info("Play Store açılamadı. Mağazadan güncellemeyi denetle.")
+		return
 	if state in ["checking", "downloading", "verifying"]:
 		_manual = true
 		_open()
-		return
-	if use_play():
-		_manual = true
-		var err := OS.shell_open("https://play.google.com/store/apps/details?id=" + PLAY_PACKAGE)
-		if err != OK:
-			_open()
-			_info("Play Store açılamadı. Mağazadan güncellemeyi denetle.")
 		return
 	_start_check(true)
 
@@ -76,6 +83,8 @@ func check() -> void:
 		_start_check(false)
 
 func _start_check(manual: bool) -> void:
+	if use_play():
+		return
 	_manual = manual
 	_pending.clear()
 	state = "checking"
@@ -89,7 +98,7 @@ func _start_check(manual: bool) -> void:
 		_open()
 		_no.grab_focus()
 	_http.cancel_request()
-	if _http.request(RELEASES_URL, ["Accept: application/vnd.github+json", "User-Agent: " + USER_AGENT]) != OK:
+	if _http.request(update_route(false), ["Accept: application/vnd.github+json", "User-Agent: " + USER_AGENT]) != OK:
 		_info("Güncelleme denetlenemedi. İnternet bağlantısını kontrol edip tekrar dene.")
 
 func _info(message: String) -> void:
@@ -104,23 +113,24 @@ func _info(message: String) -> void:
 	_ok.grab_focus()
 
 func _on_releases(result: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
-	if state != "checking":
+	if state != "checking" or use_play():
 		return
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		_info("Sürüm bilgisi alınamadı (%s). İnterneti kontrol edip tekrar dene." % (str(code) if code > 0 else "bağlantı yok"))
 		return
-	var rel = JSON.parse_string(body.get_string_from_utf8())
-	if not rel is Dictionary or rel.get("tag_name", "") != RELEASE_TAG:
+	var releases = JSON.parse_string(body.get_string_from_utf8())
+	if not releases is Array:
 		_info("Sürüm bilgisi doğrulanamadı.")
 		return
-	if release_code(rel) <= 0:
+	var newest := latest_test_code(releases)
+	if newest <= 0:
 		_info("Sürüm numarası doğrulanamadı.")
 		return
-	if release_code(rel) <= GameState.VERSION_CODE:
+	if newest <= GameState.VERSION_CODE:
 		_info("En güncel sürümü kullanıyorsun: %s %s" % [GAME_LABEL, GameState.VERSION_NAME])
 		return
-	_pending = pick_release([rel], GameState.VERSION_CODE)
-	if _pending.is_empty():
+	_pending = pick_release(releases, GameState.VERSION_CODE)
+	if _pending.is_empty() or int(_pending.code) != newest:
 		_info("Yeni sürümün güvenli APK bilgisi eksik. Daha sonra tekrar dene.")
 		return
 	if _manual:
@@ -147,7 +157,7 @@ func _begin_download() -> void:
 	_msg.text = "%s indiriliyor…" % GAME_LABEL
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PART_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(APK_PATH))
-	if _dl.request(DOWNLOAD_URL, ["User-Agent: " + USER_AGENT, "Accept-Encoding: identity"]) != OK:
+	if _dl.request(str(_pending.url), ["User-Agent: " + USER_AGENT, "Accept-Encoding: identity"]) != OK:
 		_fail("İndirme başlatılamadı. Tekrar dene.")
 
 func _process(_d: float) -> void:
@@ -241,22 +251,53 @@ static func release_code(rel: Dictionary) -> int:
 	var m := RegEx.create_from_string("versionCode=(\\d+)").search(str(rel.get("body", "")))
 	return int(m.get_string(1)) if m != null else 0
 
-static func pick_release(list: Array, current: int) -> Dictionary:
+# Eski sabit kanal + doğrulanmış değişmez Test sürüm etiketleri. Başka oyun/Play/diagnostic
+# sürümleri, taslaklar, yanlış sürüm bilgileri ve serbest URL'ler kabul edilmez.
+static func release_channel(rel: Dictionary) -> Dictionary:
+	if rel.get("draft", false):
+		return {}
+	var vc := release_code(rel)
+	if vc <= 0 or vc > 2147483647:
+		return {}
+	var tag := str(rel.get("tag_name", ""))
+	if tag == RELEASE_TAG:
+		return {"code": vc, "asset": ASSET_NAME, "url": DOWNLOAD_URL}
+	var parsed := RegEx.create_from_string("^derbi-test-([0-9]+[.][0-9]+[.][0-9]+)-v([0-9]+)$").search(tag)
+	if parsed == null or int(parsed.get_string(2)) != vc:
+		return {}
+	var asset := "DERBI-" + parsed.get_string(1) + "-Test.apk"
+	return {"code": vc, "asset": asset, "url": DOWNLOAD_BASE + tag + "/" + asset}
+
+static func latest_test_code(list: Array) -> int:
+	var best := 0
 	for rel in list:
-		if not rel is Dictionary or rel.get("draft", false) or rel.get("tag_name", "") != RELEASE_TAG:
+		if rel is Dictionary:
+			var channel := release_channel(rel)
+			if not channel.is_empty():
+				best = maxi(best, int(channel.code))
+	return best
+
+static func pick_release(list: Array, current: int) -> Dictionary:
+	var selected: Dictionary = {}
+	for rel in list:
+		if not rel is Dictionary:
 			continue
-		var vc := release_code(rel)
-		if vc <= current or vc > 2147483647:
+		var channel := release_channel(rel)
+		if channel.is_empty() or int(channel.code) <= current or int(channel.code) <= int(selected.get("code", 0)):
 			continue
-		for a in rel.get("assets", []):
-			if not a is Dictionary or a.get("name", "") != ASSET_NAME or a.get("browser_download_url", "") != DOWNLOAD_URL:
+		var assets = rel.get("assets", [])
+		if not assets is Array:
+			continue
+		for asset in assets:
+			if not asset is Dictionary or asset.get("name", "") != channel.asset or asset.get("browser_download_url", "") != channel.url:
 				continue
-			var digest := str(a.get("digest", "")).to_lower()
-			var size := int(a.get("size", 0))
-			if a.get("state", "") != "uploaded" or size < 1024 or size > 1073741824 or not RegEx.create_from_string("^sha256:[0-9a-f]{64}$").search(digest):
+			var digest := str(asset.get("digest", "")).to_lower()
+			var size := int(asset.get("size", 0))
+			if asset.get("state", "") != "uploaded" or size < 1024 or size > 1073741824 or not RegEx.create_from_string("^sha256:[0-9a-f]{64}$").search(digest):
 				continue
-			return {"code": vc, "url": DOWNLOAD_URL, "name": str(rel.get("name", "yeni sürüm")), "sha": digest.substr(7), "size": size}
-	return {}
+			selected = {"code": channel.code, "url": channel.url, "name": str(rel.get("name", "yeni sürüm")), "sha": digest.substr(7), "size": size}
+			break
+	return selected
 
 static func _lp(d: PackedByteArray, p: int) -> Dictionary:
 	if p < 0 or p + 4 > d.size():

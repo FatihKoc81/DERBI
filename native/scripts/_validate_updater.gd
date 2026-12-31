@@ -42,5 +42,47 @@ func _initialize() -> void:
 	if Updater.verify_apk(path, tampered):
 		quit(8)
 		return
+	# Actual public Test92 immutable release shape, alongside stale stable Test89.
+	var immutable := rel.duplicate(true)
+	immutable.tag_name = "derbi-test-3.42.0-v92"
+	immutable.assets[0].name = "DERBI-3.42.0-Test.apk"
+	immutable.assets[0].browser_download_url = Updater.DOWNLOAD_BASE + immutable.tag_name + "/" + immutable.assets[0].name
+	var stale := rel.duplicate(true)
+	stale.body = "versionCode=89"
+	var chosen := Updater.pick_release([stale, immutable], n - 1)
+	if chosen.is_empty() or int(chosen.code) != n or str(chosen.url) != immutable.assets[0].browser_download_url or not Updater.verify_apk(path, chosen):
+		quit(9)
+		return
+	if Updater.latest_test_code([immutable, stale]) != n or not Updater.pick_release([immutable, stale], n).is_empty():
+		quit(10)
+		return
+	wrong = immutable.duplicate(true)
+	wrong.tag_name = "derbi-test-3.42.0-v93"
+	if not Updater.pick_release([wrong], n - 1).is_empty():
+		quit(11)
+		return
+	wrong = immutable.duplicate(true)
+	wrong.tag_name = "controller-diagnostics-v92"
+	if not Updater.pick_release([wrong], n - 1).is_empty():
+		quit(12)
+		return
+	wrong = immutable.duplicate(true)
+	wrong.draft = true
+	if Updater.latest_test_code([wrong, stale]) != 89 or not Updater.pick_release([wrong], n - 1).is_empty():
+		quit(13)
+		return
+	wrong = immutable.duplicate(true)
+	wrong.assets[0].browser_download_url = Updater.DOWNLOAD_BASE + "derbi-test-3.42.0-v92/DERBI-Android.apk"
+	if not Updater.pick_release([wrong], n - 1).is_empty():
+		quit(14)
+		return
+	wrong = immutable.duplicate(true)
+	wrong.assets[0].name = "DERBI-3.42.0-Play.apk"
+	if not Updater.pick_release([wrong], n - 1).is_empty():
+		quit(15)
+		return
+	if Updater.update_route(true) != "https://play.google.com/store/apps/details?id=com.derbi.mobile" or Updater.update_route(false) != Updater.RELEASES_URL:
+		quit(16)
+		return
 	print("UPDATER VALIDATION OK: exact channel, newer version, real official APK SHA/package/version/cert, negative cases")
 	quit(0)

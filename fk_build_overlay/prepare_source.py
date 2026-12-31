@@ -31,8 +31,8 @@ def apply(slug,root):
   project=root/('native' if slug=='derbi' else 'godot')
   f=project/'scripts'/('main_menu_3d.gd' if slug=='resetnight' else 'main_menu.gd');s=f.read_text()
   if slug=='derbi':
-   old='\tif OS.has_feature("play"):\n\t\tupdate_btn.visible = false'
-   s=repl(s,old,old+'\n\t\tif preload("res://fk_play_presence/FkPlayPresence.gd").available():\n\t\t\t_button(vb2, "İSTEĞE BAĞLI KULLANIM ÖLÇÜMÜ", preload("res://fk_play_presence/FkPlayPresence.gd").show_consent, 720, 74, 23)')
+   old='\t_build_update_row(vb2)\n'
+   s=repl(s,old,'\tif preload("res://fk_play_presence/FkPlayPresence.gd").available():\n\t\t_build_update_row(vb2, preload("res://fk_play_presence/FkPlayPresence.gd").show_consent, "İSTEĞE BAĞLI\\nÖLÇÜM")\n\telse:\n\t\t_build_update_row(vb2)\n')
   elif slug=='resetnight':
    old='\t_button(tools, "EMEĞİ GEÇENLER", _show_credits, "celik", Vector2(0, 58), "yildiz")'
    s=repl(s,old,old+'\n\tif preload("res://fk_play_presence/FkPlayPresence.gd").available():\n\t\t_button(tools, "İSTEĞE BAĞLI KULLANIM ÖLÇÜMÜ", preload("res://fk_play_presence/FkPlayPresence.gd").show_consent, "celik",Vector2(0,52),"yildiz")')
