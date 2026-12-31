@@ -1,0 +1,35 @@
+name: DERBI existing Test cached signer possession audit
+on:
+  push:
+    branches: [audit/original-derbi-test-20261231]
+permissions:
+  contents: read
+jobs:
+  challenge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Restore existing exact key only, never generate or save cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
+          fail-on-cache-miss: true
+      - name: Sign ephemeral challenge and check exact expected Test public certificate only
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          k="$HOME/.android/derbi-test/derbi-test.p12"
+          p="$HOME/.android/derbi-test/pass"
+          test -s "$k" && test -s "$p"
+          T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+          expected=c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0
+          actual=$(keytool -exportcert -alias derbitest -keystore "$k" -storetype PKCS12 -storepass:file "$p" | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$expected"
+          printf 'DERBI test challenge %s\n' "$GITHUB_RUN_ID" > "$T/challenge.txt"
+          jar --create --file "$T/challenge.jar" -C "$T" challenge.txt
+          jarsigner -keystore "$k" -storetype PKCS12 -storepass:file "$p" -keypass:file "$p" "$T/challenge.jar" derbitest >/dev/null
+          jarsigner -verify "$T/challenge.jar" | grep -q 'jar verified'
+          keytool -printcert -jarfile "$T/challenge.jar" | grep -i SHA256: | tr -d ': ' | tr 'A-F' 'a-f' | grep -qF "$expected"
+          printf 'PASS DERBI Test original cache signer public certificate SHA256 %s; verified ephemeral challenge\n' "$expected"
