@@ -6,7 +6,7 @@ final class GamepadIdentity {
     private static int runtimeId=-1;
     private static String descriptor="";
     static String runtimeLabel(InputDevice d){return d.getName()+" • ID "+d.getId()+" / Kol "+d.getControllerNumber();}
-    static void select(InputDevice d){if(DiagnosticDevices.allowedDevice(d)){runtimeId=d.getId();descriptor=d.getDescriptor();}}
+    static void select(InputDevice d){if(DiagnosticDevices.allowedDevice(d)){if(ShortcutGuardService.ready()&&runtimeId!=d.getId())ShortcutGuardService.instance.reset();runtimeId=d.getId();descriptor=d.getDescriptor();}}
     static void clear(){runtimeId=-1;descriptor="";}
     static InputDevice selected(){InputDevice d=InputDevice.getDevice(runtimeId);if(!DiagnosticDevices.allowedDevice(d)||!descriptor.equals(d.getDescriptor())){clear();return null;}return d;}
     static ArrayList<InputDevice> connected(){
