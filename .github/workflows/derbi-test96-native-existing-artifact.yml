@@ -45,6 +45,7 @@ jobs:
           sudo apt-get install -y python3-pil
           /usr/bin/python3 -c 'import PIL; print(PIL.__version__)'
           sed 's|python3 -|/usr/bin/python3 -|g' native/tests/derbi-update96-native.sh > "$RUNNER_TEMP/native-verified.sh"
+          sed -i "s|sleep 25|sleep 50|" "$RUNNER_TEMP/native-verified.sh"
           bash -n "$RUNNER_TEMP/native-verified.sh"
       - name: Enable KVM
         run: |
@@ -60,7 +61,7 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: bash "$RUNNER_TEMP/native-verified.sh"
+          script: adb shell settings put secure immersive_mode_confirmations confirmed && bash "$RUNNER_TEMP/native-verified.sh"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
