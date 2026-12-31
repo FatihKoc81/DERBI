@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.fatihkoc.controllerdiagnostics.test" android:versionCode="1" android:versionName="1.0.1-T3-Test">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.fatihkoc.controllerdiagnostics.test" android:versionCode="2" android:versionName="1.0.2-Input-Test">
 <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/>
 <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
 <uses-feature android:name="android.software.leanback" android:required="false"/>
@@ -12,4 +12,9 @@
 <activity android:name="com.fatihkoc.controllerdiagnostics.GamepadTestActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
 <activity android:name="com.fatihkoc.controllerdiagnostics.UsbReceiverTestActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
 <activity android:name="com.fatihkoc.controllerdiagnostics.T3SessionActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
+<activity android:name="com.fatihkoc.controllerdiagnostics.ShortcutGuardActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
+<service android:name="com.fatihkoc.controllerdiagnostics.ShortcutGuardService" android:label="Controller kısayol filtresi" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+<intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+<meta-data android:name="android.accessibilityservice" android:resource="@xml/shortcut_guard"/>
+</service>
 </application></manifest>
