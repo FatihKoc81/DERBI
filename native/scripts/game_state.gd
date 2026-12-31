@@ -1,10 +1,12 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 96
-const VERSION_NAME := "3.44.2"
+const VERSION_CODE := 97
+const VERSION_NAME := "3.45.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
+const LEGACY_CAREER_PATH := "user://derbi_legacy_career_v96.cfg"
+var _legacy_archive_ok := true
 const DIFF_NAMES := ["KOLAY", "NORMAL", "ZOR", "EFSANE"]
 const DURATIONS := [3, 5, 8, 10, 15, 20, 30]   # gerçek dakika (iki yarı toplamı); 3.2: varsayılan 5, en çok 30
 const CAMERA_NAMES := ["TV YAYINI", "DİNAMİK GENİŞ", "YAYIN", "YAKIN", "GENİŞ"]
@@ -67,7 +69,7 @@ var vibration := true             # golde telefon (ve kol) titreşimi
 var auto_quality := true          # 3.33: maç sürerken 3B çözünürlük telefona göre ayarlanır (perf.gd)
 var hiz_goster := false           # hız göstergesi (FPS, kare süresi)
 var radar := true                 # 3.36: altta ortada yarı saydam küçük saha haritası (açık gelir)
-var yorum_yazi := false           # 3.34: yorum cümleleri ekranda da yazsın
+var yorum_yazi := true           # 3.34: yorum cümleleri ekranda da yazsın
 var hiz: Hiz
 var _hiz0 := [0, 0]
 var league: Dictionary = {}
@@ -175,7 +177,7 @@ func cup_round(user_res: Dictionary = {}) -> void:
 	save_career()
 
 func save_career() -> void:
-	if demo:
+	if demo or not _legacy_archive_ok:
 		return
 	var cfg := ConfigFile.new()
 	cfg.set_value("kariyer", "lig", league)
@@ -196,6 +198,10 @@ func _load_career() -> void:
 		league = Competition.esle(l, cfg.get_value("kariyer", "lig_ad", {}))
 	if c is Dictionary and (c.is_empty() or c.has("rounds")):
 		cup = Competition.esle(c, cfg.get_value("kariyer", "kupa_ad", {}))
+	# Preserve unsupported legacy real-club careers before an original league replaces them.
+	if (l is Dictionary and not l.is_empty() and league.is_empty()) or (c is Dictionary and not c.is_empty() and cup.is_empty()):
+		if not FileAccess.file_exists(LEGACY_CAREER_PATH):
+			_legacy_archive_ok = cfg.save(LEGACY_CAREER_PATH) == OK
 	if t is Dictionary:
 		trophies = {"lig": int(t.get("lig", 0)), "kupa": int(t.get("kupa", 0))}
 
@@ -251,6 +257,8 @@ func _load() -> void:
 	night = time_of_day == 2
 	home_team = clampi(home_team, 0, Teams.count() - 1)
 	away_team = clampi(away_team, 0, Teams.count() - 1)
+	if home_team == away_team:
+		away_team = (home_team + 1) % Teams.count()
 
 func save() -> void:
 	if demo:

@@ -1,5 +1,5 @@
 class_name Teams
-## Kulüpler: ilk 16'sı oyunun uydurma kulüpleri, ardından Ligler.gd'deki gerçek ligler (oyuncular uydurma, arma ve kadro oyunun kendi üretimi). Her kulübün iç saha ve deplasman forması,
+## Kulüpler: oyunun özgün kulüpleri (oyuncular uydurma, arma ve kadro oyunun kendi üretimi). Her kulübün iç saha ve deplasman forması,
 ## dizilişi, oyun anlayışı ve 18 kişilik kadrosu (11 + 7 yedek) vardır.
 ## Desen: 0 düz, 1 ince çizgi, 2 yatay şerit, 3 iki yarım, 4 çapraz kuşak, 5 göğüs bandı, 6 kalın çizgi, 7 V göğüs.
 
@@ -122,7 +122,7 @@ static func list() -> Array:
 static func get_team(i: int) -> Dictionary:
 	return kit_for(i, false)
 
-## Kulüp adı büyük harfle: Türkçe i -> İ yalnız Türkiye ve Azerbaycan kulüplerinde (REAL MADRID, SİVASSPOR).
+## Kulüp adı büyük harfle: Türkçe i -> İ özgün Türkçe kulüp adlarında.
 static func ad_buyuk(i: int) -> String:
 	var t: Dictionary = list()[clampi(i, 0, count() - 1)]
 	return buyuk(str(t.name), str(t.anahtar).get_slice("/", 0))
@@ -244,16 +244,7 @@ static func overall(role: String, st: Dictionary) -> int:
 
 static func _player(rng: RandomNumberGenerator, team: Dictionary, role: String, pos: String, number: int, used: Dictionary, bench: bool) -> Dictionary:
 	var nm := ""
-	var havuz := str(team.get("havuz", ""))
-	var yabanci := ""
-	if havuz != "" and rng.randf() < 0.3:
-		var hepsi := Ligler.ADLAR.keys()
-		yabanci = hepsi[rng.randi() % hepsi.size()]
 	while nm == "" or used.has(nm):
-		if havuz != "":
-			var hv := Ligler.ad_havuzu(havuz if yabanci == "" else yabanci)
-			nm = "%s %s" % [hv[0][rng.randi() % hv[0].size()], hv[1][rng.randi() % hv[1].size()]]
-			continue
 		nm = "%s %s" % [FIRST[rng.randi() % FIRST.size()], LAST[rng.randi() % LAST.size()]]
 	used[nm] = true
 	var base: float = float(team.rating) + rng.randf_range(-6.0, 5.0) - (4.0 if bench else 0.0)
