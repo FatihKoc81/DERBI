@@ -1,13 +1,13 @@
-name: DERBI Test94 configured Test candidate / no public release
+name: DERBI Test96 update button signed candidate
 on:
   push:
-    branches: ["candidate/derbi-presence94-configured"]
+    branches: ["candidate/derbi-test96-update-button"]
     paths: [".github/workflows/derbi-presence94-compile-only.yml"]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: derbi-presence94-compile-only
+  group: derbi-test96-update-button
   cancel-in-progress: true
 jobs:
   build:
@@ -34,6 +34,9 @@ jobs:
           godot --headless --editor --path native --quit
           timeout 120 godot --headless --path native --script res://scripts/_validate_updater.gd | tee updater.log
           grep -F "UPDATER VALIDATION OK" updater.log
+          timeout 180 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_update_settings.gd 2>&1 | tee updater-ui.log
+          grep -F "UPDATE SETTINGS UI PASS" updater-ui.log
+          ! grep -E "SCRIPT ERROR|Parse Error|FAIL:" updater-ui.log
       - name: Verify Ayarlar Gamepad Plus location, Back, independent team cards and gameplay
         run: |
           set -euo pipefail
@@ -94,13 +97,13 @@ jobs:
               grep -F "failed to read attribute 'android:required': attribute is not an integer value" badging-error.txt
             fi
           fi
-          grep -F "name='com.derbi.mobile.test' versionCode='94' versionName='3.44.0'" package.txt
+          grep -F "name='com.derbi.mobile.test' versionCode='96' versionName='3.44.2'" package.txt
           grep -F "application-label:'DERBİ Test'" package.txt
           manifest_aapt="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)"
           "$manifest_aapt" dump xmltree DERBI-Android.apk AndroidManifest.xml > tv-manifest.txt
           res_aapt="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
           "$res_aapt" dump resources DERBI-Android.apk > tv-resources.txt
-          /usr/bin/python3 native/tests/verify_tv_manifest.py tv-manifest.txt DERBI-Android.apk tv-resources.txt 3.44.0 94 | tee tv-manifest-test.log
+          /usr/bin/python3 native/tests/verify_tv_manifest.py tv-manifest.txt DERBI-Android.apk tv-resources.txt 3.44.2 96 | tee tv-manifest-test.log
           cp DERBI-Android.apk DERBI-Test.apk
           sha256sum DERBI-Test.apk | tee signed-sha256.txt
       - name: Assert compiled plugin and exact scoped Firebase config
@@ -113,12 +116,12 @@ jobs:
               assert hashlib.sha256(z.read(matches[0])).hexdigest() == '08a2a8ca146017524de2058d4087e9fd6f3efd05049110db9ec942bf3f2d6d2c'
               assert any(b'FkPresencePlugin' in z.read(n) for n in z.namelist() if n.startswith('classes') and n.endswith('.dex'))
           PY
-          mv DERBI-Test.apk DERBI-Test94-CONFIGURED.apk
+          mv DERBI-Test.apk DERBI-Test96-CONFIGURED.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: derbi-test94-configured-private-validation
-          path: DERBI-Test94-CONFIGURED.apk
-          retention-days: 1
+          name: derbi-test96-update-signed
+          path: DERBI-Test96-CONFIGURED.apk
+          retention-days: 7
           compression-level: 0
   native:
     needs: build
@@ -128,7 +131,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: derbi-test94-configured-private-validation
+          name: derbi-test96-update-signed
       - name: Fetch prior signed Test92
         run: |
           curl -fsSL --retry 4 'https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk' -o prior.apk
@@ -147,10 +150,10 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -camera-back none -camera-front none
           disable-animations: true
-          script: bash native/tests/fk-presence94-native.sh
+          script: bash native/tests/derbi-update96-native.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: derbi-test94-configured-native-proof
+          name: derbi-test96-update-native-proof
           path: proof/*
           retention-days: 7

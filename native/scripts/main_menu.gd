@@ -313,6 +313,13 @@ func show_page(name: String) -> void:
 			focused.release_focus()
 	elif first:
 		first.grab_focus()
+	if GS.pad_audit_enabled and name == "main" and tiles.has("settings"):
+		var p: Vector2 = tiles["settings"].get_global_rect().get_center()
+		var vp := get_viewport().get_visible_rect().size
+		if vp.x > 0.0 and vp.y > 0.0:
+			print("DERBI_SETTINGS_TARGET x=%d y=%d" % [roundi(p.x / vp.x * 10000.0), roundi(p.y / vp.y * 10000.0)])
+	if GS.pad_audit_enabled and name == "settings" and update_btn and update_btn.is_visible_in_tree():
+		call_deferred("_audit_update_target")
 	if GS.pad_audit_enabled and first and first.is_visible_in_tree():
 		var center := first.get_global_rect().get_center()
 		var area := get_viewport().get_visible_rect().size
@@ -2261,21 +2268,51 @@ func _build_settings() -> void:
 	settings_btns["kol_help"] = kh
 	_kol_help()
 	if preload("res://fk_presence/FkPresence.gd").available():
-		var action_row := HBoxContainer.new()
-		action_row.add_theme_constant_override("separation", 8)
-		vb2.add_child(action_row)
-		update_btn = _button(action_row, "GÜNCELLEME DENETLE", func(): updater.check_manual(), 432, 74, 23)
-		_button(action_row, "TEST ÖLÇÜMÜ", preload("res://fk_presence/FkPresence.gd").show_consent, 280, 74, 23)
+		_build_update_row(vb2, preload("res://fk_presence/FkPresence.gd").show_consent, "TEST ÖLÇÜMÜ")
 	else:
-		update_btn = _button(vb2, "GÜNCELLEMELERİ DENETLE", func(): updater.check_manual(), 720)
-	update_btn.name = "update_btn"
-	# 3.29: Google Play sürümü (dışa aktarım özelliği "play") kendini güncelleyemez; güncelleme Play Store'dan gelir
-	if OS.has_feature("play"):
-		update_btn.visible = false
+		_build_update_row(vb2)
 	_label(vb2, "SÜRÜM %s" % GS.VERSION_NAME, 26, Color(0.75, 0.8, 0.9))
 	updater = Updater.new()
 	add_child(updater)
 	updater.closed.connect(func(): if pages["settings"].visible: update_btn.grab_focus())
+
+func _build_update_row(parent: VBoxContainer, usage_action: Callable = Callable(), usage_label: String = "") -> void:
+	# ARENA gibi lacivert/mavi çerçeveli, tek dokunuşluk güncelleme; ölçüm varsa aynı satır.
+	var holder: Control = parent
+	var width := 720
+	var font := FONT_BIG
+	if usage_action.is_valid():
+		var action_row := HBoxContainer.new()
+		action_row.add_theme_constant_override("separation", 8)
+		parent.add_child(action_row)
+		holder = action_row
+		width = 432
+		font = 27
+	update_btn = _button(holder, "↓ DERBİ GÜNCELLE", _on_update_pressed, width, 74, font)
+	update_btn.name = "update_btn"
+	update_btn.tooltip_text = "Google Play'de güncellemeyi aç" if Updater.use_play() else "Yeni Test sürümünü denetle, indir ve kur"
+	update_btn.add_theme_stylebox_override("normal", _sb(Color(0.043, 0.082, 0.157, 0.98), 24, Color(0.184, 0.482, 0.898), 3))
+	update_btn.add_theme_color_override("font_color", Color(0.70, 0.86, 1.0))
+	if usage_action.is_valid():
+		var usage_btn := _button(holder, usage_label, usage_action, 280, 74, 23)
+		usage_btn.name = "usage_btn"
+		usage_btn.tooltip_text = "İsteğe bağlı kullanım ölçümü"
+
+func _audit_update_target() -> void:
+	await get_tree().process_frame
+	if not GS.pad_audit_enabled or cur_page != "settings" or not is_instance_valid(update_btn):
+		return
+	var center := update_btn.get_global_rect().get_center()
+	var area := get_viewport().get_visible_rect().size
+	if area.x > 0.0 and area.y > 0.0:
+		print("DERBI_UPDATE_TARGET x=%d y=%d" % [roundi(center.x / area.x * 10000.0), roundi(center.y / area.y * 10000.0)])
+
+func _on_update_pressed() -> void:
+	if GS.pad_audit_enabled:
+		print("DERBI_UPDATE_TAP channel=" + ("play" if Updater.use_play() else "test"))
+	updater.check_manual()
+	if GS.pad_audit_enabled:
+		print("DERBI_UPDATE_RESULT state=%s modal=%s" % [updater.state, str(updater.is_open())])
 
 func _build_online() -> void:
 	var pg := _page("online")
