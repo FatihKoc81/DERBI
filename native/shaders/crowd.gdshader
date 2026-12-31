@@ -39,7 +39,8 @@ void vertex() {
 	float active = step(0.5 - ex * 0.45, fract(c.y * 7.31));
 	float hop = max(0.0, sin(TIME * (5.0 + c.y * 3.0) + ph)) * party * active;
 	VERTEX.y += hop * 0.24 + w * 0.42;
-	VERTEX.x += sin(TIME * (1.3 + c.y) + ph) * (0.021 + 0.058 * ex);
+	VERTEX.x += sin(TIME * (1.1 + c.y) + ph) * (0.038 + 0.052 * ex);
+	VERTEX.y += sin(TIME * (1.8 + c.y) + ph) * 0.016;
 	arms = clamp(max(party * active, w) + step(0.985, c.y) * 0.6, 0.0, 1.0);
 }
 

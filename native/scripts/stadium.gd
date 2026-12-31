@@ -436,7 +436,7 @@ void fragment(){
 	_crowd(root, q, rows_info, out, home_a, home_b, away_a, away_b)
 
 static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home_a: Color, home_b: Color, away_a: Color, away_b: Color) -> void:
-	var density: float = [0.35, 0.6, 0.78][q]
+	var density: float = [0.46, 0.74, 0.93][q]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	var nl := _loop_n()

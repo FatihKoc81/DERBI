@@ -718,6 +718,16 @@ func refresh(delta: float) -> void:
 		_update_duo_tag(m)
 	passing_mark.visible = m.preview_receiver != null and m.holder != null and m.preview_owner == m.holder and m.state == "play"
 	if passing_mark.visible: passing_mark.queue_redraw()
+	# Dokunmatik kontrolleri kapatmadan yayın köşesine al.
+	var side := not touch_root.visible
+	var anchor := 1.0 if side else 0.5
+	if radar.anchor_left != anchor:
+		radar.anchor_left = anchor
+		radar.anchor_right = anchor
+		radar.offset_left = -414 if side else -132
+		radar.offset_right = -150 if side else 132
+		radar.offset_top = -260 if side else -196
+		radar.offset_bottom = -90 if side else -26
 	radar.queue_redraw()
 	_update_touch_labels(m)
 
@@ -863,12 +873,26 @@ func _kunye_ciz() -> void:
 		var sc := Color(0.1, 0.86, 0.78) if st > 0.45 else (Color(1.0, 0.76, 0.15) if st > 0.22 else Color(1.0, 0.32, 0.22))
 		kunye.draw_rect(Rect2(x, y, w, 5), Color(0, 0, 0, 0.45))
 		kunye.draw_rect(Rect2(x + (0.0 if i == 0 else w * (1.0 - st)), y, w * st, 5), sc)
+		# Original avatar, generated directly from the player's fictional appearance.
+		var portrait_w := 36.0 if w >= 200.0 else 0.0
+		if portrait_w > 0.0:
+			var pc := Vector2(x + 26.0 if i == 0 else x + w - 26.0, y + 25.0)
+			var skin: Color = PlayerModel.SKINS[clampi(int(p.look.get("skin", 1)), 0, PlayerModel.SKINS.size() - 1)]
+			var hair: Color = PlayerModel.HAIR_COLORS[clampi(int(p.look.get("hair_color", 0)), 0, PlayerModel.HAIR_COLORS.size() - 1)]
+			kunye.draw_circle(pc, 17, Color(0.16, 0.22, 0.3))
+			kunye.draw_colored_polygon(PackedVector2Array([pc + Vector2(-15, 13), pc + Vector2(-12, 6), pc + Vector2(12, 6), pc + Vector2(15, 13)]), color)
+			kunye.draw_rect(Rect2(pc + Vector2(-3, 1), Vector2(6, 7)), skin.darkened(0.12))
+			kunye.draw_circle(pc + Vector2(0, -4), 9, skin)
+			if int(p.look.get("hair_style", 0)) != 5:
+				kunye.draw_arc(pc + Vector2(0, -4), 7.5, PI, TAU, 16, hair, 4.0, true)
+			kunye.draw_circle(pc + Vector2(-3, -5), 0.9, hair)
+			kunye.draw_circle(pc + Vector2(3, -5), 0.9, hair)
 		var nm := _soyad(p.pname).replace("i", "İ").to_upper()
 		var ad := "%d   %s" % [p.number, nm] if i == 0 else "%s   %d" % [nm, p.number]
 		var fs := 22 if w < 200.0 else 24
-		while fs > 15 and f.get_string_size(ad, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w-30:
+		while fs > 15 and f.get_string_size(ad, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w-30-portrait_w:
 			fs -= 1
-		kunye.draw_string(f, Vector2(x + 14, y + 25 + fs * 0.34), ad, HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT, w - 28, fs, Color(1, 1, 1, 0.98))
+		kunye.draw_string(f, Vector2(x + 14 + (portrait_w if i == 0 else 0.0), y + 25 + fs * 0.34), ad, HORIZONTAL_ALIGNMENT_LEFT if i == 0 else HORIZONTAL_ALIGNMENT_RIGHT, w - 28 - portrait_w, fs, Color(1, 1, 1, 0.98))
 		if w > 158.0:
 			UiArt.crest(kunye, Vector2(x - 28 if i == 0 else x + w + 28, y + 21), 44, _tidx[p.team], false)
 

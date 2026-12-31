@@ -3,9 +3,9 @@
 import sys,os,math,numpy as np
 from PIL import Image,ImageDraw,ImageFont,ImageFilter
 OUT=sys.argv[1] if len(sys.argv)>1 else os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../native/assets/saha')
-F='/usr/share/fonts/opentype/inter/InterDisplay-'
+F=os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../native/assets/fonts/InterDisplay-')
 W,H,S=2048,128,2
-def fnt(k,s): return ImageFont.truetype(F+k+'.otf',int(s*S))
+def fnt(k,s): return ImageFont.truetype(F+'Bold.otf',int(s*S))
 def txt(d,x,y,s,f,c,anc='lm'): d.text((x*S,y*S),s,font=f,fill=c,anchor=anc)
 def poly(d,p,c): d.polygon([(x*S,y*S) for x,y in p],fill=c)
 # 3.36: yayın görünümü: tek renk LED pano, üstünde küçük, seyrek, temiz yazı (iki marka dönüşümlü). Adlar kurgusal.
@@ -19,9 +19,9 @@ def duz(zemin,yazi,adlar,isaret):
 def i_kanat(d,x,c): poly(d,[(x,92),(x+22,38),(x+54,38),(x+45,60),(x+33,60),(x+20,92)],c); poly(d,[(x+30,92),(x+39,69),(x+52,69),(x+63,38),(x+72,38),(x+51,92)],c+(150,))
 def i_halka(d,x,c): d.ellipse([(x+6)*S,38*S,(x+60)*S,92*S],outline=c,width=9*S); d.ellipse([(x+24)*S,56*S,(x+42)*S,74*S],fill=c)
 def i_kare(d,x,c): poly(d,[(x+6,40),(x+30,40),(x+30,90),(x+6,90)],c); poly(d,[(x+36,40),(x+60,65),(x+36,90)],c)
-SIRA=[((0,186,160),(255,255,255),['DERBİ LİGİ','ÇINAR BANKASI'],i_kanat),((240,242,246),(16,34,74),['POYRAZ','KARTAL OTOMOTİV'],i_kare),
-      ((14,26,62),(255,255,255),['MAVİ HAVAYOLLARI','YILDIZ SPOR'],i_halka),((118,66,196),(255,255,255),['BOĞAZ TELEKOM','ATLAS KARGO'],i_kare),
-      ((206,30,48),(255,255,255),['GÜNEŞ İÇECEK','ANADOLU ENERJİ'],i_halka)]
+SIRA=[((0,186,160),(255,255,255),['FK GAME','DERBİ LİGİ'],i_kanat),((240,242,246),(16,34,74),['FK GAME','KARTAL OTOMOTİV'],i_kare),
+      ((14,26,62),(255,255,255),['MAVİYEL','YILDIZ SPOR'],i_halka),((118,66,196),(255,255,255),['BOĞAZYEL','ATLASVİRA'],i_kare),
+      ((206,30,48),(255,255,255),['GÜNEŞÇİ','ANADOLU IŞIN'],i_halka)]
 def led(zemin,renk,soz,alt):
     im=Image.new('RGB',(W*S,H*S),zemin); d=ImageDraw.Draw(im,'RGBA')
     for k in range(4):
@@ -33,5 +33,5 @@ def led(zemin,renk,soz,alt):
 AT=Image.new('RGB',(W,H*8))
 for i,v in enumerate(SIRA):
     AT.paste(duz(*v).resize((W,H),Image.LANCZOS),(0,i*H))
-for i,v in enumerate([((6,16,14),(38,224,120),'DERBİ LİGİ',(22,140,86)),((10,8,34),(80,190,255),'BÜYÜK MAÇ',(120,70,240)),((34,4,14),(255,92,96),'SENİN SAHAN',(190,24,64))]): AT.paste(led(*v).resize((W,H),Image.LANCZOS),(0,(5+i)*H))
+for i,v in enumerate([((6,16,14),(38,224,120),'DERBİ LİGİ',(22,140,86)),((10,8,34),(80,190,255),'FK GAME',(120,70,240)),((34,4,14),(255,92,96),'SENİN SAHAN',(190,24,64))]): AT.paste(led(*v).resize((W,H),Image.LANCZOS),(0,(5+i)*H))
 AT.save(OUT+'/pano.png',optimize=True); print(os.path.getsize(OUT+'/pano.png'))

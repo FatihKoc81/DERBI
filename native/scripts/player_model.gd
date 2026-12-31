@@ -296,7 +296,9 @@ func set_look(l: Dictionary) -> void:
 		face_mat.set_shader_parameter("cil", kr.randf_range(0.5, 1.0) if sk == 0 and (hc in [3, 4] or kr.randf() < 0.2) else 0.0)
 		face_mat.set_shader_parameter("ben", kr.randf_range(0.1, 1.0) if kr.randf() < 0.35 else 0.0)
 	var h := float(l.get("height", 1.0))
-	scale = Vector3(h, h, h)
+	# Athletic proportions: taller athletes grow mainly along the vertical axis.
+	var breadth := lerpf(0.98, 1.02, smoothstep(0.92, 1.08, h))
+	scale = Vector3(breadth, h, breadth)
 	# Vücut yapısı: -1 ince … +1 iri (omuz/göğüs genişliği, kol ve uyluk kalınlığı)
 	var bd := clampf(float(l.get("build", 0.0)), -1.0, 1.0)
 	var sb := 1.0 + 0.06 * bd

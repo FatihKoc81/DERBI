@@ -178,7 +178,8 @@ func _kenar() -> void:
 ## Yerde yavaşlama (m/s²): sert vuruşta çimde kayar, çabuk yavaşlar; yuvarlanmaya geçince uzun ve yumuşak söner
 ## (3.35; eskiden sabite yakındı, yavaş top birden duruyordu). Pas planı da bunu kullanır (Match._roll_decel).
 static func surt(f: float) -> float:
-	return (0.75 + f * 0.14) if wet else (1.1 + f * 0.18)
+	var roll := smoothstep(0.15, 2.0, f)
+	return (lerpf(0.43, 0.75, roll) + f * 0.14) if wet else (lerpf(0.64, 1.1, roll) + f * 0.18)
 
 const SEK_ESIK := 0.55
 ## Yere çarpma: yükseklik her sekmede azalır, sert çarpışta yatay hız daha çok düşer; ıslak çimde az seker, daha çok kayar.

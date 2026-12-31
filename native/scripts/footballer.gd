@@ -209,7 +209,7 @@ void fragment(){
 	return _ring_mat
 
 func set_controlled(_on: bool) -> void:
-	ring.visible = false      # 3.36: yerde halka yok; baş üstündeki üçgen yeter (MatchHud._update_tag)
+	ring.visible = _on and not sent_off
 
 func set_call(on: bool) -> void:
 	if on and call_lbl == null:
@@ -302,7 +302,7 @@ func tick(delta: float) -> void:
 	model.shield = move_toward(model.shield, 1.0 if shield_t > 0.0 else 0.0, delta * 6.0)
 	var spd := Vector2(vel.x, vel.z).length()
 	# Yorgunluk ve boy adım ritmini hafifçe değiştirir. Küçük adımda döngü aniden sıçramaz.
-	var gait := lerpf(2.2, 4.6 + 0.75 * spd, smoothstep(0.12, 0.88, spd))
+	var gait := lerpf(1.8, 4.25 + 0.82 * spd, smoothstep(0.08, 1.05, spd))
 	var cadence := clampf(1.0 / maxf(model.scale.y, 0.85), 0.93, 1.08)
 	phase += delta * gait * lerpf(1.0, cadence * (1.0 + 0.035 * (1.0 - energy)), smoothstep(1.0, 4.0, spd))
 	if delta > 0.0:

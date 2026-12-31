@@ -2960,6 +2960,8 @@ func _gain_seat(p: Footballer) -> void:
 		if pass_target == p:
 			last_touch.ms.pas_ok += 1
 			stats.completed[p.team] += 1
+			if _human_side(p.team):
+				commentary("İyi pas!")
 		p.assist_from = last_touch
 		p.assist_t = game_time
 	elif last_touch != null and last_touch.team != p.team:
@@ -3456,7 +3458,9 @@ func _find_station(p: Footballer, rank: int, lim: float) -> Vector3:
 		if rel_x(p.team, c.x) > lim:
 			continue
 		var sc := clampf(_lane_safety(h.position, c, 1 - p.team), 0.0, 4.0) * 0.6
-		sc += clampf(_space_at(c, 1 - p.team), 0.0, 8.0) * 0.2
+		sc += clampf(_space_at(c, 1 - p.team), 0.0, 8.0) * 0.26
+		if p.space_owner == h:
+			sc += 0.22 * (1.0 - smoothstep(1.0, 5.0, dist2d(p.space_pt, c)))
 		sc += clampf(rel_x(p.team, c.x - h.position.x), -10.0, 14.0) * (0.03 if rank == 0 else 0.06)
 		sc -= _mate_crowd(p, c)
 		sc -= dist2d(p.position, c) * 0.06
@@ -3476,12 +3480,12 @@ func _find_station(p: Footballer, rank: int, lim: float) -> Vector3:
 func _find_space(p: Footballer, base: Vector3, lim: float) -> Vector3:
 	var best := base
 	var bs := -INF
-	for off in [Vector3.ZERO, Vector3(0, 0, 5), Vector3(0, 0, -5), Vector3(4, 0, 0), Vector3(-4, 0, 0)]:
+	for off in [Vector3.ZERO, Vector3(0, 0, 5), Vector3(0, 0, -5), Vector3(4, 0, 0), Vector3(-4, 0, 0), Vector3(4, 0, 4), Vector3(4, 0, -4), Vector3(-4, 0, 4), Vector3(-4, 0, -4)]:
 		var c := _clamp_pitch(base + off, 2.0)
 		if rel_x(p.team, c.x) > lim and off != Vector3.ZERO:
 			continue
 		var sc := clampf(_lane_safety(holder.position, c, 1 - p.team), 0.0, 4.0) * 0.4
-		sc += clampf(_space_at(c, 1 - p.team), 0.0, 8.0) * 0.15
+		sc += clampf(_space_at(c, 1 - p.team), 0.0, 8.0) * 0.19
 		sc -= _mate_crowd(p, c)
 		sc -= off.length() * 0.08
 		if sc > bs:
@@ -3877,7 +3881,7 @@ func _keeper_save(k: Footballer, catch: bool) -> void:
 			ball.vel.y = clampf(1.2 + ball.position.y * 1.3, 1.2, 4.5)
 		kick_lock = 0.35
 		last_kicker = k
-		hud.banner("MÜTHİŞ KURTARIŞ!", 1.2)
+		hud.banner("NE KURTARIŞ!", 1.2)
 		var kn := _surname(k)
 		commentary(["Kaleci %s uzandı ve çeldi!" % kn, "Müthiş kurtarış! %s ayakta." % kn, "%s gole izin vermedi!" % kn][rng.randi() % 3])
 	sfx.set_excitement(0.8)
@@ -4567,7 +4571,8 @@ func _cull_poses() -> void:
 		var boy := camera.global_position.distance_to(c) * tk
 		# havadan çekimde birkaç oyuncunun ayrıntılı takımı önceden çizilir: gölgelendiriciler yakın çekime hazır olsun (ilk karelerde kararma)
 		var isin: bool = state == "intro" and p.index < 4 and state_t < 3.2
-		p.model.yakin(vis and boy < (3.7 if p.model.yakin_mi else 3.3) or isin, isin, boy > (8.5 if p.model.uzak_mi else 9.0))
+		var detail := [0.88, 1.0, 1.12][clampi(GS.quality, 0, 2)] as float
+		p.model.yakin(vis and boy < (3.7 if p.model.yakin_mi else 3.3) * detail or isin, isin, boy > (8.5 if p.model.uzak_mi else 9.0) * detail)
 		# 3.31: yüz ifadesi ve kumaş dalgası yalnız yüzü seçilecek kadar yakın çekimde
 		p.model.near_cam = p.model.yakin_mi
 
@@ -4576,10 +4581,10 @@ func _cull_poses() -> void:
 ## 3.34: yayın kamerasında yakın kenarın panoları, kulübesi ve seyircisi görüntüyü kapatmasın (ve işlenmesin)
 var _yakin_gor := true
 const YAKIN_KES := 46.0
-const YAY_Y := 29.0
-const YAY_Z := 82.0
+const YAY_Y := 41.0
+const YAY_Z := 76.0
 const YAY_X := 37.0
-const YAY_FOV := 18.2
+const YAY_FOV := 20.0
 var cam_yay := Vector3.INF
 func _yakin_tribun() -> void:
 	# oyunun durumuna değil kameranın duruşuna bakılır: top taca/kornere çıkınca ("out") tribün geri gelip ekranı karartıyordu
@@ -5660,9 +5665,11 @@ func _camera(delta: float) -> void:
 	var omega := 3.0
 	if cam_mode == 0:
 		omega = 3.8 + smoothstep(5.5, 16.0, flat(focus - cam_focus).length()) * 1.75
-	var acc := (focus - cam_focus) * omega * omega - cam_vel * (2.0 * omega)
-	cam_vel += acc * delta
-	cam_focus += cam_vel * delta
+	var offset := cam_focus - focus
+	var j := cam_vel + offset * omega
+	var decay := exp(-omega * delta)
+	cam_focus = focus + (offset + j * delta) * decay
+	cam_vel = (cam_vel - j * omega * delta) * decay
 	var near_goal := clampf((absf(cam_focus.x) - 30.0) / 20.0, 0.0, 1.0)
 	if cam_mode == 0:
 		# Yakın taçta aşağı doğru bak, ceza alanında kadrajı kaleye aç.
@@ -5674,7 +5681,7 @@ func _camera(delta: float) -> void:
 		var fast_ball := smoothstep(9.0, 22.0, flat(ball.vel).length()) if not holder else 0.0
 		var ax := clampf(cam_focus.x + signf(cam_focus.x) * at_box * 2.15, -YAY_X - 3.5, YAY_X + 3.5)
 		var aimt := Vector3(ax, 0.0, 0.8 + 0.36 * hz + 6.8 * near_line)
-		var fovt := 14.65 - 0.8 * at_box + 2.5 * edge + 1.15 * near_line + 2.75 * fast_ball
+		var fovt := 18.4 - 0.45 * at_box + 1.3 * edge + 1.2 * near_line + 2.0 * fast_ball
 		if state == "goal": fovt = YAY_FOV - 3.5
 		if snap or cam_yay == Vector3.INF:
 			cam_yay = aimt

@@ -3,12 +3,12 @@
 uniform float flood = 0.0;
 uniform float half_x = 54.0;
 uniform float half_z = 35.0;
-uniform vec3 acik : source_color = vec3(0.404, 0.63, 0.267);
-uniform vec3 koyu : source_color = vec3(0.318, 0.522, 0.21);
+uniform vec3 acik : source_color = vec3(0.365, 0.605, 0.245);
+uniform vec3 koyu : source_color = vec3(0.272, 0.475, 0.188);
 uniform vec3 worn : source_color = vec3(0.5, 0.52, 0.27);
 uniform vec3 cizgi : source_color = vec3(0.97, 0.98, 0.95);
 uniform vec3 dis : source_color = vec3(0.42, 0.57, 0.22);        // çizgilerin dışındaki açık, sarımsı çim
-uniform float bant_x = 6.0;                                       // EA yayın karesinden ölçüldü: ~6 m, yalnız enine şeritler
+uniform float bant_x = 6.0;                                       // Özgün saha biçim düzeni: 6 m enine şeritler
 uniform sampler2D cim : filter_linear_mipmap, repeat_enable;      // R büyük leke, G orta, B ince, A yatık çim teli
 uniform sampler2D saha : filter_linear_mipmap, repeat_disable;    // çeyrek saha: R çizgi kenarına uzaklık, G aşınma
 varying vec3 wp;
@@ -23,14 +23,14 @@ vec3 cim_rengi(vec2 p, out float L, out vec4 na, out vec4 nb) {
 	float w = 0.009 + fwidth(u) * 0.76;
 	float s = smoothstep(0.5 - w, 0.5 + w, f);
 	float uz = 1.0 - smoothstep(-26.0, 14.0, p.y);
-	vec3 col = mix(koyu, acik, mix(0.5, s, mix(0.91, 0.53, uz)));
+	vec3 col = mix(koyu, acik, mix(0.5, s, mix(0.96, 0.71, uz)));
 	// Çapraz biçim izleri ve projektör dağılımı. Pikseller arasında rastgelelik yok.
 	float cross_cut = smoothstep(0.44, 0.56, abs(fract((p.y + 0.18 * na.g) / 11.65 + 0.25) - 0.5) * 2.0);
 	// Biçme silindiri izleri ve farklı yönlerden ışık alan ince çim demetleri.
 	float reel = abs(fract(p.x * 0.33333 + (nb.b - 0.5) * 0.021) - 0.5);
 	float wheel = 1.0 - smoothstep(0.0, 0.025 + aa * 0.38, abs(reel - 0.32));
 	float grain = (nb.r - 0.5) * 0.11 + (nb.a - 0.5) * 0.10;
-	col *= mix(1.025, 0.91, uz) * (0.975 + 0.052 * cross_cut + grain - 0.023 * wheel);
+	col *= mix(1.025, 0.91, uz) * (0.985 + 0.034 * cross_cut + grain - 0.019 * wheel);
 	// Alan kenarları projektörlerden daha az ışık alır.
 	col *= 1.0 - smoothstep(31.8, 39.5, abs(p.y)) * 0.115;
 	vec2 field = p / vec2(54.0, 35.0);
