@@ -15,3 +15,7 @@ English summary: Controller Diagnostics is a separate, offline, foreground-only 
 
 ## T3 Test (ayrı paket)
 T3 oturumu yalnız ön planda 30 dakika sürer. Kullanıcı Android tarafından bildirilen giriş cihazını elle seçer; geçici tanılama sırasında bağlantı görünürlüğü, gerçek tuş/eksen ve süresi ölçülür. Ekranı açık tutma isteğe bağlıdır; Bluetooth komutu, fiziksel uyku değişikliği, yapay giriş, kalıcı geçmiş veya arka plan çalışması yoktur. Android Bluetooth ayarlarına yönlendirme dışında Bluetooth izni gerekmez. Bu ayrı Test paketi mevcut Play uygulamasını değiştirmez.
+
+
+## 1.0.2 giriş düzeltmesi
+İsteğe bağlı kısayol filtresi yalnız kullanıcı Android Erişilebilirlik ayarlarından kendi açıp ayrıca seçili fiziksel oyun kolunu ve tek tuşu öğrenerek onay verdiğinde çalışır. Yalnız olayın key/scan/source ve aygıt kimliği geçici bellekte tutulur; okuma, içerik alma, uygulama izleme, ağ, reklam, rastgele tuş üretimi, depolama yoktur. 30 dakika sonra, cihaz ayrılınca veya kullanıcı kapatınca engelleme biter. Android tarafından teslim edilmeyen olay veya analog hareket filtrelenemez. Öğrenilen tuşu engellemek oyuna ulaşmasını da engeller. Kullanıcı isterse yalnız standart global Ana sayfa/Geri işlemini seçebilir. Bu ayrı Test paketi, Play uygulamasını değiştirmez.
