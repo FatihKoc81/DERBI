@@ -26,10 +26,11 @@ java -jar qa/bundletool.jar dump manifest --bundle=qa/current/app.aab --module=b
 python3 - <<'PY'
 import xml.etree.ElementTree as E
 r=E.parse('qa/current/manifest.xml').getroot();a='{http://schemas.android.com/apk/res/android}'
-assert r.get('package')=='com.fatihkoc.controllerdiagnostics.test' and r.get(a+'versionCode')=='1' and r.get(a+'versionName')=='1.0.1-T3-Test'
-assert not r.findall('uses-permission') and not r.findall('application/service')
+assert r.get('package')=='com.fatihkoc.controllerdiagnostics.test' and r.get(a+'versionCode')=='2' and r.get(a+'versionName')=='1.0.2-Input-Test'
+assert not r.findall('uses-permission')
+s=r.findall('application/service');assert len(s)==1 and s[0].get(a+'permission')=='android.permission.BIND_ACCESSIBILITY_SERVICE' and s[0].get(a+'name')=='com.fatihkoc.controllerdiagnostics.ShortcutGuardService'
 assert r.find('uses-sdk').get(a+'minSdkVersion')=='24' and r.find('uses-sdk').get(a+'targetSdkVersion')=='36'
-print('PASS distinct package/version, no permission or service, min24 target36')
+print('PASS distinct package/version, no broad permissions, exactly scoped accessibility service, min24 target36')
 PY
 javac -source 8 -target 8 -d qa/parser-test src/com/fatihkoc/controllerdiagnostics/UsbGamepadReport.java qa/UsbGamepadReportTest.java
 java -cp qa/parser-test com.fatihkoc.controllerdiagnostics.UsbGamepadReportTest
