@@ -31,7 +31,7 @@ final class GamepadVisual extends View {
         device=d;pressed.clear();axes.clear();
         leftReported=range(MotionEvent.AXIS_X)&&range(MotionEvent.AXIS_Y);
         rightReported=range(MotionEvent.AXIS_Z)&&range(MotionEvent.AXIS_RZ);
-        alternateRight=!rightReported&&range(MotionEvent.AXIS_RX)&&range(MotionEvent.AXIS_RY);
+        alternateRight=range(MotionEvent.AXIS_RX)&&range(MotionEvent.AXIS_RY);
         hasHat=range(MotionEvent.AXIS_HAT_X)||range(MotionEvent.AXIS_HAT_Y);
         hasLTrigger=range(MotionEvent.AXIS_LTRIGGER)||range(MotionEvent.AXIS_BRAKE);
         hasRTrigger=range(MotionEvent.AXIS_RTRIGGER)||range(MotionEvent.AXIS_GAS);
@@ -82,9 +82,9 @@ final class GamepadVisual extends View {
         if(up()&&!active.contains("Yön yukarı"))active.add("Yön yukarı");
         if(bottom()&&!active.contains("Yön aşağı"))active.add("Yön aşağı");
         if(l2()&&!active.contains("L2"))active.add("L2");if(r2()&&!active.contains("R2"))active.add("R2");
-        if(leftReported&&(Math.abs(center(MotionEvent.AXIS_X))>.08f||Math.abs(center(MotionEvent.AXIS_Y))>.08f))active.add("Sol analog");
-        if(rightReported&&(Math.abs(center(MotionEvent.AXIS_Z))>.08f||Math.abs(center(MotionEvent.AXIS_RZ))>.08f))active.add("Sağ analog");
-        if(alternateRight&&(Math.abs(center(MotionEvent.AXIS_RX))>.08f||Math.abs(center(MotionEvent.AXIS_RY))>.08f))active.add("Alternatif analog");
+        if(leftReported&&(Math.abs(center(MotionEvent.AXIS_X))>.08f||Math.abs(center(MotionEvent.AXIS_Y))>.08f))active.add("Sol analog X/Y (Android ekseni)");
+        if(rightReported&&(Math.abs(center(MotionEvent.AXIS_Z))>.08f||Math.abs(center(MotionEvent.AXIS_RZ))>.08f))active.add("Sağ analog Z/RZ");
+        if(alternateRight&&(Math.abs(center(MotionEvent.AXIS_RX))>.08f||Math.abs(center(MotionEvent.AXIS_RY))>.08f))active.add("Sağ alternatif RX/RY");
         if(other())active.add("Android / diğer giriş");
         setContentDescription("Gamepad görsel testi • "+(device==null?"Giriş bekleniyor":"ID "+device.getId())+" • Aktif: "+(active.isEmpty()?"Yok":android.text.TextUtils.join(", ",active)));
         invalidate();
@@ -128,7 +128,8 @@ final class GamepadVisual extends View {
         box(c,540,150,640,182,12,down(KeyEvent.KEYCODE_BUTTON_START),"START");
         circ(c,500,214,27,down(KeyEvent.KEYCODE_BUTTON_MODE),"M");
         stick(c,375,330,leftReported,down(KeyEvent.KEYCODE_BUTTON_THUMBL),center(MotionEvent.AXIS_X),center(MotionEvent.AXIS_Y),"SOL / L3");
-        stick(c,625,330,rightReported||alternateRight,down(KeyEvent.KEYCODE_BUTTON_THUMBR),center(alternateRight?MotionEvent.AXIS_RX:MotionEvent.AXIS_Z),center(alternateRight?MotionEvent.AXIS_RY:MotionEvent.AXIS_RZ),alternateRight?"ALTERNATİF / R3":"SAĞ / R3");
+        boolean altActive=alternateRight&&(!rightReported||Math.abs(center(MotionEvent.AXIS_RX))>.08f||Math.abs(center(MotionEvent.AXIS_RY))>.08f);
+        stick(c,625,330,rightReported||alternateRight,down(KeyEvent.KEYCODE_BUTTON_THUMBR),center(altActive?MotionEvent.AXIS_RX:MotionEvent.AXIS_Z),center(altActive?MotionEvent.AXIS_RY:MotionEvent.AXIS_RZ),altActive?"SAĞ RX/RY":"SAĞ Z/RZ");
         box(c,405,452,595,490,12,other(),"DİĞER KOD");
         c.restore();
     }
