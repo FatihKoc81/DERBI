@@ -1,0 +1,106 @@
+name: DERBI Test96 verify existing signed APK and publish approved Test release
+on:
+  push:
+    branches: ["candidate/derbi-test96-update-button"]
+    paths: [".github/workflows/derbi-test96-native-existing-artifact.yml"]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: derbi-test96-existing-artifact
+  cancel-in-progress: false
+env:
+  SOURCE_SHA: fb4607409e302531d08347adeaeb29c8eed6ec7c
+  TEST_SHA: e15911541a5bd6d3663d0167b08d06378c8cd04e3a982d4473e4b813058a4707
+  TEST_CERT: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0
+  TAG: derbi-test-3.44.2-v96
+  APK: DERBI-3.44.2-Test.apk
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: FatihKoc81/DERBI
+          run-id: 52943181269
+          name: derbi-test96-update-signed
+      - name: Verify exact previously built signed APK and fetch prior release
+        run: |
+          set -euo pipefail
+          echo "$TEST_SHA  DERBI-Test96-CONFIGURED.apk" | sha256sum -c -
+          curl -fsSL --retry 4 'https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk' -o prior.apk
+          echo '9be27e8f2504ebf167ccf76d64623c5ff1fd2f2ca18e776d0753bf7bacdcd396  prior.apk' | sha256sum -c
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$signer" verify --print-certs DERBI-Test96-CONFIGURED.apk | grep -Fi "SHA-256 digest: $TEST_CERT"
+          "$signer" verify --print-certs prior.apk | grep -Fi "SHA-256 digest: $TEST_CERT"
+      - name: Install screenshot validation dependency in system Python
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y python3-pil
+          /usr/bin/python3 -c 'import PIL; print(PIL.__version__)'
+          sed 's|python3 -|/usr/bin/python3 -|g' native/tests/derbi-update96-native.sh > "$RUNNER_TEMP/native-verified.sh"
+          bash -n "$RUNNER_TEMP/native-verified.sh"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native Test92 to exact Test96 upgrade and settings touch
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_2
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash "$RUNNER_TEMP/native-verified.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: derbi-test96-native-retest-proof
+          path: proof/*
+          retention-days: 7
+  release:
+    needs: native
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: FatihKoc81/DERBI
+          run-id: 52943181269
+          name: derbi-test96-update-signed
+      - name: Publish new version-specific release without changing prior releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: FatihKoc81/DERBI
+        run: |
+          set -euo pipefail
+          echo "$TEST_SHA  DERBI-Test96-CONFIGURED.apk" | sha256sum -c -
+          mv DERBI-Test96-CONFIGURED.apk "$APK"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; no overwrite attempted"; exit 2
+          fi
+          gh release create "$TAG" "$APK" --target "$SOURCE_SHA" --title 'DERBİ 3.44.2 Test' --notes $'versionCode=96\nAyarlar: Güncellemeleri denetle. Test APK, imza ve yerel Android yükseltme testi doğrulandı.' --latest=false
+          gh api "repos/$GH_REPO/releases/tags/$TAG" --jq '.assets[] | select(.name=="DERBI-3.44.2-Test.apk") | {name,size,digest,browser_download_url}' > release.json
+          python3 - <<'PY'
+          import json, os
+          r=json.load(open('release.json'))
+          assert r['name']==os.environ['APK']
+          assert r['digest']=='sha256:'+os.environ['TEST_SHA'], r
+          assert r['size']==os.stat(os.environ['APK']).st_size
+          assert r['browser_download_url']=='https://github.com/FatihKoc81/DERBI/releases/download/'+os.environ['TAG']+'/'+os.environ['APK']
+          print(r)
+          PY
+          curl -fsSL --retry 4 "https://github.com/$GH_REPO/releases/download/$TAG/$APK" -o verified-download.apk
+          echo "$TEST_SHA  verified-download.apk" | sha256sum -c -
