@@ -11,7 +11,7 @@ import java.util.*;
 /** Explicit foreground-only test. No global injection or USB access; only Android
  * KeyEvent/MotionEvent actually delivered to this activity. */
 public final class GamepadTestActivity extends Activity {
-    SharedPreferences p; GamepadVisual visual;TextView identity,status,details;Button toggle;
+    SharedPreferences p; GamepadVisual visual;TextView identity,status,details,bigCode;Button toggle;
     ScrollView detailScroll;InputDevice active;String lastDown="",lastUp="";final HashMap<String,Float> liveAxes=new HashMap<>();
     boolean wasPaused=false; int chosenId=-1, waiting=-1; final String[] measured=new String[4]; final String[] target={"Yön + yukarı","Sol analog yukarı","A tuşu","Sağ analog aşağı"}; TextView comparison;
     final ArrayDeque<String> history=new ArrayDeque<>();
@@ -27,6 +27,7 @@ public final class GamepadTestActivity extends Activity {
         page.addView(label("Görsel oyun kolu testi",25,teal));
         identity=label("Bir oyun kolu tuşuna basın veya analog kolu hareket ettirin.",18,white);page.addView(identity);
         status=label("Eşleme kapalı • Yalnız Android'in bu ekrana gönderdiği gerçek girişler gösterilir.",16,teal);page.addView(status);
+        bigCode=label("Bir tuşa basın veya çubuğu oynatın: kodu burada büyük görürsünüz.",22,0xffffd54f);page.addView(bigCode);
         visual=new GamepadVisual(this);page.addView(visual,new LinearLayout.LayoutParams(-1,0,1));
         page.addView(label("Yön: DPAD veya HAT; sol X/Y, sağ Z/RZ veya RX/RY. X/Y fiziksel yön/çubuk ayrımını tek başına kanıtlamaz. DİĞER KOD bir tuş değildir.",14,white));
         comparison=label("Girdi karşılaştır: fiziksel hareketi kendiniz seçip ayrı ayrı ölçün.",14,teal);page.addView(comparison);
@@ -68,7 +69,7 @@ public final class GamepadTestActivity extends Activity {
             ||n.contains("kumanda")||(n.contains("tcl")&&n.contains("rc"));
     }
     void comparePick(){new AlertDialog.Builder(this).setTitle("Ölçülecek fiziksel hareketi seçin").setItems(target,(d,i)->{waiting=i;if(active!=null)chosenId=active.getId();comparison.setText("Önce kolu ortaya alın; şimdi yalnız "+target[i]+" uygulayın.");}).setNegativeButton("Vazgeç",null).show();}
-    void capture(String signature){if(waiting<0||signature.isEmpty())return;if(chosenId<0&&active!=null)chosenId=active.getId();measured[waiting]=signature;waiting=-1;StringBuilder s=new StringBuilder();for(int i=0;i<4;i++)if(measured[i]!=null)s.append(target[i]).append(": ").append(measured[i]).append(" • ");for(int i=0;i<4;i+=2)if(measured[i]!=null&&measured[i+1]!=null)s.append(target[i]).append(" / ").append(target[i+1]).append(measured[i].equals(measured[i+1])?" AYNI ANDROID KODU: ayırt edilemez. ":" FARKLI ANDROID KODU: ayırt edilebilir. ");comparison.setText(s.toString());}
+    void capture(String signature){if(waiting<0||signature.isEmpty())return;if(chosenId<0&&active!=null)chosenId=active.getId();measured[waiting]=signature;waiting=-1;StringBuilder s=new StringBuilder();for(int i=0;i<4;i++)if(measured[i]!=null)s.append(target[i]).append(": ").append(measured[i]).append(" • ");for(int i=0;i<4;i+=2)if(measured[i]!=null&&measured[i+1]!=null)s.append(target[i]).append(" / ").append(target[i+1]).append(measured[i].equals(measured[i+1])?" AYNI KOD: kol bu ikisini aynı tuş olarak gönderiyor, hiçbir uygulama ayıramaz. ":" FARKLI KOD: ayrılabilir, ayrı görev verilebilir. ");comparison.setText(s.toString());}
     boolean selected(InputDevice d){return MapperService.allowedDevice(d)&&(waiting<0||chosenId<0||d.getId()==chosenId);}
     void note(String line){if(history.size()>=HISTORY_LIMIT)history.removeFirst();history.addLast(line);}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
@@ -80,6 +81,7 @@ public final class GamepadTestActivity extends Activity {
             if(e.getAction()==KeyEvent.ACTION_DOWN){lastDown=edge+" • "+desc+codes;if(e.getRepeatCount()==0){note("ID "+d.getId()+" • "+desc+codes);capture("KEY "+e.getKeyCode()+"/SCAN "+e.getScanCode()+"/SRC 0x"+Integer.toHexString(e.getSource()));}}
             else lastUp=edge+" • "+desc+codes;
             String name=visual.labelFor(e.getKeyCode());
+            if(e.getAction()==KeyEvent.ACTION_DOWN)bigCode.setText("TUŞ: "+KeyEvent.keyCodeToString(e.getKeyCode()).replace("KEYCODE_","")+"   •   Android kodu "+e.getKeyCode()+"   •   Tarama kodu "+e.getScanCode());
             status.setText(name+(e.getAction()==KeyEvent.ACTION_DOWN?" basıldı.":" bırakıldı.")+" • ID "+d.getId()+codes+" • Eşleme kapalı");
             refreshDetails();return true; // foreground only: do not let the visual test operate its own buttons
         }
@@ -92,6 +94,7 @@ public final class GamepadTestActivity extends Activity {
         if(selected(d)&&e.getAction()==MotionEvent.ACTION_MOVE&&(e.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){
             useDevice(d);visual.motion(e);
             TreeSet<String> changed=new TreeSet<>();StringBuilder raw=new StringBuilder();for(InputDevice.MotionRange r:d.getMotionRanges())if((r.getSource()&InputDevice.SOURCE_JOYSTICK)==InputDevice.SOURCE_JOYSTICK){int axis=r.getAxis();String n=MotionEvent.axisToString(axis);float vv=e.getAxisValue(axis),cc=visual.center(axis);Float before=liveAxes.get(n);if(before==null||Math.abs(vv-before)>.03f){raw.append(n).append("=").append(String.format(Locale.US,"%.2f",vv)).append(" ");if(Math.abs(cc)>.5f)changed.add(n+(cc<0?"-":"+"));}liveAxes.put(n,vv);}
+            if(!changed.isEmpty())bigCode.setText("ÇUBUK / EKSEN: "+android.text.TextUtils.join(", ",changed).replace("AXIS_","")+"   (tuş değil, gerçek eksen)");
             if(!changed.isEmpty())capture("AXIS "+android.text.TextUtils.join(",",changed)+"/SRC 0x"+Integer.toHexString(e.getSource()));
             if(raw.length()>0)note("MOTION ID "+d.getId()+" • SRC 0x"+Integer.toHexString(e.getSource())+" • "+raw);
             status.setText("Gerçek eksen • ID "+d.getId()+" • SRC 0x"+Integer.toHexString(e.getSource())+" • "+raw);refreshDetails();return true;

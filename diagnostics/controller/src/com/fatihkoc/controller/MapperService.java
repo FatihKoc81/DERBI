@@ -141,13 +141,14 @@ public class MapperService extends AccessibilityService {
                 setServiceInfo(info);
             }
             instance=this;
+            p.edit().putLong("svc_connected_at",System.currentTimeMillis()).apply();
             android.util.Log.i("Controller","Accessibility service connected; key filter requested");
         }else{
             if(instance==this)instance=null;
             android.util.Log.w("Controller","Accessibility service connected without key filter capability");
         }
     }
-    @Override public boolean onUnbind(android.content.Intent i){if(instance==this)instance=null;cancelCapture("Hizmet bağlantısı kesildi.");stopGuard();held.clear();guardHeld.clear();return super.onUnbind(i);}
+    @Override public boolean onUnbind(android.content.Intent i){if(instance==this)instance=null;if(p!=null)p.edit().putLong("svc_lost_at",System.currentTimeMillis()).apply();cancelCapture("Hizmet bağlantısı kesildi.");stopGuard();held.clear();guardHeld.clear();return super.onUnbind(i);}
     @Override public void onDestroy(){if(inputManager!=null)inputManager.unregisterInputDeviceListener(guardListener);if(instance==this)instance=null;cancelCapture("Hizmet bağlantısı kesildi.");stopGuard();held.clear();guardHeld.clear();super.onDestroy();}
     @Override public void onAccessibilityEvent(AccessibilityEvent e){
         if(e==null||e.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||e.getPackageName()==null)return;

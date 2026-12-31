@@ -16,7 +16,7 @@ public class MainActivity extends Activity {
     static long shown=0;
     // Easy TV setup: 0 off, 1 waiting for A (Tamam), 2 waiting for B (Geri).
     static int wizardStep=0; static long wizardSeen=0;
-    TextView easyInfo; Button gameToggle;
+    TextView easyInfo, health; Button gameToggle, healthFix; long notReadySince=0;
     final int teal=0xff37ead2, white=Color.WHITE;
     @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("map",MODE_PRIVATE);MapperService.repairLegacySelection(p);build();}
     @Override protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}
@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         String active=mapping&&consent?(up?"Eşleme açık":"Eşleme bekliyor"):"Eşleme kapalı";
         setTextIfChanged(state,access+"   |   "+active);
         setTextIfChanged(info,MapperService.capturing()?(MapperService.learning?"Tanıtmak istediğiniz seçili kol tuşuna bir kez basın.":MapperService.captureAll?"Herhangi bir gerçek oyun kolunun tuşuna basın (10 saniye).":"Test için seçili kol tuşuna bir kez basın (10 saniye)."):(MapperService.captureStatus.isEmpty()?"Bir tuş tanıtın veya tuş testi yapın.":MapperService.captureStatus));
-        tickWizard();
+        tickWizard();tickHealth(up,enabled,consent,mapping);
         if(MapperService.learnedAt>shown){
             shown=MapperService.learnedAt;String id=MapperService.learnedId;InputDevice chosen=selectedGamepad();
             if(!id.isEmpty()&&chosen!=null&&chosen.getId()==MapperService.learnedDeviceId&&GamepadIdentity.profileUnique(chosen))edit(id,MapperService.learnedLabel);
@@ -58,6 +58,8 @@ public class MainActivity extends Activity {
         page.addView(label("Android TV ve telefon  |  İç test 1.0.6  |  Ücretsiz, çevrimdışı",16,white));
         state=label("",19,teal);page.addView(state);
         devicesStatus=label("",18,white);page.addView(devicesStatus);
+        health=label("",18,0xffff8a65);page.addView(health);
+        healthFix=button("Erişilebilirlikte Controller'ı yeniden aç",this::openAccessibilitySettings);healthFix.setVisibility(View.GONE);page.addView(healthFix);
         page.addView(label("Kolay kurulum",22,teal));
         easyInfo=label("TV'de A seçsin, B geri gitsin. Oyuna girince kol oyunun kendi tuşlarıyla çalışır.",17,white);page.addView(easyInfo);
         page.addView(button("TV İÇİN HAZIRLA  (A = Seç, B = Geri)",this::startWizard));
@@ -146,12 +148,38 @@ public class MainActivity extends Activity {
         if(MapperService.wizardSavedAt>wizardSeen){
             if(wizardStep==1){wizardStep=2;wizardCapture(2,"2/2  Şimdi B tuşuna basın (sağdaki tuş). Bu tuş GERİ olacak.");refresh();return;}
             wizardStep=0;p.edit().putBoolean("enabled",true).apply();refresh();
+            if(Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+                requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7);
             easyInfo.setText("Hazır. A seçer, B geri gider. Oyun açılınca eşleme kendiliğinden durur.");
             msg("TV ayarı hazır: A seç, B geri");return;
         }
         if(!MapperService.capturing()){
             wizardStep=0;easyInfo.setText("Tuş gelmedi. Tekrar deneyin. "+MapperService.captureStatus);
         }
+    }
+    static final String[][] OTHER_MAPPERS={{"flar2.homebutton","Button Mapper"},{"io.github.sds100.keymapper","Key Mapper"},{"io.github.sds100.keymapper.debug","Key Mapper"}};
+    String otherMappers(){
+        String enabled;try{enabled=Settings.Secure.getString(getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);}catch(SecurityException e){return "";}
+        if(enabled==null)return "";
+        ArrayList<String> found=new ArrayList<>();
+        for(String item:enabled.split(":")){ComponentName c=ComponentName.unflattenFromString(item);if(c==null)continue;
+            for(String[] m:OTHER_MAPPERS)if(m[0].equals(c.getPackageName())&&!found.contains(m[1]))found.add(m[1]);}
+        return android.text.TextUtils.join(" ve ",found);
+    }
+    void tickHealth(boolean up,boolean enabled,boolean consent,boolean mapping){
+        long now=android.os.SystemClock.elapsedRealtime();
+        if(up||!enabled)notReadySince=0;else if(notReadySince==0)notReadySince=now;
+        String warn="";boolean fix=false;
+        if(consent&&mapping&&!enabled){
+            long lost=p.getLong("svc_lost_at",0);
+            warn="UYARI: Controller hizmeti kapalı, tuşlar şu an eşlenmiyor."+(lost>0?" Son kapanma: "+android.text.format.DateFormat.format("dd.MM HH:mm",lost)+".":"")+" TV veya Android izni kapatmış olabilir. Aşağıdaki düğmeyle Controller tuş eşleme'yi yeniden açın.";fix=true;
+        }else if(enabled&&!up&&notReadySince>0&&now-notReadySince>5000){
+            warn="UYARI: Erişilebilirlikte açık görünüyor ama hizmet çalışmıyor. TV hizmeti durdurmuş olabilir. Kapatıp yeniden açın.";fix=true;
+        }
+        String others=otherMappers();
+        if(!others.isEmpty())warn+=(warn.isEmpty()?"":"\n")+others+" de açık. İki uygulama aynı tuşu yakalarsa biri bırakabilir. Controller'ı kullanacaksanız "+others+" erişilebilirlik iznini kapatın.";
+        setTextIfChanged(health,warn);health.setVisibility(warn.isEmpty()?View.GONE:View.VISIBLE);
+        int vis=fix?View.VISIBLE:View.GONE;if(healthFix.getVisibility()!=vis)healthFix.setVisibility(vis);
     }
     void updateGameToggle(){gameToggle.setText("Oyun açıkken eşlemeyi durdur: "+(p.getBoolean("game_pause",true)?"AÇIK":"KAPALI"));}
     InputDevice selectedGamepad(){
