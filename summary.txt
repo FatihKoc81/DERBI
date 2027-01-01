@@ -1,0 +1,27 @@
+x86_64,arm64-v8a
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+UPGRADE 92->97 OK (same install, data kept)
+    versionCode=97 minSdk=24 targetSdk=35
+    versionName=3.45.0
+Starting: Intent { cmp=com.derbi.mobile.test/com.godot.game.GodotApp (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.derbi.mobile.test/com.godot.game.GodotApp
+TotalTime: 2348
+WaitTime: 2360
+Complete
+OPEN OK: main menu after 59s
+q-default            TOTAL PSS:   645225            TOTAL RSS:   592632       TOTAL SWAP PSS:   178460
+q-default TIMESTATS totalFrames 865 averageFPS 5.224
+q-default PLAYED 150s inputs=117 crashed=0 errors=0
+q-next1            TOTAL PSS:   709733            TOTAL RSS:   820736       TOTAL SWAP PSS:    59049
+q-next1 TIMESTATS totalFrames 737 averageFPS 5.648
+q-next1 PLAYED 120s inputs=94 crashed=0 errors=0
+q-next2            TOTAL PSS:   706670            TOTAL RSS:   875172       TOTAL SWAP PSS:      534
+q-next2 TIMESTATS totalFrames 800 averageFPS 6.207
+q-next2 PLAYED 120s inputs=95 crashed=0 errors=0
+RESULT res=0
+PLAY TEST PASS
