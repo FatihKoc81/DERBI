@@ -126,6 +126,18 @@ def open_visual(h):
     tap(h,"GÖRSEL OYUN KOLU TESTİ")
     r,node=wait_visual("visual-open","Aktif: Yok");assert has(r,"Görsel oyun kolu testi")
     assert has(r,"Eşleme kapalı");shot("visual-neutral");return r,node
+def padstart():
+    adb("shell","am","start","-W","-f","0x14000000","-n",PKG+"/.PadActivity");time.sleep(2)
+def pad_layout(name):
+    padstart();r,node=wait_visual(name,"Aktif: Yok");shot(name)
+    assert has(r,"FK Controller") and has(r,"Kısayol kilidi: AÇIK") and has(r,"Tuşlar TV'den önce yakalanıyor"),ET.tostring(r)
+    l,t,rr,b=map(int,re.findall(r"-?\d+",node.get("bounds","")))
+    assert rr-l>=int(0.5*(1920 if not physical else 1080)) and b-t>200,(node.get("bounds"))
+    return r
+r=pad_layout("pad-home")
+assert PKG+"/.PadActivity" in adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LEANBACK_LAUNCHER","-p",PKG)
+tap(r,"Diğer ayarlar ve testler");wait("pad-to-settings","Erişilebilirlik açık")
+print("PASS 1.0.1 launcher opens big gamepad main screen; settings reachable")
 if physical:
     adb("push","qa/virtual_pad","/data/local/tmp/controller-virtual-pad")
     adb("shell","chmod","755","/data/local/tmp/controller-virtual-pad")
@@ -147,12 +159,12 @@ if physical:
       uid=adb("shell","cmd","package","list","packages","-U",PKG).strip()
       adb("install","-r","qa/current/app.apk")
       assert uid==adb("shell","cmd","package","list","packages","-U",PKG).strip()
-      assert "versionCode=1" in adb("shell","dumpsys","package",PKG)
+      assert "versionCode=2" in adb("shell","dumpsys","package",PKG)
       assert PKG in secure();time.sleep(5);launch()
       activity=adb("shell","dumpsys","activity","activities")
       if not re.search(r"(mResumedActivity|topResumedActivity).*"+re.escape(PKG),activity):time.sleep(2);launch()
       h=wait("upgrade-kept-mapping","S304",90);assert has(h,"Ana sayfa") and has(h,"Eşleme kapalı")
-      print("PASS same-signer FK Controller 1.0.0 reinstall kept UID/grant/valid mapping")
+      print("PASS same-signer FK Controller 1.0.1 reinstall kept UID/grant/valid mapping")
       # Add two same VID/PID-name interfaces: one exposes axes, one buttons only.
       buttons=start_pad("buttons");virtual=start_pad("search");remote=start_pad("btremote");auxiliary=start_pad("auxiliary");time.sleep(4)
       inputs=adb("shell","dumpsys","input");(E/"dual-inputs.txt").write_text(inputs)
@@ -254,6 +266,36 @@ if physical:
       assert not has(rr,"Seçili tuş engellendi")
       print("PASS exact opted-in selected button guard, other button unaffected, stop restores normal delivery")
       adb("shell","input","swipe","500","250","500","900","350")
+      # 1.0.1 shortcut lock: an app-launch key (KEY_WWW -> EXPLORER) from a real gamepad is taken in the filter.
+      launch();h=wait("lock-main","Erişilebilirlik açık");r,node=open_visual(h)
+      cmdpad(buttons,"tap 150");time.sleep(2);r,node=wait_visual("lock-explorer-not-delivered","Aktif: Yok")
+      assert not has(r,"EXPLORER"),ET.tostring(r)
+      assert re.search(r"(mResumedActivity|topResumedActivity).*"+re.escape(PKG+"/.GamepadTestActivity"),adb("shell","dumpsys","activity","activities"))
+      tap(r,"Ana ekrana dön");wait("lock-back-main","Eşleme kapalı")
+      # 1.0.1 main screen: big gamepad lights the pressed key, correction and task right there.
+      padstart()
+      h=wait("pad-lock-status","Son engellenen kısayol: EXPLORER");shot("pad-lock-status")
+      print("PASS shortcut lock took EXPLORER from the gamepad before the app/TV saw it")
+      cmdpad(buttons,"key 304 1");r,node=wait_visual("pad-a-down","Aktif: A");shot("pad-a-down")
+      assert_face_pixel(node,"pad-a-down",(780,300),True)
+      assert has(r,"Son tuş: A") and has(r,"BUTTON_A"),ET.tostring(r)
+      cmdpad(buttons,"key 304 0");r,node=wait_visual("pad-a-up","Aktif: Yok")
+      print("PASS main screen big gamepad lights A from the system filter")
+      tap(r,"Yanlış tuş mu yandı? Düzelt");r=wait("pad-fix-dialog","Bastığınız tuş hangisi?")
+      tap(r,"B tuşu");time.sleep(1)
+      cmdpad(buttons,"key 304 1");r,node=wait_visual("pad-a-as-b","Aktif: B");shot("pad-a-as-b")
+      assert_face_pixel(node,"pad-a-as-b",(835,245),True);assert_face_pixel(node,"pad-a-as-b",(780,300),False)
+      assert has(r,"(düzeltildi)"),ET.tostring(r)
+      cmdpad(buttons,"key 304 0");r,node=wait_visual("pad-a-as-b-up","Aktif: Yok")
+      print("PASS wrong light corrected on screen: physical A now lights B")
+      tap(r,"Bu tuşa görev ver");r=wait("pad-task-dialog","tuşuna görev seçin")
+      tap(r,"Ana sayfa");r=wait("pad-task-saved","Görev: Ana sayfa");shot("pad-task-saved")
+      launch();wait("pad-task-main","Erişilebilirlik açık")
+      cmdpad(buttons,"tap 304");time.sleep(3)
+      activity=adb("shell","dumpsys","activity","activities")
+      assert "com.google.android.apps.nexuslauncher/.NexusLauncherActivity" in activity,activity
+      print("PASS task given on main screen works outside it (A -> Ana sayfa)")
+      launch();wait("after-pad-tests","Erişilebilirlik açık")
 
     finally:
       for q in [axes,buttons,virtual,remote,auxiliary]:
@@ -290,5 +332,5 @@ assert "package:"+PKG+"\n" in pk+"\n" and "package:"+TPKG in pk,pk
 adb("shell","am","start","-W","-f","0x14000000","-n",TPKG+"/"+PKG+".MainActivity");time.sleep(3)
 t=wait("test-package-home","Erişilebilirlik kapalı");shot("test-package-home")
 assert re.search(r"(mResumedActivity|topResumedActivity).*"+re.escape(TPKG+"/"),adb("shell","dumpsys","activity","activities"))
-assert "versionCode=1" in adb("shell","dumpsys","package",TPKG)
+assert "versionCode=2" in adb("shell","dumpsys","package",TPKG)
 print("PASS FK Controller Test (.test) installs beside FK Controller and opens")

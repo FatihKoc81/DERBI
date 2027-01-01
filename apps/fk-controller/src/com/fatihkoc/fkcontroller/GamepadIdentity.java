@@ -79,6 +79,10 @@ final class GamepadIdentity {
     static boolean sameRuntime(InputDevice a,InputDevice b){
         return a!=null&&b!=null&&a.getId()==b.getId()&&a.getDescriptor().equals(b.getDescriptor())&&profile(a).equals(profile(b));
     }
+    // 1.0.1 display correction: which on-screen button a physical key really is.
+    static String labelKey(InputDevice d,String key){return "lbl:"+d.getDescriptor()+":"+key;}
+    static int logical(SharedPreferences p,InputDevice d,String key,int keyCode){return d==null?keyCode:p.getInt(labelKey(d,key),keyCode);}
+    static boolean corrected(SharedPreferences p,InputDevice d,String key){return d!=null&&p.contains(labelKey(d,key));}
     static String mapPrefix(InputDevice d){return "map2:"+d.getDescriptor()+":"+profile(d)+":";}
     static String legacyPrefix(InputDevice d){return "map:"+d.getDescriptor()+":";}
     static boolean legacySafe(SharedPreferences p,InputDevice d){

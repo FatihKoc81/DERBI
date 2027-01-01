@@ -45,7 +45,7 @@ int main(int argc, char **argv) {
     }else{
         for (unsigned int i=0;i<sizeof(buttons)/sizeof(buttons[0]);i++)
             require(ioctl(fd, UI_SET_KEYBIT, buttons[i]), "set gamepad key");
-        if(buttonsOnly)require(ioctl(fd,UI_SET_KEYBIT,KEY_ENTER),"set generic selection key");
+        if(buttonsOnly){require(ioctl(fd,UI_SET_KEYBIT,KEY_ENTER),"set generic selection key");require(ioctl(fd,UI_SET_KEYBIT,KEY_WWW),"set app shortcut key");}
     }
     int axes[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_HAT0X, ABS_HAT0Y, ABS_BRAKE, ABS_GAS };
     struct uinput_user_dev d;

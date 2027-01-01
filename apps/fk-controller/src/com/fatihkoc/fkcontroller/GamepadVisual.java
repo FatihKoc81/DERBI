@@ -58,6 +58,11 @@ final class GamepadVisual extends View {
         else if(e.getAction()==KeyEvent.ACTION_UP)pressed.remove(e.getKeyCode());
         update();
     }
+    void press(InputDevice d,int code,boolean isDown){
+        choose(d);
+        if(isDown)pressed.add(code);else pressed.remove(code);
+        update();
+    }
     void motion(MotionEvent e){
         choose(e.getDevice());
         if(device!=null)for(InputDevice.MotionRange r:device.getMotionRanges())

@@ -18,7 +18,7 @@ public class MainActivity extends Activity {
     static int wizardStep=0; static long wizardSeen=0;
     TextView easyInfo, health; Button gameToggle, healthFix; long notReadySince=0;
     final int teal=0xff37ead2, white=Color.WHITE;
-    @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("map",MODE_PRIVATE);MapperService.repairLegacySelection(p);build();}
+    @Override public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("map",MODE_PRIVATE);MapperService.repairLegacySelection(p);build();if(getIntent()!=null&&getIntent().getBooleanExtra("ask_consent",false))h.post(this::requestConsent);}
     @Override protected void onResume(){super.onResume();h.removeCallbacks(tick);h.post(tick);}
     @Override protected void onPause(){foregroundHeld.clear();wizardStep=0;MapperService.cancelCapture("Ekran kapandı ve tuş filtresinden olay alınmadı. TV kısayolu önce çalışmış olabilir; başka bir tuş deneyin.");h.removeCallbacks(tick);super.onPause();}
     final Runnable tick=new Runnable(){public void run(){
@@ -55,7 +55,7 @@ public class MainActivity extends Activity {
         ScrollView sc=new ScrollView(this);sc.setFillViewport(true);sc.setBackgroundColor(0xff10171e);
         page=vertical();page.setPadding(28,20,28,24);sc.addView(page);setContentView(sc);
         page.addView(label("FK Controller  •  Oyun kolu eşleme",30,teal));
-        page.addView(label("Android TV ve telefon  |  Sürüm 1.0.0  |  Ücretsiz, çevrimdışı",16,white));
+        page.addView(label("Android TV ve telefon  |  Sürüm 1.0.1  |  Ücretsiz, çevrimdışı",16,white));
         state=label("",19,teal);page.addView(state);
         devicesStatus=label("",18,white);page.addView(devicesStatus);
         health=label("",18,0xffff8a65);page.addView(health);

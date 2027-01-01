@@ -1,4 +1,4 @@
-name: FK Controller 1.0.0 (yeni paket com.fatihkoc.fkcontroller) test, imza, test APK
+name: FK Controller (com.fatihkoc.fkcontroller) test, imza, test APK
 on:
   push:
     branches: [claude/fk-controller]
@@ -84,18 +84,18 @@ jobs:
           set -euo pipefail
           K="$RUNNER_TEMP/k"; export KSPASS="$(cat "$K/pass.txt")"
           bt="$ANDROID_HOME/build-tools/34.0.0"; Q=apps/fk-controller/qa; mkdir -p cikti
-          cp $Q/current/app.aab cikti/FK-Controller-1.0.0.aab
-          jarsigner -keystore "$K/upload.p12" -storetype PKCS12 -storepass:env KSPASS -keypass:env KSPASS -sigalg SHA256withRSA -digestalg SHA-256 cikti/FK-Controller-1.0.0.aab fkcontrollerupload >/dev/null
-          jarsigner -verify cikti/FK-Controller-1.0.0.aab | tail -1
-          keytool -printcert -jarfile cikti/FK-Controller-1.0.0.aab | grep -E "SHA1:|SHA256:" | sed 's/^[[:space:]]*//' | tee cikti/AAB-SERTIFIKA.txt
-          java -jar $Q/bundletool.jar validate --bundle=cikti/FK-Controller-1.0.0.aab
+          cp $Q/current/app.aab cikti/FK-Controller-1.0.1.aab
+          jarsigner -keystore "$K/upload.p12" -storetype PKCS12 -storepass:env KSPASS -keypass:env KSPASS -sigalg SHA256withRSA -digestalg SHA-256 cikti/FK-Controller-1.0.1.aab fkcontrollerupload >/dev/null
+          jarsigner -verify cikti/FK-Controller-1.0.1.aab | tail -1
+          keytool -printcert -jarfile cikti/FK-Controller-1.0.1.aab | grep -E "SHA1:|SHA256:" | sed 's/^[[:space:]]*//' | tee cikti/AAB-SERTIFIKA.txt
+          java -jar $Q/bundletool.jar validate --bundle=cikti/FK-Controller-1.0.1.aab
           java -jar $Q/bundletool.jar build-apks --overwrite --bundle=$Q/test/app.aab --output="$RUNNER_TEMP/t.apks" --mode=universal --ks="$K/upload.p12" --ks-pass=file:"$K/pass.txt" --ks-key-alias=fkcontrollerupload --key-pass=file:"$K/pass.txt"
-          unzip -o -p "$RUNNER_TEMP/t.apks" universal.apk > cikti/FK-Controller-Test-1.0.0.apk
+          unzip -o -p "$RUNNER_TEMP/t.apks" universal.apk > cikti/FK-Controller-Test-1.0.1.apk
           rm -rf "$K"; unset KSPASS
-          "$bt/apksigner" verify --print-certs cikti/FK-Controller-Test-1.0.0.apk | grep -E "SHA-256|SHA-1"
-          "$bt/aapt" dump badging cikti/FK-Controller-Test-1.0.0.apk | grep -E "^package:|application-label:"
-          "$bt/aapt" dump badging cikti/FK-Controller-Test-1.0.0.apk | grep -F "package: name='com.fatihkoc.fkcontroller.test' versionCode='1' versionName='1.0.0'"
-          (cd cikti && sha256sum FK-Controller-1.0.0.aab FK-Controller-Test-1.0.0.apk | tee SHA256.txt)
+          "$bt/apksigner" verify --print-certs cikti/FK-Controller-Test-1.0.1.apk | grep -E "SHA-256|SHA-1"
+          "$bt/aapt" dump badging cikti/FK-Controller-Test-1.0.1.apk | grep -E "^package:|application-label:"
+          "$bt/aapt" dump badging cikti/FK-Controller-Test-1.0.1.apk | grep -F "package: name='com.fatihkoc.fkcontroller.test' versionCode='2' versionName='1.0.1'"
+          (cd cikti && sha256sum FK-Controller-1.0.1.aab FK-Controller-Test-1.0.1.apk | tee SHA256.txt)
       - name: İmzalı test APK'sını sanal TV'de kur ve aç
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -107,9 +107,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            adb install cikti/FK-Controller-Test-1.0.0.apk
+            adb install cikti/FK-Controller-Test-1.0.1.apk
             adb shell pm list packages com.fatihkoc.fkcontroller.test | grep -F com.fatihkoc.fkcontroller.test
-            adb shell am start -W -n com.fatihkoc.fkcontroller.test/com.fatihkoc.fkcontroller.MainActivity
+            adb shell am start -W -n com.fatihkoc.fkcontroller.test/com.fatihkoc.fkcontroller.PadActivity
             sleep 15
             adb shell pidof com.fatihkoc.fkcontroller.test
             adb logcat -d -b crash > cikti/crash-tv.txt; ! grep -F com.fatihkoc.fkcontroller cikti/crash-tv.txt
@@ -130,7 +130,7 @@ jobs:
         env: {GH_TOKEN: '${{ github.token }}'}
         run: |
           set -euo pipefail
-          T=fk-controller-1.0.0-r${{ github.run_number }}
-          gh release create "$T" cikti/FK-Controller-1.0.0.aab cikti/FK-Controller-Test-1.0.0.apk cikti/SHA256.txt --repo ${{ github.repository }} --prerelease --latest=false --target ${{ github.sha }} \
-            --title "FK Controller 1.0.0 (Play AAB + test APK)" --notes "FK Controller 1.0.0, Controller 1.0.6'nın kopyası, yeni paket com.fatihkoc.fkcontroller. FK-Controller-1.0.0.aab: Play dahili testi için, yeni FK Controller yükleme anahtarıyla imzalı. FK-Controller-Test-1.0.0.apk: ayrı paket com.fatihkoc.fkcontroller.test (ad: FK Controller Test), telefona/TV'ye yan yana kurulur. Sanal TV ve telefonda denendi; gerçek cihazda denenmedi. Aynı anda yalnız bir Controller'ın erişilebilirlik hizmetini açın."
+          T=fk-controller-1.0.1-r${{ github.run_number }}
+          gh release create "$T" cikti/FK-Controller-1.0.1.aab cikti/FK-Controller-Test-1.0.1.apk cikti/SHA256.txt --repo ${{ github.repository }} --prerelease --latest=false --target ${{ github.sha }} \
+            --title "FK Controller 1.0.1 (Play AAB + test APK)" --notes "FK Controller 1.0.1 (kod 2): ana ekranda büyük oyun kolu, basılan tuş yanar, yanlış yanan tuş düzeltilir, tuşa görev verilir, kısayol kilidi (koldan YouTube/Netflix gibi uygulama tuşları engellenir). Paket com.fatihkoc.fkcontroller. FK-Controller-1.0.1.aab: Play dahili testi için (1.0.0 üstüne), yeni FK Controller yükleme anahtarıyla imzalı. FK-Controller-Test-1.0.1.apk: ayrı paket com.fatihkoc.fkcontroller.test (ad: FK Controller Test), telefona/TV'ye yan yana kurulur. Sanal TV ve telefonda denendi; gerçek cihazda denenmedi. Aynı anda yalnız bir Controller'ın erişilebilirlik hizmetini açın."
           echo "https://github.com/${{ github.repository }}/releases/tag/$T"

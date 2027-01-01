@@ -9,6 +9,32 @@ import java.util.*;
 
 public class MapperService extends AccessibilityService {
     static volatile MapperService instance;
+    // 1.0.1 main screen: while it is in front, gamepad keys are taken here in the system
+    // filter (before the TV's own shortcut handling) and only shown on the big gamepad.
+    interface KeyTap{void onFilterKey(KeyEvent e);}
+    static volatile KeyTap tap;
+    static final android.os.Handler MAIN=new android.os.Handler(android.os.Looper.getMainLooper());
+    // 1.0.1 shortcut lock: keys from a real gamepad that are not ordinary gamepad/navigation
+    // keys (YouTube/Netflix/browser/music/search style app keys) never reach the TV.
+    static volatile String lockStatus="";
+    static volatile int lockCount=0;
+    static boolean passKey(int k){
+        if(KeyEvent.isGamepadButton(k))return true;
+        if(k>=KeyEvent.KEYCODE_0&&k<=KeyEvent.KEYCODE_9)return true;
+        if(k>=KeyEvent.KEYCODE_A&&k<=KeyEvent.KEYCODE_Z)return true;
+        switch(k){
+            case KeyEvent.KEYCODE_DPAD_UP:case KeyEvent.KEYCODE_DPAD_DOWN:case KeyEvent.KEYCODE_DPAD_LEFT:case KeyEvent.KEYCODE_DPAD_RIGHT:case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_DPAD_UP_LEFT:case KeyEvent.KEYCODE_DPAD_UP_RIGHT:case KeyEvent.KEYCODE_DPAD_DOWN_LEFT:case KeyEvent.KEYCODE_DPAD_DOWN_RIGHT:
+            case KeyEvent.KEYCODE_ENTER:case KeyEvent.KEYCODE_NUMPAD_ENTER:case KeyEvent.KEYCODE_BACK:case KeyEvent.KEYCODE_ESCAPE:
+            case KeyEvent.KEYCODE_SPACE:case KeyEvent.KEYCODE_TAB:case KeyEvent.KEYCODE_DEL:
+            case KeyEvent.KEYCODE_SHIFT_LEFT:case KeyEvent.KEYCODE_SHIFT_RIGHT:case KeyEvent.KEYCODE_CTRL_LEFT:case KeyEvent.KEYCODE_CTRL_RIGHT:case KeyEvent.KEYCODE_ALT_LEFT:case KeyEvent.KEYCODE_ALT_RIGHT:
+            case KeyEvent.KEYCODE_HOME:case KeyEvent.KEYCODE_POWER:case KeyEvent.KEYCODE_SLEEP:case KeyEvent.KEYCODE_WAKEUP:
+            case KeyEvent.KEYCODE_VOLUME_UP:case KeyEvent.KEYCODE_VOLUME_DOWN:case KeyEvent.KEYCODE_VOLUME_MUTE:
+                return true;
+        }
+        return false;
+    }
+    static boolean shortcutKey(int k){return !passKey(k);}
     static boolean isReady(){return instance!=null;}
     static volatile boolean learning=false, diagnostic=false, captureAll=false;
     static volatile int captureDeviceId=-1, learnedDeviceId=-1;
@@ -187,6 +213,12 @@ public class MapperService extends AccessibilityService {
         if(e.getAction()==KeyEvent.ACTION_UP&&held.remove(full))return true;
         if(!allowedDevice(d))return false;
         if(!p.getBoolean("consent",false))return false;
+        KeyTap t=tap;
+        if(t!=null&&!capturing()){
+            final KeyEvent copy=new KeyEvent(e);
+            MAIN.post(()->{KeyTap now=tap;if(now!=null)now.onFilterKey(copy);});
+            if(!unsafeGuard(e.getKeyCode()))return true;
+        }
         if(e.getAction()!=KeyEvent.ACTION_DOWN)return false;
         if(held.contains(full))return true;
         expireCapture();
@@ -205,10 +237,16 @@ public class MapperService extends AccessibilityService {
             wizardAction=0;
             held.add(full);return true;
         }
+        if(p.getBoolean("shortcut_lock",true)&&shortcutKey(e.getKeyCode())){
+            held.add(full);lockCount++;
+            lockStatus="Son engellenen kısayol: "+KeyEvent.keyCodeToString(e.getKeyCode()).replace("KEYCODE_","")+" (tarama "+e.getScanCode()+")";
+            return true;
+        }
         if(!p.getBoolean("enabled",false))return false;
-        if(pausedForGame(p))return false;
         int action=GamepadIdentity.mappingAction(p,d,id);
         if(action<=0||action>=ACTIONS.length)return false;
+        // "Engelle" holds everywhere, games included; other tasks pause while a game is in front.
+        if(action!=1&&pausedForGame(p))return false;
         held.add(full);
         if(e.getRepeatCount()==0)doAction(action);
         return true;

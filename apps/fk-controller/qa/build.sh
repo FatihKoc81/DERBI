@@ -1,5 +1,5 @@
 #!/bin/bash
-# FK Controller (com.fatihkoc.fkcontroller) 1.0.0: Controller 1.0.6 kopyası, yeni paket.
+# FK Controller (com.fatihkoc.fkcontroller) 1.0.1: Controller 1.0.6 kopyası, yeni paket.
 # qa/current = Play paketi, qa/test = yan yana kurulan test paketi (com.fatihkoc.fkcontroller.test).
 set -euo pipefail
 cd apps/fk-controller
@@ -45,8 +45,8 @@ for variant in current test;do
  java -jar qa/bundletool.jar build-apks --overwrite --bundle=qa/$variant/app.aab --output=qa/$variant/app.apks --mode=universal --ks=qa/ephemeral.p12 --ks-pass=pass:android --ks-key-alias=qa --key-pass=pass:android
  unzip -o -p qa/$variant/app.apks universal.apk > qa/$variant/app.apk
 done
-"$bt/aapt" dump badging qa/current/app.apk | grep -F "package: name='com.fatihkoc.fkcontroller' versionCode='1' versionName='1.0.0'"
-"$bt/aapt" dump badging qa/test/app.apk | grep -F "package: name='com.fatihkoc.fkcontroller.test' versionCode='1' versionName='1.0.0'"
+"$bt/aapt" dump badging qa/current/app.apk | grep -F "package: name='com.fatihkoc.fkcontroller' versionCode='2' versionName='1.0.1'"
+"$bt/aapt" dump badging qa/test/app.apk | grep -F "package: name='com.fatihkoc.fkcontroller.test' versionCode='2' versionName='1.0.1'"
 javac -source 8 -target 8 -classpath "$android" -d qa/classes qa/UiProbe.java
 "$bt/d8" --lib "$android" --min-api 24 --output qa/dex $(find qa/classes -name '*.class')
 "$bt/aapt" package -f -M qa/AndroidManifest.xml -I "$android" -F qa/probe-unsigned.apk
