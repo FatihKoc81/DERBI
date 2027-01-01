@@ -1,0 +1,31 @@
+x86_64,arm64-v8a
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+UPGRADE 92->97 OK (same install, data kept)
+    versionCode=97 minSdk=24 targetSdk=35
+    versionName=3.45.0
+Starting: Intent { cmp=com.derbi.mobile.test/com.godot.game.GodotApp (has extras) }
+Status: ok
+LaunchState: COLD
+Activity: com.derbi.mobile.test/com.godot.game.GodotApp
+TotalTime: 1678
+WaitTime: 1689
+Complete
+OPEN OK: main menu after 59s
+MATCH READY after 89s
+KICKOFF OK pid=4844
+LAYER=SurfaceView[com.derbi.mobile.test/com.godot.game.GodotApp]#192
+           TOTAL PSS:   632563            TOTAL RSS:   330392       TOTAL SWAP PSS:   386778
+Total frames rendered: 4
+Janky frames: 4 (100.00%)
+Janky frames (legacy): 4 (100.00%)
+SF_LATENCY_FPS none
+TIMESTATS SurfaceView[com.derbi.mobile.test/com.godot.game.GodotApp](BLAST)#193 totalFrames 960 averageFPS 4.655
+PLAYED 190s inputs=147 crashed=0 errors=0
+01-01 14:03:36.942  4844  4871 I godot   : DERBI_PAD_RESTART kind=kickoff team=0
+01-01 14:03:54.829  4844  4871 I godot   : DERBI_PAD_RESTART kind=kickoff team=0
+01-01 14:05:43.048  4844  4871 I godot   : DERBI_PAD_RESTART kind=kickoff team=0
+01-01 14:06:37.536  4844  4871 I godot   : DERBI_PAD_RESTART kind=free_kick team=0
+PLAY TEST PASS
