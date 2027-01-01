@@ -1,4 +1,4 @@
-name: Claude DERBI 97 emulator play test (test build, no Play)
+name: Claude DERBI 97 Test APK (existing Test key) and emulator play test, no Play
 on:
   push:
     branches: [claude/derbi-97-deneme]
@@ -31,22 +31,38 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y imagemagick python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
-      - name: Build test APK with a throwaway CI debug key (not the user's Test or Play key)
+      - name: Restore existing DERBI Test key only (never generate or save)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
+          fail-on-cache-miss: true
+      - name: Build DERBI Test APK with the existing Test key and check certificate
         run: |
           set -euo pipefail
-          mkdir -p ~/.android
-          keytool -genkeypair -v -keystore ~/.android/derbi-debug.keystore -alias derbidebug -keyalg RSA -keysize 2048 -validity 30 \
-            -storepass derbi-ci-debug -keypass derbi-ci-debug -dname "CN=DERBI CI Debug,O=FK GAME Test"
-          DERBI_EXPECT_PACKAGE=com.derbi.mobile.test GODOT_BIN=godot bash native/build_android.sh 2>&1 | tee build.log
+          test -s ~/.android/derbi-test/derbi-test.p12
+          test -s ~/.android/derbi-test/pass
+          echo "::add-mask::$(cat ~/.android/derbi-test/pass)"
+          export DERBI_KEYSTORE=~/.android/derbi-test/derbi-test.p12 DERBI_KEY_ALIAS=derbitest
+          export DERBI_KEY_PASS_FILE=~/.android/derbi-test/pass DERBI_EXPECT_PACKAGE=com.derbi.mobile.test
+          GODOT_BIN=godot bash native/build_android.sh 2>&1 | tee build.log
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$signer" verify --print-certs DERBI-Android.apk | tee cert.txt
+          grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" cert.txt
+          rm -rf ~/.android/derbi-test
           cp DERBI-Android.apk DERBI-97-test-debug.apk
+          cp DERBI-Android.apk DERBI-3.45.0-Test.apk
           stat -c '%s' DERBI-97-test-debug.apk | tee apk-size.txt
-          sha256sum DERBI-97-test-debug.apk | tee apk-sha256.txt
+          sha256sum DERBI-3.45.0-Test.apk | tee apk-sha256.txt
           git rev-parse HEAD | tee built-commit.txt
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk -o DERBI-92.apk
+          "$signer" verify --print-certs DERBI-92.apk | grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0"
       - uses: actions/upload-artifact@v4
         with:
-          name: DERBI-97-test-debug-apk
+          name: DERBI-3.45.0-Test-apk
           path: |
-            DERBI-97-test-debug.apk
+            DERBI-3.45.0-Test.apk
+            cert.txt
             apk-sha256.txt
             apk-size.txt
             built-commit.txt

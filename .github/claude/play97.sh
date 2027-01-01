@@ -21,7 +21,18 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 t0=$(date +%s)
-adb install DERBI-97-test-debug.apk 2>&1 | tee -a $E/summary.txt
+if [ -s DERBI-92.apk ]; then
+  adb install DERBI-92.apk 2>&1 | tee -a $E/summary.txt
+  adb shell am start -W -n "$pkg/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility" >/dev/null
+  sleep 25
+  old_time="$(adb shell dumpsys package $pkg | grep -m1 'firstInstallTime=' | tr -d '\r')"
+  adb shell am force-stop $pkg
+  adb install -r DERBI-97-test-debug.apk 2>&1 | tee -a $E/summary.txt
+  new_time="$(adb shell dumpsys package $pkg | grep -m1 'firstInstallTime=' | tr -d '\r')"
+  if [ -n "$old_time" ] && [ "$old_time" = "$new_time" ]; then log "UPGRADE 92->97 OK (same install, data kept)"; else log "FAIL: upgrade 92->97"; exit 1; fi
+else
+  adb install DERBI-97-test-debug.apk 2>&1 | tee -a $E/summary.txt
+fi
 adb shell dumpsys package $pkg | grep -m2 -E 'versionCode|versionName' | tee -a $E/summary.txt
 adb logcat -c
 adb shell am start -W -n "$pkg/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility,--,--derbi-pad-audit" | tee -a $E/summary.txt
