@@ -62,7 +62,7 @@ jobs:
             adb shell dumpsys activity activities | grep -F com.fatihkoc.controller.test/com.fatihkoc.controller.MainActivity
             adb logcat -d -b crash | tee cikti/crash.txt; ! grep -F com.fatihkoc.controller cikti/crash.txt
             adb exec-out screencap -p > cikti/tv.png
-            echo PASS test paketi sanal TV'de açıldı
+            echo PASS test paketi sanal TV acildi
       - name: Sanal telefonda kur, aç, 20 sn açık kalsın
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -80,7 +80,7 @@ jobs:
             adb shell pidof com.fatihkoc.controller.test
             adb logcat -d -b crash > cikti/crash-phone.txt; ! grep -F com.fatihkoc.controller cikti/crash-phone.txt
             adb exec-out screencap -p > cikti/phone.png
-            echo PASS test paketi sanal telefonda açıldı
+            echo PASS test paketi sanal telefon acildi
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: controller-106-test-kanit, path: cikti/, retention-days: 7}
