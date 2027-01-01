@@ -3,6 +3,7 @@ on:
   push:
     branches: [candidate/derbi-play-presence95-compile-b, 'claude/sayim-izinsiz']
     paths: ['.github/workflows/derbi-play-presence95-compile.yml']
+# claude/sayim-izinsiz: Play Integrity proje numarası düzeltmesi de bu denetimle derlenir.
 permissions:
   contents: read
 jobs:
