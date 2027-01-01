@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.fatihkoc.fkcontroller" android:versionCode="1" android:versionName="1.0.0">
+<uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36"/>
+<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+<uses-feature android:name="android.software.leanback" android:required="false"/>
+<uses-feature android:name="android.hardware.gamepad" android:required="false"/>
+<uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+<queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
+<application android:label="FK Controller" android:allowBackup="false" android:icon="@drawable/icon" android:banner="@drawable/banner" android:theme="@android:style/Theme.Material.NoActionBar">
+<activity android:name=".MainActivity" android:exported="true" android:clearTaskOnLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize">
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+<intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent-filter>
+</activity>
+<activity android:name=".GamepadTestActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
+<activity android:name=".UsbReceiverTestActivity" android:exported="false" android:finishOnTaskLaunch="true" android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize"/>
+<receiver android:name=".BootCheck" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>
+<service android:name=".MapperService" android:label="FK Controller tuş eşleme" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+<intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+<meta-data android:name="android.accessibilityservice" android:resource="@xml/mapper_service"/>
+</service>
+</application></manifest>

@@ -1,0 +1,136 @@
+name: FK Controller 1.0.0 (yeni paket com.fatihkoc.fkcontroller) test, imza, test APK
+on:
+  push:
+    branches: [claude/fk-controller]
+    paths: [.github/workflows/fk-controller-100.yml, apps/fk-controller/**, '!apps/fk-controller/signing/*.enc', '!apps/fk-controller/signing/*.pem']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: {group: fk-controller-100, cancel-in-progress: false}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 31, target: android-tv, arch: x86, profile: tv_1080p, physical: 0}
+          - {api: 32, target: google_apis, arch: x86_64, profile: pixel_5, physical: 1}
+    env:
+      PHYSICAL: ${{ matrix.physical }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Android SDK and KVM
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;34.0.0' 'platforms;android-36' >/dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Derle (Play paketi + .test paketi, geçici CI anahtarı)
+        run: bash apps/fk-controller/qa/build.sh
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: cd apps/fk-controller && python3 qa/verify.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fk-controller-100-kanit-${{ matrix.api }}-${{ matrix.target }}
+          path: apps/fk-controller/mapper-evidence/
+          retention-days: 14
+
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;34.0.0' 'platforms;android-36' >/dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Derle (imzasız AAB)
+        env: {FKC_SKIP_QA_APKS: '1'}
+        run: bash apps/fk-controller/qa/build.sh
+      - name: Yükleme anahtarını aç ya da bir kez üret
+        env:
+          KEK_SOURCE: ${{ secrets.DERBI_UPLOAD_KEY_PASSWORD }}
+        run: bash apps/fk-controller/signing/key.sh "$RUNNER_TEMP/k"
+      - name: Yeni anahtarın şifreli yedeğini dala yaz
+        if: env.NEW_KEY == '1'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"; git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add apps/fk-controller/signing/fk-controller-upload.tar.enc apps/fk-controller/signing/fk-controller-upload-cert.pem
+          git commit -m "FK Controller: yükleme anahtarının şifreli yedeği ve açık sertifikası"
+          git push origin HEAD:claude/fk-controller
+      - name: AAB'yi imzala, test APK'sını imzala
+        run: |
+          set -euo pipefail
+          K="$RUNNER_TEMP/k"; export KSPASS="$(cat "$K/pass.txt")"
+          bt="$ANDROID_HOME/build-tools/34.0.0"; Q=apps/fk-controller/qa; mkdir -p cikti
+          cp $Q/current/app.aab cikti/FK-Controller-1.0.0.aab
+          jarsigner -keystore "$K/upload.p12" -storetype PKCS12 -storepass:env KSPASS -keypass:env KSPASS -sigalg SHA256withRSA -digestalg SHA-256 cikti/FK-Controller-1.0.0.aab fkcontrollerupload >/dev/null
+          jarsigner -verify cikti/FK-Controller-1.0.0.aab | tail -1
+          keytool -printcert -jarfile cikti/FK-Controller-1.0.0.aab | grep -E "SHA1:|SHA256:" | sed 's/^[[:space:]]*//' | tee cikti/AAB-SERTIFIKA.txt
+          java -jar $Q/bundletool.jar validate --bundle=cikti/FK-Controller-1.0.0.aab
+          java -jar $Q/bundletool.jar build-apks --overwrite --bundle=$Q/test/app.aab --output="$RUNNER_TEMP/t.apks" --mode=universal --ks="$K/upload.p12" --ks-pass=file:"$K/pass.txt" --ks-key-alias=fkcontrollerupload --key-pass=file:"$K/pass.txt"
+          unzip -o -p "$RUNNER_TEMP/t.apks" universal.apk > cikti/FK-Controller-Test-1.0.0.apk
+          rm -rf "$K"; unset KSPASS
+          "$bt/apksigner" verify --print-certs cikti/FK-Controller-Test-1.0.0.apk | grep -E "SHA-256|SHA-1"
+          "$bt/aapt" dump badging cikti/FK-Controller-Test-1.0.0.apk | grep -E "^package:|application-label:"
+          "$bt/aapt" dump badging cikti/FK-Controller-Test-1.0.0.apk | grep -F "package: name='com.fatihkoc.fkcontroller.test' versionCode='1' versionName='1.0.0'"
+          (cd cikti && sha256sum FK-Controller-1.0.0.aab FK-Controller-Test-1.0.0.apk | tee SHA256.txt)
+      - name: İmzalı test APK'sını sanal TV'de kur ve aç
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install cikti/FK-Controller-Test-1.0.0.apk
+            adb shell pm list packages com.fatihkoc.fkcontroller.test | grep -F com.fatihkoc.fkcontroller.test
+            adb shell am start -W -n com.fatihkoc.fkcontroller.test/com.fatihkoc.fkcontroller.MainActivity
+            sleep 15
+            adb shell pidof com.fatihkoc.fkcontroller.test
+            adb logcat -d -b crash > cikti/crash-tv.txt; ! grep -F com.fatihkoc.fkcontroller cikti/crash-tv.txt
+            adb exec-out screencap -p > cikti/tv-imzali-test.png
+            echo PASS imzali test APK sanal TV acildi
+      - uses: actions/upload-artifact@v4
+        with: {name: fk-controller-100-imzali, path: cikti/, retention-days: 30}
+
+  release:
+    needs: [test, sign]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: fk-controller-100-imzali, path: cikti}
+      - name: Ön sürüm (en son yayın olarak işaretlenmez)
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -euo pipefail
+          T=fk-controller-1.0.0-r${{ github.run_number }}
+          gh release create "$T" cikti/FK-Controller-1.0.0.aab cikti/FK-Controller-Test-1.0.0.apk cikti/SHA256.txt --repo ${{ github.repository }} --prerelease --latest=false --target ${{ github.sha }} \
+            --title "FK Controller 1.0.0 (Play AAB + test APK)" --notes "FK Controller 1.0.0, Controller 1.0.6'nın kopyası, yeni paket com.fatihkoc.fkcontroller. FK-Controller-1.0.0.aab: Play dahili testi için, yeni FK Controller yükleme anahtarıyla imzalı. FK-Controller-Test-1.0.0.apk: ayrı paket com.fatihkoc.fkcontroller.test (ad: FK Controller Test), telefona/TV'ye yan yana kurulur. Sanal TV ve telefonda denendi; gerçek cihazda denenmedi. Aynı anda yalnız bir Controller'ın erişilebilirlik hizmetini açın."
+          echo "https://github.com/${{ github.repository }}/releases/tag/$T"
