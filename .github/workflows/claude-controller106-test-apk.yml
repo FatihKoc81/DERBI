@@ -1,0 +1,93 @@
+name: Controller 1.0.6 Test APK (ayrı paket, yan yana kurulur; Play yok)
+on:
+  push:
+    branches: [claude/controller-106-test-apk]
+    paths: ['.github/workflows/claude-controller106-test-apk.yml']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - name: Android SDK and KVM
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;34.0.0' 'platforms;android-36' >/dev/null
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test paketini derle (com.fatihkoc.controller.test, tek kullanımlık CI anahtarı)
+        run: |
+          set -euo pipefail
+          cd diagnostics/controller
+          bt="$ANDROID_HOME/build-tools/34.0.0"; android="$ANDROID_HOME/platforms/android-36/android.jar"
+          out="$RUNNER_TEMP/t"; mkdir -p "$out/classes" "$out/dex"
+          sed -e 's/android:label="Controller"/android:label="Controller Test"/' -e 's/android:label="Controller tuş eşleme"/android:label="Controller Test tuş eşleme"/' AndroidManifest.xml > "$out/AndroidManifest.xml"
+          grep -F 'versionCode="7"' "$out/AndroidManifest.xml"; grep -F 'versionName="1.0.6"' "$out/AndroidManifest.xml"
+          javac -source 8 -target 8 -classpath "$android" -d "$out/classes" $(find src -name '*.java')
+          "$bt/d8" --lib "$android" --min-api 24 --output "$out/dex" $(find "$out/classes" -name '*.class')
+          "$bt/aapt2" compile --dir res -o "$out/res.zip"
+          "$bt/aapt2" link -I "$android" --manifest "$out/AndroidManifest.xml" --rename-manifest-package com.fatihkoc.controller.test --min-sdk-version 24 --target-sdk-version 36 -o "$out/u.apk" "$out/res.zip"
+          (cd "$out/dex" && zip -q ../u.apk classes.dex)
+          "$bt/zipalign" -f 4 "$out/u.apk" "$out/a.apk"
+          keytool -genkeypair -keystore "$out/k.p12" -storetype PKCS12 -storepass cionly -keypass cionly -alias t -keyalg RSA -keysize 2048 -validity 3650 -dname CN=Controller-Test-CI >/dev/null 2>&1
+          mkdir -p "$GITHUB_WORKSPACE/cikti"
+          "$bt/apksigner" sign --ks "$out/k.p12" --ks-pass pass:cionly --ks-key-alias t --key-pass pass:cionly --out "$GITHUB_WORKSPACE/cikti/Controller-Test-1.0.6.apk" "$out/a.apk"
+          rm -f "$out/k.p12"
+          "$bt/apksigner" verify --print-certs "$GITHUB_WORKSPACE/cikti/Controller-Test-1.0.6.apk" | grep 'SHA-256'
+          "$bt/aapt" dump badging "$GITHUB_WORKSPACE/cikti/Controller-Test-1.0.6.apk" | head -2 | tee "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.fatihkoc.controller.test' versionCode='7' versionName='1.0.6'" "$RUNNER_TEMP/badging.txt"
+          grep -F "application-label:'Controller Test'" <("$bt/aapt" dump badging "$GITHUB_WORKSPACE/cikti/Controller-Test-1.0.6.apk")
+          (cd "$GITHUB_WORKSPACE/cikti" && sha256sum Controller-Test-1.0.6.apk | tee SHA256.txt)
+      - name: Sanal TV'de kur, aç, 20 sn açık kalsın
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 31
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install cikti/Controller-Test-1.0.6.apk
+            adb shell pm list packages com.fatihkoc.controller.test | grep -F com.fatihkoc.controller.test
+            adb shell monkey -p com.fatihkoc.controller.test -c android.intent.category.LEANBACK_LAUNCHER 1 || adb shell am start -n com.fatihkoc.controller.test/com.fatihkoc.controller.MainActivity
+            sleep 20
+            adb shell pidof com.fatihkoc.controller.test
+            adb shell dumpsys activity activities | grep -F com.fatihkoc.controller.test/com.fatihkoc.controller.MainActivity
+            adb logcat -d -b crash | tee cikti/crash.txt; ! grep -F com.fatihkoc.controller cikti/crash.txt
+            adb exec-out screencap -p > cikti/tv.png
+            echo PASS test paketi sanal TV'de açıldı
+      - name: Sanal telefonda kur, aç, 20 sn açık kalsın
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 32
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            adb install cikti/Controller-Test-1.0.6.apk
+            adb shell am start -n com.fatihkoc.controller.test/com.fatihkoc.controller.MainActivity
+            sleep 20
+            adb shell pidof com.fatihkoc.controller.test
+            adb logcat -d -b crash > cikti/crash-phone.txt; ! grep -F com.fatihkoc.controller cikti/crash-phone.txt
+            adb exec-out screencap -p > cikti/phone.png
+            echo PASS test paketi sanal telefonda açıldı
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: controller-106-test-kanit, path: cikti/, retention-days: 7}
+      - name: Ön sürüm (en son yayın olarak işaretlenmez)
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -euo pipefail
+          S=$(cut -d' ' -f1 cikti/SHA256.txt)
+          gh release create controller-test-1.0.6 cikti/Controller-Test-1.0.6.apk --repo ${{ github.repository }} --prerelease --latest=false --target ${{ github.sha }} \
+            --title "Controller Test 1.0.6" --notes "Yalnız test. Ayrı paket com.fatihkoc.controller.test (ad: Controller Test), Play'deki Controller'ın yanına kurulur. Tek kullanımlık CI anahtarıyla imzalı: sonraki test sürümü bunun üstüne kurulmaz, önce kaldırılır. Sanal TV ve telefonda açıldı; gerçek cihazda denenmedi. Aynı anda yalnız bir Controller'ın erişilebilirlik hizmetini açın. SHA-256: $S"
