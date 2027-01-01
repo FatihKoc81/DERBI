@@ -1,4 +1,4 @@
-name: DERBI Play98 (ilk açılışta sayım izni) configured signed AAB validation only - Play yükleme yok
+name: DERBI Play99 (açılış sayımı, izin ekranı yok) configured signed AAB validation only - Play yükleme yok
 on:
   push:
     branches: [candidate/derbi-play96-update-button, claude/derbi-97-sayim, claude/izin-secimi]
@@ -47,19 +47,19 @@ jobs:
           timeout 180 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_update_settings.gd 2>&1 | tee updater-ui.log
           grep -F 'UPDATE SETTINGS UI PASS' updater-ui.log
           ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' updater-ui.log
-          godot --headless --path native --export-release "Android Play" "$PWD/out/DERBI-Play98-UNSIGNED.aab"
+          godot --headless --path native --export-release "Android Play" "$PWD/out/DERBI-Play99-UNSIGNED.aab"
           curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar -o "$RUNNER_TEMP/bundletool.jar"
-          A=out/DERBI-Play98-UNSIGNED.aab
+          A=out/DERBI-Play99-UNSIGNED.aab
           java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$A"
           java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$A" > out/manifest.xml
           python3 - <<'PY'
           import zipfile,xml.etree.ElementTree as E,re
           r=E.parse('out/manifest.xml').getroot();a='{http://schemas.android.com/apk/res/android}';v=r.find('uses-sdk')
-          assert (r.get('package'),r.get(a+'versionCode'),r.get(a+'versionName'),v.get(a+'minSdkVersion'),v.get(a+'targetSdkVersion'))==('com.derbi.mobile','98','3.44.4','24','36')
+          assert (r.get('package'),r.get(a+'versionCode'),r.get(a+'versionName'),v.get(a+'minSdkVersion'),v.get(a+'targetSdkVersion'))==('com.derbi.mobile','99','3.44.5','24','36')
           p=[e.get(a+'name') for e in r.findall('uses-permission')]
           assert 'android.permission.REQUEST_INSTALL_PACKAGES' not in p and 'android.permission.INTERNET' in p
           assert r.find('application').get(a+'debuggable')!='true'
-          with zipfile.ZipFile('out/DERBI-Play98-UNSIGNED.aab') as z:
+          with zipfile.ZipFile('out/DERBI-Play99-UNSIGNED.aab') as z:
            names=[n for n in z.namelist() if n.endswith('/fk-play-presence.json')]
            assert len(names)==1
            import json,pathlib
@@ -82,25 +82,25 @@ jobs:
           EXPECTED='1D:68:1D:D3:80:B1:CE:0E:BD:33:7A:57:39:96:45:FE:F3:93:71:64:4C:53:33:7E:91:5C:E6:1D:D1:E3:A8:77'
           mapfile -t MATCHES < <(keytool -J-Duser.language=en -J-Duser.country=US -list -v -storetype PKCS12 -keystore "$K/upload.p12" -storepass:env DERBI_UPLOAD_KEY_PASSWORD 2>/dev/null | awk -v expected="$EXPECTED" '/^Alias name: / {alias=substr($0,13);p=0;l=0} /^Entry type: PrivateKeyEntry$/ {p=1} /^Certificate\[1\]:$/ {l=1} /^Certificate\[[0-9]+\]:$/ && !/^Certificate\[1\]:$/ {l=0} p&&l&&$1=="SHA256:"&&$2==expected {print alias;l=0}')
           test "${#MATCHES[@]}" = 1
-          jarsigner -keystore "$K/upload.p12" -storetype PKCS12 -storepass:env DERBI_UPLOAD_KEY_PASSWORD -keypass:env DERBI_UPLOAD_KEY_PASSWORD -signedjar out/DERBI-3.44.4-Play98-SIGNED.aab out/DERBI-Play98-UNSIGNED.aab "${MATCHES[0]}"
-          jarsigner -J-Duser.language=en -verify out/DERBI-3.44.4-Play98-SIGNED.aab | tee out/signature.txt
+          jarsigner -keystore "$K/upload.p12" -storetype PKCS12 -storepass:env DERBI_UPLOAD_KEY_PASSWORD -keypass:env DERBI_UPLOAD_KEY_PASSWORD -signedjar out/DERBI-3.44.5-Play99-SIGNED.aab out/DERBI-Play99-UNSIGNED.aab "${MATCHES[0]}"
+          jarsigner -J-Duser.language=en -verify out/DERBI-3.44.5-Play99-SIGNED.aab | tee out/signature.txt
           grep -Fx 'jar verified.' out/signature.txt
           ! grep -Fi 'unsigned entries' out/signature.txt
-          keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile out/DERBI-3.44.4-Play98-SIGNED.aab | grep -F "$EXPECTED" > out/upload-certificate-sha256.txt
-          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle=out/DERBI-3.44.4-Play98-SIGNED.aab
-          (cd out; sha256sum DERBI-3.44.4-Play98-SIGNED.aab > SIGNED-SHA256SUMS)
-          rm -f out/DERBI-Play98-UNSIGNED.aab
+          keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile out/DERBI-3.44.5-Play99-SIGNED.aab | grep -F "$EXPECTED" > out/upload-certificate-sha256.txt
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle=out/DERBI-3.44.5-Play99-SIGNED.aab
+          (cd out; sha256sum DERBI-3.44.5-Play99-SIGNED.aab > SIGNED-SHA256SUMS)
+          rm -f out/DERBI-Play99-UNSIGNED.aab
       - name: Encrypt validated signed AAB for owner's private transport
         run: |
           set -euo pipefail
           sudo apt-get update -q
           sudo apt-get install -y python3-cryptography
           /usr/bin/python3 native/tests/derbi-update96-encrypt.py
-          test ! -e out/DERBI-3.44.4-Play98-SIGNED.aab
-          test -s out/DERBI-3.44.4-Play98-SIGNED.aab.aesgcm
+          test ! -e out/DERBI-3.44.5-Play99-SIGNED.aab
+          test -s out/DERBI-3.44.5-Play99-SIGNED.aab.aesgcm
       - uses: actions/upload-artifact@v4
         with:
-          name: derbi-play98-izin-signed-validated
+          name: derbi-play99-acilis-signed-validated
           path: |
             out/
             import.log

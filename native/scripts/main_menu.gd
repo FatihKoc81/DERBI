@@ -2293,7 +2293,7 @@ func _build_update_row(parent: VBoxContainer, usage_action: Callable = Callable(
 	if usage_action.is_valid():
 		var usage_btn := _button(holder, usage_label, usage_action, 280, 74, 23)
 		usage_btn.name = "usage_btn"
-		usage_btn.tooltip_text = "İsteğe bağlı kullanım ölçümü"
+		usage_btn.tooltip_text = "Anonim kullanım sayımı"
 
 func _audit_update_target() -> void:
 	await get_tree().process_frame
