@@ -1,7 +1,7 @@
 name: DERBI Play95 config-free compile only
 on:
   push:
-    branches: [candidate/derbi-play-presence95-compile-b]
+    branches: [candidate/derbi-play-presence95-compile-b, 'claude/sayim-izinsiz']
     paths: ['.github/workflows/derbi-play-presence95-compile.yml']
 permissions:
   contents: read
