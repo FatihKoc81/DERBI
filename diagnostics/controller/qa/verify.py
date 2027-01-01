@@ -166,6 +166,10 @@ if physical:
       tap(r,options[1]);h=wait("second-device-selected","Bağlı oyun kolu: USB Gamepad • ID "+str(ids[1]));shot("second-device-selected")
       print("PASS same USB VID/PID entries preserve distinct runtime IDs; selected second, auxiliary Virtual Search excluded")
       r,node=open_visual(h);assert_face_pixel(node,"visual-neutral",(795,300),False)
+      # 1.0.6: raw codes/axes panel is open by default; close it, then keep the original isolation checks.
+      r=dump("details-open-default");assert has(r,"Ayrıntıyı gizle") and has(r,"Android'in bildirdiği bilinen tuş sayısı"),ET.tostring(r)
+      shot("visual-details-open-default");tap(r,"Ayrıntıyı gizle")
+      print("PASS 1.0.6 raw codes and axes panel open by default")
       # Focus real details control before receiving ambiguous gamepad inputs.
       import shlex
       cmdpad(remote,"tap 105")
