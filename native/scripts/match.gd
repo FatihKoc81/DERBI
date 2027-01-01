@@ -4887,6 +4887,8 @@ func _physics_step(delta: float) -> void:
 	hud.refresh(delta)
 	if crowd_mat:
 		crowd_mat.set_shader_parameter("excite", sfx.excitement)
+	if stadium_st.has("crowd_volume"):
+		stadium_st.crowd_volume.set_shader_parameter("excite", sfx.excitement)
 	screen_t -= delta
 	if screen_t <= 0.0:
 		screen_t = 1.0

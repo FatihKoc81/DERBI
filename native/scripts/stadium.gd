@@ -207,7 +207,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	env.ambient_light_sky_contribution = 0.55 if t != 2 else 0.25
 	env.ambient_light_color = amb
 	# 3.31: gölgede kalan yüzler ve formalar telefonda kararıyordu; dolaylı ışık arttı
-	env.ambient_light_energy = [1.0, 1.05, 0.9][t] * (0.85 if rain else 1.0)
+	env.ambient_light_energy = [0.94, 0.99, 0.86][t] * (0.85 if rain else 1.0)
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# Sinematik ACES ton eşleme (konsol yayın görünümü): parlak alanlar doğal sıkışır, çim neon olmaz.
 	# 3.34: renk olduğu gibi: videodaki yayın gibi parlak, eşit aydınlık (eski ACES + kontrast sahayı koyulaştırıyordu)
@@ -223,10 +223,10 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	# 3.34: günün her saatinde aynı yönden tek ana ışık (sağ arkadan); gölgeler sola ve biraz öne düşer
 	sun.rotation_degrees = Vector3([-40.0, -34.0, -40.0][t], 118.0, 0)
 	sun.light_color = [Color(1.0, 0.97, 0.9), Color(1.0, 0.9, 0.78), Color(0.98, 0.99, 1.0)][t]
-	sun.light_energy = [1.35, 1.25, 1.25][t] * (0.85 if rain else 1.0)
+	sun.light_energy = [1.31, 1.26, 1.26][t] * (0.85 if rain else 1.0)
 	fill.rotation_degrees = Vector3(-32, -20, 0)
 	fill.light_color = Color(0.86, 0.92, 1.0) if t == 2 else Color(0.95, 0.975, 1.0)
-	fill.light_energy = 0.91 if t == 2 else 0.68
+	fill.light_energy = 0.84 if t == 2 else 0.59
 	sun.shadow_enabled = real_sun_shadow(q)
 	sun.shadow_opacity = 0.8 if t != 2 else 0.7
 	sun.shadow_blur = 1.2
@@ -435,6 +435,58 @@ void fragment(){
 	vip.instance(root, vm)
 	_crowd(root, q, rows_info, out, home_a, home_b, away_a, away_b)
 
+## Original compact human volume: tapered ring sections rather than a flat sprite.
+## All sections share a surface and UV.x encodes body material/animation region.
+static func _fan_piece(g: Geo, rings: Array, part: float, sides: int = 6) -> void:
+	for k in rings.size() - 1:
+		var a: Array = rings[k]
+		var b: Array = rings[k + 1]
+		var ca: Vector3 = a[0]
+		var cb: Vector3 = b[0]
+		for j in sides:
+			var t0 := TAU * j / sides
+			var t1 := TAU * (j + 1) / sides
+			var c0 := Vector3(cos(t0), 0.0, sin(t0))
+			var c1 := Vector3(cos(t1), 0.0, sin(t1))
+			var p0 := ca + Vector3(c0.x * float(a[1]), 0.0, c0.z * float(a[2]))
+			var p1 := ca + Vector3(c1.x * float(a[1]), 0.0, c1.z * float(a[2]))
+			var p2 := cb + Vector3(c1.x * float(b[1]), 0.0, c1.z * float(b[2]))
+			var p3 := cb + Vector3(c0.x * float(b[1]), 0.0, c0.z * float(b[2]))
+			var nn := (c0 + c1).normalized()
+			if k == 0: nn = (nn + Vector3.DOWN * 0.35).normalized()
+			if k == rings.size() - 2: nn = (nn + Vector3.UP * 0.35).normalized()
+			g.quad(p0, p1, p2, p3, nn, part, part, 0.0, 1.0)
+
+static func _fan_volume() -> Mesh:
+	var g := Geo.new()
+	# 1.15m seated/half-standing silhouette; staff are scaled up using existing transforms.
+	_fan_piece(g, [[Vector3(0, .33, 0), .115, .081], [Vector3(0, .47, 0), .155, .093], [Vector3(0, .68, 0), .178, .103], [Vector3(0, .79, 0), .103, .077]], 0.0)
+	_fan_piece(g, [[Vector3(0, .76, 0), .052, .05], [Vector3(0, .86, 0), .045, .045]], 0.25)
+	_fan_piece(g, [[Vector3(0, .82, .005), .035, .045], [Vector3(0, .90, .012), .078, .069], [Vector3(0, 1.01, .006), .085, .083], [Vector3(0, 1.10, 0), .039, .044], [Vector3(0, 1.115, 0), .006, .006]], 0.25, 8)
+	_fan_piece(g, [[Vector3(0, 1.025, -.015), .084, .077], [Vector3(0, 1.09, -.012), .064, .062], [Vector3(0, 1.12, -.012), .008, .012]], 0.50, 8)
+	for side in [-1.0, 1.0]:
+		var sx: float = side
+		_fan_piece(g, [[Vector3(.079*sx, .055, .03), .053, .073], [Vector3(.079*sx, .12, 0), .061, .063], [Vector3(.079*sx, .26, 0), .066, .07], [Vector3(.079*sx, .42, 0), .077, .080]], 0.75)
+		_fan_piece(g, [[Vector3(.079*sx, .015, .06), .063, .109], [Vector3(.079*sx, .072, .04), .060, .095]], 1.0)
+		_fan_piece(g, [[Vector3(.21*sx, .47, .035), .039, .04], [Vector3(.20*sx, .58, .015), .052, .049], [Vector3(.17*sx, .72, 0), .069, .061]], 1.25)
+		_fan_piece(g, [[Vector3(.23*sx, .39, .07), .039, .036], [Vector3(.225*sx, .47, .035), .046, .046]], 1.50)
+	return g.st.commit()
+
+static func _fan_multimesh(root: Node3D, mesh: Mesh, material: Material, data: PackedFloat32Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = mesh
+	mm.instance_count = data.size() / 20
+	mm.buffer = data
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = material
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	return mi
+
 static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home_a: Color, home_b: Color, away_a: Color, away_b: Color) -> void:
 	var density: float = [0.46, 0.74, 0.93][q]
 	var rng := RandomNumberGenerator.new()
@@ -522,6 +574,13 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	cm.set_shader_parameter("atlas", load("res://assets/saha/seyirci.png"))
 	cm.set_shader_parameter("light_k", koyult([0.98, 0.86, 0.81][tod()]))
 	var mms := []
+	# 3D pitch-side crew and a small deterministic sample of the bottom rows at MED/HIGH.
+	# Every other seat keeps the existing animated atlas; no high-poly spectator scene per person.
+	var solid_mesh := _fan_volume()
+	var solid_mat := ShaderMaterial.new()
+	solid_mat.shader = load("res://shaders/crowd_volume.gdshader")
+	solid_mat.set_shader_parameter("light_k", koyult([0.98, 0.86, 0.81][tod()]))
+	var solid_count := 0
 	for k in 2:
 		var sira: Array = uz if k == 0 else yn
 		for i in range(sira.size() - 1, 0, -1):
@@ -529,9 +588,32 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 			var t: int = sira[i]
 			sira[i] = sira[j]
 			sira[j] = t
-		var kar := PackedFloat32Array(gor if k == 0 else yk)
+		var kar := PackedFloat32Array()
+		var volumetric := PackedFloat32Array()
+		var crew := gor if k == 0 else yk
+		# LOW keeps the original distant cards. MED/HIGH substitute only a spaced sample of
+		# the distant camera-side crew, plus the bench, for bounded triangle cost.
+		var stride := [9999, 4, 3][q] as int
+		for ci in crew.size() / 20:
+			if q > 0 and (k == 1 or ci % stride == 0):
+				volumetric.append_array(crew.slice(ci * 20, ci * 20 + 20))
+			else:
+				kar.append_array(crew.slice(ci * 20, ci * 20 + 20))
+		var limit := [0, 20, 40][q] as int
+		var picked := 0
 		for i in sira:
-			kar.append_array(buf.slice(i * 20, i * 20 + 20))
+			var row_y: float = buf[i * 20 + 7]
+			if picked < limit and row_y < 3.3:
+				volumetric.append_array(buf.slice(i * 20, i * 20 + 20))
+				picked += 1
+			else:
+				kar.append_array(buf.slice(i * 20, i * 20 + 20))
+		if not volumetric.is_empty():
+			var solid := _fan_multimesh(root, solid_mesh, solid_mat, volumetric)
+			mms.append(solid.multimesh)
+			solid_count += solid.multimesh.instance_count
+			if k == 1:
+				out.yakin.append(solid)
 		var qm := QuadMesh.new()
 		qm.size = Vector2(0.55, 1.15)
 		qm.center_offset = Vector3(0, 0.575, 0)
@@ -550,19 +632,11 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 		mms.append(mm)
 		if k == 1:
 			out.yakin.append(mmi)
-	var kmm := MultiMesh.new()
-	kmm.transform_format = MultiMesh.TRANSFORM_3D
-	kmm.use_colors = true
-	kmm.use_custom_data = true
-	kmm.mesh = mms[0].mesh
-	kmm.instance_count = kn.size() / 20
-	kmm.buffer = kn
-	var kmi := MultiMeshInstance3D.new()
-	kmi.multimesh = kmm
-	kmi.material_override = cm
-	kmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Camera-side coaches have real silhouettes even at LOW; use existing technical area positions.
+	var kmi := _fan_multimesh(root, solid_mesh, solid_mat, kn)
 	kmi.visible = false
-	root.add_child(kmi)
+	solid_count += kmi.multimesh.instance_count
+	mms.append(kmi.multimesh)
 	var ta := Geo.new()          # teknik alan kesik çizgileri
 	for sx in [-1.0, 1.0]:
 		for i in 8:
@@ -573,6 +647,8 @@ static func _crowd(root: Node3D, q: int, rows_info: Array, out: Dictionary, home
 	ta.instance(root, tm)
 	out["yayin"] = [kmi]
 	out["crowd"] = cm
+	out["crowd_volume"] = solid_mat
+	out["crowd_volume_count"] = solid_count
 	out["fans"] = n
 	out["fans_mm"] = mms
 	# 3.34: direkli büyük bayraklar, tek çizim: renk = zemin, INSTANCE_CUSTOM: rgb = desen rengi, a = evre + desen

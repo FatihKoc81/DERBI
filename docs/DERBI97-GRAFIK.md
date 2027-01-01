@@ -35,3 +35,11 @@ Taban: Play 3.44.2/96 kaynak dalı `candidate/derbi-play96-update-button` / `5c7
 
 ## Doğrulama sınırları
 Godot 4.8 yerel headless koşumu; repo CI motoru 4.5.1. Headless gerçek GPU renderi değildir. Fiziksel Android veya Android emülatörü yok; gerçek cihaz FPS ve fiziksel kol doğrulaması yapılmamıştır. Kalite hedefi 30/60 FPS'dir; ölçülmüş değer değildir. İmzalı Android üretim veya Play işlemi yok.
+
+## chatgpt/derbi-gorunum (97 sürümü korunur)
+- Sahanın mevcut dokusu ve çizgileri üzerinden hafif farklı çim tonu/nem bölgeleri; ortak zemin ve analitik oyuncu gölgesi aynı renk fonksiyonu.
+- Gündüz/akşam/gece dolgu ışığı ölçülü azaltıldı; mevcut yönlü ışık, gölgeler ve hava durumu korundu; uzaktaki futbolcunun emisyonu azaltıldı.
+- Alt tribün ve teknik alan: özgün, gerçek hacimli düşük çokgen baş/gövde/kol/bacak. Düşük kalite 17 teknik alan modeli; orta/yüksek sınırlı, seyrek 3B modeller + kalan animasyonlu kart kalabalığı; kalite düşürme adaptasyonu korundu.
+- Orta/yüksek künye: mevcut oyuncunun CC0 yüz/gövde/saç ağı ve izole malzemeleri 96×96 portrede bir kez çizilir. Önbellek en fazla 32; düşük kalite ve headless önceki çizim. Oyun iskeleti, fizik, kural ve giriş verisine müdahale yok.
+- Yeni varlıklar kodla özgün FK GAME üretimi: tribün insan ağı ve gölgelendiricisi, mevcut oyuncu modelinden elde edilen portre. Harici ses/model/logo eklenmedi. Önceki lisans tablosu aynen geçerli.
+- CI gerçek maç sahnesi baseline/candidate karşılaştırır; yazılım GLES/masaüstü ölçümü telefonda FPS garantisi değildir. APK imzalanmaz, Play'e yüklenmez. Kullanıcının özgün hedef resmi bulunamadı; önceki sürümle gerçek motor karşılaştırması sağlanır, hedefe birebir benzerlik iddia edilmez.

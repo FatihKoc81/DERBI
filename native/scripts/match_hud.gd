@@ -29,6 +29,15 @@ var _attacking := true
 const SKOR_H := 52
 var kunye: Control                 # 3.36: altta iki oyuncu künyesi (sen solda, rakip sağda): arma, numara, soyadı, kondisyon
 var _kun := [null, null]
+# MED/HIGH show the actual fictional footballer's head, rendered once per player/kit.
+# LOW and headless retain the inexpensive existing avatar; portraits never affect play state.
+var _portrait_vp: SubViewport
+var _portrait_world: Node3D
+var _portrait_cam: Camera3D
+var _portrait_cache := {}
+var _portrait_busy := false
+var _portrait_next_ms := 0
+
 const STICK_HOME := Vector2(324, 804)
 const STICK_R := 110.0
 var _home: Dictionary
@@ -815,6 +824,7 @@ func _update_tag(m, c: Footballer) -> void:
 			o = m.seat_player(1)
 		_kun = [c, o if o != null or _kun[1] == null or (c != null and _kun[1].team == c.team) else _kun[1]]
 		kunye.queue_redraw()
+		_request_portrait()
 	var bekle: bool = m.state == "restart" and c != null and m.restart_taker == c and m.state_t > 1.5 and m.human_team >= 0
 	sayac.visible = bekle
 	if bekle:
@@ -849,6 +859,109 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("pause") and match_node and (not match_node.local_two or match_node.online) and match_node.state != "fulltime" and match_node.state != "replay":
 		toggle_pause()
 
+func _portrait_key(p: Footballer) -> String:
+	return "%d/%d/%d" % [p.get_instance_id(), hash(p.look), hash(p._kit)]
+
+func _request_portrait() -> void:
+	if _portrait_busy or DisplayServer.get_name() == "headless" or int(match_node.GS.quality) == 0 or Time.get_ticks_msec() < _portrait_next_ms:
+		return
+	for p in _kun:
+		if is_instance_valid(p):
+			var key := _portrait_key(p)
+			if not _portrait_cache.has(key):
+				_portrait_busy = true
+				call_deferred("_capture_portrait", p, key)
+				return
+
+func _init_portraits() -> void:
+	if is_instance_valid(_portrait_vp): return
+	_portrait_vp = SubViewport.new()
+	_portrait_vp.size = Vector2i(96, 96)
+	_portrait_vp.own_world_3d = true
+	_portrait_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_portrait_vp.msaa_3d = Viewport.MSAA_DISABLED
+	add_child(_portrait_vp)
+	_portrait_world = Node3D.new()
+	_portrait_vp.add_child(_portrait_world)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.045, 0.07, 0.11)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.91, 0.94, 1.0)
+	env.ambient_light_energy = 0.85
+	we.environment = env
+	_portrait_world.add_child(we)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-32.0, 28.0, 0)
+	light.light_energy = 1.10
+	light.light_color = Color(1.0, 0.94, 0.86)
+	light.shadow_enabled = false
+	_portrait_world.add_child(light)
+	_portrait_cam = Camera3D.new()
+	_portrait_cam.fov = 36.0
+	_portrait_cam.near = 0.08
+	_portrait_world.add_child(_portrait_cam)
+	_portrait_cam.current = true
+
+## Clone only the exact resting skeleton and visual mesh/materials, not PlayerModel.gd.
+## This does not call randf, animate the source, alter its skin, or create another gameplay entity.
+func _portrait_mesh(p: Footballer) -> Skeleton3D:
+	var model := p.model
+	if model == null or model.near_inst == null or model.face_inst == null:
+		return null
+	var source := model.skel
+	var sk := Skeleton3D.new()
+	for i in source.get_bone_count(): sk.add_bone(source.get_bone_name(i))
+	for i in source.get_bone_count():
+		sk.set_bone_parent(i, source.get_bone_parent(i))
+		sk.set_bone_rest(i, source.get_bone_rest(i))
+	sk.reset_bone_poses()
+	for i in source.get_bone_count(): sk.set_bone_pose_scale(i, source.get_bone_pose_scale(i))
+	sk.scale = model.scale
+	for src in [model.near_inst, model.face_inst] + model.yakin_sac:
+		if src == null: continue
+		var part := MeshInstance3D.new()
+		part.mesh = src.mesh
+		part.skin = src.skin
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.material_override = src.material_override.duplicate() if src.material_override != null else null
+		if part.material_override is ShaderMaterial:
+			if src == model.face_inst:
+				part.material_override.set_shader_parameter("face_e", Vector4(0.08, 0.0, 0.12, 0.1))
+				part.material_override.set_shader_parameter("head_b", Basis.IDENTITY)
+			elif src == model.near_inst:
+				part.material_override.set_shader_parameter("flutter", 0.0)
+		sk.add_child(part)
+		part.skeleton = NodePath("..")
+	return sk
+
+func _capture_portrait(p: Footballer, key: String) -> void:
+	if not is_instance_valid(p):
+		_portrait_busy = false
+		return
+	var sk := _portrait_mesh(p)
+	if sk == null:
+		_portrait_busy = false
+		_portrait_next_ms = Time.get_ticks_msec() + 500
+		return
+	_init_portraits()
+	_portrait_world.add_child(sk)
+	var h := sk.scale.y
+	_portrait_cam.look_at_from_position(Vector3(0.12, 1.65 * h, 0.78), Vector3(0, 1.58 * h, 0))
+	_portrait_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	# Wait on the main SceneTree process, never on a render-thread signal.
+	for i in 4: await get_tree().process_frame
+	var im := _portrait_vp.get_texture().get_image()
+	if im != null and not im.is_empty():
+		if _portrait_cache.size() >= 32:
+			_portrait_cache.erase(_portrait_cache.keys()[0])
+		_portrait_cache[key] = ImageTexture.create_from_image(im)
+		if is_instance_valid(kunye): kunye.queue_redraw()
+	sk.queue_free()
+	_portrait_next_ms = Time.get_ticks_msec() + 250
+	_portrait_busy = false
+
 ## Künye: 300x40 yarı saydam kutu, üstünde kondisyon çizgisi, dış ucunda arma. Dokunmatik tuşlar açıkken sağdaki tuşların soluna kayar.
 func _kunye_ciz() -> void:
 	var f: Font = load("res://assets/fonts/InterDisplay-SemiBold.otf")
@@ -877,16 +990,20 @@ func _kunye_ciz() -> void:
 		var portrait_w := 36.0 if w >= 200.0 else 0.0
 		if portrait_w > 0.0:
 			var pc := Vector2(x + 26.0 if i == 0 else x + w - 26.0, y + 25.0)
-			var skin: Color = PlayerModel.SKINS[clampi(int(p.look.get("skin", 1)), 0, PlayerModel.SKINS.size() - 1)]
-			var hair: Color = PlayerModel.HAIR_COLORS[clampi(int(p.look.get("hair_color", 0)), 0, PlayerModel.HAIR_COLORS.size() - 1)]
-			kunye.draw_circle(pc, 17, Color(0.16, 0.22, 0.3))
-			kunye.draw_colored_polygon(PackedVector2Array([pc + Vector2(-15, 13), pc + Vector2(-12, 6), pc + Vector2(12, 6), pc + Vector2(15, 13)]), color)
-			kunye.draw_rect(Rect2(pc + Vector2(-3, 1), Vector2(6, 7)), skin.darkened(0.12))
-			kunye.draw_circle(pc + Vector2(0, -4), 9, skin)
-			if int(p.look.get("hair_style", 0)) != 5:
-				kunye.draw_arc(pc + Vector2(0, -4), 7.5, PI, TAU, 16, hair, 4.0, true)
-			kunye.draw_circle(pc + Vector2(-3, -5), 0.9, hair)
-			kunye.draw_circle(pc + Vector2(3, -5), 0.9, hair)
+			var portrait: Texture2D = _portrait_cache.get(_portrait_key(p))
+			if portrait != null:
+				kunye.draw_texture_rect(portrait, Rect2(pc - Vector2(17, 17), Vector2(34, 34)), false)
+			else:
+				var skin: Color = PlayerModel.SKINS[clampi(int(p.look.get("skin", 1)), 0, PlayerModel.SKINS.size() - 1)]
+				var hair: Color = PlayerModel.HAIR_COLORS[clampi(int(p.look.get("hair_color", 0)), 0, PlayerModel.HAIR_COLORS.size() - 1)]
+				kunye.draw_circle(pc, 17, Color(0.16, 0.22, 0.3))
+				kunye.draw_colored_polygon(PackedVector2Array([pc + Vector2(-15, 13), pc + Vector2(-12, 6), pc + Vector2(12, 6), pc + Vector2(15, 13)]), color)
+				kunye.draw_rect(Rect2(pc + Vector2(-3, 1), Vector2(6, 7)), skin.darkened(0.12))
+				kunye.draw_circle(pc + Vector2(0, -4), 9, skin)
+				if int(p.look.get("hair_style", 0)) != 5:
+					kunye.draw_arc(pc + Vector2(0, -4), 7.5, PI, TAU, 16, hair, 4.0, true)
+				kunye.draw_circle(pc + Vector2(-3, -5), 0.9, hair)
+				kunye.draw_circle(pc + Vector2(3, -5), 0.9, hair)
 		var nm := _soyad(p.pname).replace("i", "İ").to_upper()
 		var ad := "%d   %s" % [p.number, nm] if i == 0 else "%s   %d" % [nm, p.number]
 		var fs := 22 if w < 200.0 else 24

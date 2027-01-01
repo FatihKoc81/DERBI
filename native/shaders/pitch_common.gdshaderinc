@@ -31,6 +31,11 @@ vec3 cim_rengi(vec2 p, out float L, out vec4 na, out vec4 nb) {
 	float wheel = 1.0 - smoothstep(0.0, 0.025 + aa * 0.38, abs(reel - 0.32));
 	float grain = (nb.r - 0.5) * 0.11 + (nb.a - 0.5) * 0.10;
 	col *= mix(1.025, 0.91, uz) * (0.985 + 0.034 * cross_cut + grain - 0.019 * wheel);
+	// Subtle irregular blade orientation and moisture patch. Uses existing sampled noise.
+	float turf_patch = smoothstep(0.25, 0.77, na.r * 0.72 + na.g * 0.28);
+	vec3 turf_tint = mix(vec3(0.975, 1.005, 0.965), vec3(1.035, 1.015, 0.92), turf_patch);
+	col *= turf_tint * (0.982 + 0.036 * turf_patch);
+
 	// Alan kenarları projektörlerden daha az ışık alır.
 	col *= 1.0 - smoothstep(31.8, 39.5, abs(p.y)) * 0.115;
 	vec2 field = p / vec2(54.0, 35.0);

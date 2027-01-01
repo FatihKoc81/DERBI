@@ -1,0 +1,159 @@
+name: DERBI 97 visual validation (unsigned)
+on:
+  push:
+    branches: [chatgpt/derbi-gorunum]
+permissions:
+  contents: read
+jobs:
+  game-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - name: Godot 4.5.1 runtime
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          godot --headless --editor --path native --import 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' import.log
+      - name: Source and match tests
+        run: |
+          set -euo pipefail
+          for t in _validate_graphic97 _validate_visual97 _validate_match90 _match_scenarios _stride92; do
+            timeout 180 godot --headless --fixed-fps 60 --path native --script "res://scripts/$t.gd" 2>&1 | tee "$t.log"
+            ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:|^FAIL ' "$t.log"
+          done
+          timeout 30 godot --headless --path native --quit-after 40 2>&1 | tee entry.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' entry.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI97-engine-regressions
+          path: '*.log'
+          retention-days: 7
+  visual:
+    strategy:
+      fail-fast: false
+      matrix:
+        quality: [0, 1, 2]
+    env:
+      Q: ${{ matrix.quality }}
+      DERBI_MOBILE: 1
+      LIBGL_ALWAYS_SOFTWARE: 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 10, persist-credentials: false}
+      - name: Exact baseline and candidate
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          sudo apt-get update -q
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          python3 -m pip install pillow
+          git worktree add --detach "$RUNNER_TEMP/base" d3cff7e4c2124d8943dfc410bb0493793591d954
+          mkdir -p evidence/baseline evidence/candidate
+          cp tools/derbi90/visual97_review.gd native/scripts/_visual97_render.gd
+          cp tools/derbi90/visual97_review.gd "$RUNNER_TEMP/base/native/scripts/_visual97_render.gd"
+          for p in "$RUNNER_TEMP/base/native" "$PWD/native"; do
+            godot --headless --editor --path "$p" --import 2>&1 | tee -a evidence/import.log
+          done
+          ! grep -E 'SCRIPT ERROR|Parse Error' evidence/import.log
+      - name: Actual Godot/GLES software render; no fixed frame rate
+        run: |
+          set -euo pipefail
+          for state in baseline candidate; do
+            export SHOT_DIR="$PWD/evidence/$state"
+            p="$PWD/native"
+            if [ "$state" = baseline ]; then p="$RUNNER_TEMP/base/native"; fi
+            XDG_DATA_HOME="$RUNNER_TEMP/data-$state" timeout 600 xvfb-run -a --server-args="-screen 0 1440x648x24" godot --path "$p" --rendering-method gl_compatibility --resolution 1440x648 --disable-vsync --script res://scripts/_visual97_render.gd 2>&1 | tee "evidence/$state.log"
+            grep -F 'METRICS Q=' "evidence/$state.log"
+            ! grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error|FAIL capture' "evidence/$state.log"
+          done
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          from pathlib import Path
+          d=Path('evidence')
+          for scene in ['kickoff','play','near-tribune']:
+            a,b=(Image.open(d/x/(scene+'.png')).convert('RGB') for x in ['baseline','candidate'])
+            assert a.size==b.size and all(max(im.getextrema()[i][1]-im.getextrema()[i][0] for i in range(3))>30 for im in [a,b]), 'nonblank actual scene'
+            w,h=a.size
+            c=Image.new('RGB',(2*w,h+42),(15,23,33))
+            c.paste(a,(0,42));c.paste(b,(w,42))
+            draw=ImageDraw.Draw(c)
+            draw.text((14,12),'BEFORE / d3cff7e / actual Godot',fill='white')
+            draw.text((w+14,12),'AFTER / candidate / actual Godot',fill='white')
+            c.save(d/(scene+'-comparison.jpg'), quality=91)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI97-Q${{ matrix.quality }}-actual-render
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
+  android-unsigned:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v3
+        with: {packages: 'platform-tools platforms;android-36 platforms;android-35 build-tools;35.0.0'}
+      - name: Exact Android engine templates and config-free compile
+        run: |
+          set -euo pipefail
+          python3 fk_build_overlay/prepare_source.py derbi .
+          base=https://github.com/godotengine/godot/releases/download/4.5.1-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.5.1.stable" "$HOME/.config/godot" native/android/build out
+          unzip -jq "$RUNNER_TEMP/templates.tpz" 'templates/android_source.zip' -d "$HOME/.local/share/godot/export_templates/4.5.1.stable"
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_source.zip" -d native/android/build
+          printf '4.5.1.stable\n' > native/android/.build_version
+          touch native/android/build/.gdignore
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.tres"
+          sed -i -E 's/(compileSdk[[:space:]]*:[[:space:]]*)[0-9]+/\136/' native/android/build/config.gradle
+          echo "android.suppressUnsupportedCompileSdk=36" >> native/android/build/gradle.properties
+          FK_PLAY_PRESENCE_BUILD=1 FK_PLAY_PRESENCE_COMPILE_ONLY=1 python3 native/fk_play_presence/patch_generated.py derbi native/android/build
+          godot --headless --editor --path native --import 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' import.log
+          godot --headless --path native --export-release "Android Play" "$PWD/out/DERBI-97-UNSIGNED-NOT-FOR-PLAY.aab" 2>&1 | tee build.log
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          A=out/DERBI-97-UNSIGNED-NOT-FOR-PLAY.aab
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$A"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$A" > out/manifest.xml
+          python3 - <<'PY'
+          import zipfile,xml.etree.ElementTree as E,re,os
+          file='out/DERBI-97-UNSIGNED-NOT-FOR-PLAY.aab'
+          r=E.parse('out/manifest.xml').getroot();a='{http://schemas.android.com/apk/res/android}';v=r.find('uses-sdk')
+          assert (r.get('package'),r.get(a+'versionCode'),r.get(a+'versionName'),v.get(a+'minSdkVersion'),v.get(a+'targetSdkVersion'))==('com.derbi.mobile','97','3.45.0','24','36')
+          assert r.find('application').get(a+'debuggable')!='true'
+          p=[e.get(a+'name') for e in r.findall('uses-permission')]
+          assert 'android.permission.REQUEST_INSTALL_PACKAGES' not in p and 'android.permission.INTERNET' in p
+          with zipfile.ZipFile(file) as z:
+           assert not any('fk-play-presence.json' in n for n in z.namelist())
+           assert not any(re.fullmatch(r'META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))',n,re.I) for n in z.namelist())
+          print('PASS exact package/version/SDK unsigned, bytes=',os.path.getsize(file))
+          open('out/size.txt','w').write(str(os.path.getsize(file))+' bytes\n')
+          PY
+          sha256sum "$A" > out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI97-unsigned-not-for-play
+          path: |
+            out/
+            import.log
+            build.log
+          retention-days: 7
