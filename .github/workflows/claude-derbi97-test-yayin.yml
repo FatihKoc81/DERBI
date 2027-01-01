@@ -1,0 +1,47 @@
+name: DERBİ 3.45.0 (97) Test APK ön sürüm olarak yayınla (Play yok)
+on:
+  push:
+    branches: [claude/derbi-97-test-yayin]
+    paths: ['.github/workflows/claude-derbi97-test-yayin.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  yayin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DERBI-3.45.0-Test-apk
+          run-id: 53179084559
+          github-token: ${{ github.token }}
+          path: art
+      - uses: android-actions/setup-android@v3
+        with: {packages: 'build-tools;36.0.0'}
+      - name: Paketi, sürümü ve Test sertifikasını doğrula
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/${{ github.repository }}/actions/runs/53179084559 --jq .conclusion)" = success
+          test "$(gh api repos/${{ github.repository }}/actions/runs/53179084559 --jq .head_sha)" = 87e5c2606190ef471ca7b20b1e1b91996b525004
+          mapfile -t A < <(find art -type f -name '*.apk')
+          test "${#A[@]}" = 1
+          cp "${A[0]}" DERBI-3.45.0-Test.apk
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/aapt" dump badging DERBI-3.45.0-Test.apk | head -1 | tee badging.txt
+          grep -F "package: name='com.derbi.mobile.test' versionCode='97' versionName='3.45.0'" badging.txt
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk -o old.apk
+          echo '9be27e8f2504ebf167ccf76d64623c5ff1fd2f2ca18e776d0753bf7bacdcd396  old.apk' | sha256sum -c
+          "$BT/apksigner" verify --print-certs DERBI-3.45.0-Test.apk | grep 'SHA-256 digest' | tee new-cert.txt
+          "$BT/apksigner" verify --print-certs old.apk | grep 'SHA-256 digest' | tee old-cert.txt
+          test -s new-cert.txt
+          cmp new-cert.txt old-cert.txt
+          sha256sum DERBI-3.45.0-Test.apk | tee SHA256.txt
+      - name: Ön sürüm (en son yayın olarak işaretlenmez)
+        env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          set -euo pipefail
+          S=$(cut -d' ' -f1 SHA256.txt)
+          gh release create derbi-test-3.45.0-v97 DERBI-3.45.0-Test.apk --repo ${{ github.repository }} --prerelease --latest=false --target 87e5c2606190ef471ca7b20b1e1b91996b525004 \
+            --title "DERBİ Test 3.45.0 (97)" --notes "Yalnız test. com.derbi.mobile.test 97/3.45.0, mevcut DERBİ Test sertifikası (92 ile aynı), 92 üstüne kurulur. Grafik dalı chatgpt/derbi-gorunum 621611d. Sanal telefonda DÜŞÜK/ORTA/YÜKSEK kalitede oynandı, çökme yok; gerçek telefonda denenmedi. Play'e dokunulmadı. SHA-256: $S"
