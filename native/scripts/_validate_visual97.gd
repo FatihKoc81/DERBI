@@ -27,6 +27,15 @@ func _run() -> void:
 		check(part.mesh == p.model.near_inst.mesh and part.material_override != p.model.near_inst.material_override, "same real mesh isolated materials")
 		check(p.model.skel.get_bone_pose(PlayerModel.B_HEAD).is_equal_approx(before), "live player pose remains identical")
 		sk.free()
+	# Trigger the real pass-completion route (no mock/comment invented).
+	m.state = "play"
+	m.commentary_cd = 0.0
+	m.last_touch = m.teams[0][5]
+	m.pass_target = p
+	m.holder = null
+	m._gain(p)
+	check(m.hud._bubble_subject == p and m.hud.context_bubble.text == "İyi pas!", "actual pass event anchors short commentary to receiver")
+	check(m.stats.completed[0] == 1 and m.holder == p, "pass outcome unchanged by callout")
 	var st = m.stadium_st
 	check(st.has("crowd_volume") and st.crowd_volume_count == 17, "LOW only 17 3D technical-area people")
 	check(st.fans > 2000, "LOW full atlas crowd retained")

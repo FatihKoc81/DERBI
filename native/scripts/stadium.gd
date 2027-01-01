@@ -221,7 +221,7 @@ static func _environment(root: Node3D, q: int, out: Dictionary) -> void:
 	var sun := DirectionalLight3D.new()
 	var fill := DirectionalLight3D.new()
 	# 3.34: günün her saatinde aynı yönden tek ana ışık (sağ arkadan); gölgeler sola ve biraz öne düşer
-	sun.rotation_degrees = Vector3([-40.0, -34.0, -40.0][t], 118.0, 0)
+	sun.rotation_degrees = Vector3([-55.0, -43.0, -52.0][t], 118.0, 0)
 	sun.light_color = [Color(1.0, 0.97, 0.9), Color(1.0, 0.9, 0.78), Color(0.98, 0.99, 1.0)][t]
 	sun.light_energy = [1.31, 1.26, 1.26][t] * (0.85 if rain else 1.0)
 	fill.rotation_degrees = Vector3(-32, -20, 0)
@@ -262,10 +262,10 @@ static func saha_renk(mat: ShaderMaterial) -> void:
 	mat.set_shader_parameter("saha", load("res://assets/saha/saha.png"))
 	mat.set_shader_parameter("flood", [0.0, 0.46, 1.0][t])
 	var k := 0.84 if rain else 1.0
-	mat.set_shader_parameter("acik", ([Color(0.376, 0.592, 0.286), Color(0.353, 0.563, 0.249), Color(0.301, 0.552, 0.288)][t] as Color) * k)
-	mat.set_shader_parameter("koyu", ([Color(0.289, 0.504, 0.225), Color(0.269, 0.475, 0.204), Color(0.222, 0.466, 0.232)][t] as Color) * k)
+	mat.set_shader_parameter("acik", ([Color(0.36, 0.493, 0.174), Color(0.337, 0.51, 0.179), Color(0.29, 0.50, 0.215)][t] as Color) * k)
+	mat.set_shader_parameter("koyu", ([Color(0.263, 0.407, 0.127), Color(0.25, 0.421, 0.139), Color(0.218, 0.421, 0.171)][t] as Color) * k)
 	mat.set_shader_parameter("koyuluk", koyult(0.5))      # yalnız oyuncu gölgesi okur
-	mat.set_shader_parameter("dis", ([Color(0.28, 0.50, 0.24), Color(0.28, 0.44, 0.20), Color(0.17, 0.39, 0.21)][t] as Color) * k)
+	mat.set_shader_parameter("dis", ([Color(0.265, 0.465, 0.18), Color(0.255, 0.425, 0.175), Color(0.17, 0.38, 0.182)][t] as Color) * k)
 
 static func _goal(root: Node3D, side: float) -> ShaderMaterial:
 	var white := _m(Color(0.97, 0.97, 0.97), 0.25, 0.15)

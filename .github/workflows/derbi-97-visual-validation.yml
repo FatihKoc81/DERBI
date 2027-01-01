@@ -62,9 +62,18 @@ jobs:
           cp tools/derbi90/visual97_review.gd native/scripts/_visual97_render.gd
           cp tools/derbi90/visual97_review.gd "$RUNNER_TEMP/base/native/scripts/_visual97_render.gd"
           for p in "$RUNNER_TEMP/base/native" "$PWD/native"; do
-            godot --headless --editor --path "$p" --import 2>&1 | tee -a evidence/import.log
+            # Godot 4.5.1 has an intermittent engine import-thread crash on font assets.
+            # One clean retry of the same disposable checkout; preserve first attempt log.
+            name=base
+            if [ "$p" = "$PWD/native" ]; then name=candidate; fi
+            if ! godot --headless --editor --path "$p" --import --rendering-method gl_compatibility > "evidence/import-$name-first.log" 2>&1; then
+              cat "evidence/import-$name-first.log"
+              godot --headless --editor --path "$p" --import --rendering-method gl_compatibility 2>&1 | tee "evidence/import-$name-retry.log"
+              ! grep -E 'SCRIPT ERROR|Parse Error' "evidence/import-$name-retry.log"
+            else
+              ! grep -E 'SCRIPT ERROR|Parse Error' "evidence/import-$name-first.log"
+            fi
           done
-          ! grep -E 'SCRIPT ERROR|Parse Error' evidence/import.log
       - name: Actual Godot/GLES software render; no fixed frame rate
         run: |
           set -euo pipefail
@@ -72,7 +81,7 @@ jobs:
             export SHOT_DIR="$PWD/evidence/$state"
             p="$PWD/native"
             if [ "$state" = baseline ]; then p="$RUNNER_TEMP/base/native"; fi
-            XDG_DATA_HOME="$RUNNER_TEMP/data-$state" timeout 600 xvfb-run -a --server-args="-screen 0 1440x648x24" godot --path "$p" --rendering-method gl_compatibility --resolution 1440x648 --disable-vsync --script res://scripts/_visual97_render.gd 2>&1 | tee "evidence/$state.log"
+            XDG_DATA_HOME="$RUNNER_TEMP/data-$state" timeout 600 xvfb-run -a --server-args="-screen 0 1280x720x24" godot --path "$p" --rendering-method gl_compatibility --resolution 1280x720 --disable-vsync --script res://scripts/_visual97_render.gd 2>&1 | tee "evidence/$state.log"
             grep -F 'METRICS Q=' "evidence/$state.log"
             ! grep -E 'SCRIPT ERROR|SHADER ERROR|Parse Error|FAIL capture' "evidence/$state.log"
           done
@@ -80,7 +89,7 @@ jobs:
           from PIL import Image, ImageDraw
           from pathlib import Path
           d=Path('evidence')
-          for scene in ['kickoff','play','near-tribune']:
+          for scene in ['kickoff','play','pass-callout','near-tribune']:
             a,b=(Image.open(d/x/(scene+'.png')).convert('RGB') for x in ['baseline','candidate'])
             assert a.size==b.size and all(max(im.getextrema()[i][1]-im.getextrema()[i][0] for i in range(3))>30 for im in [a,b]), 'nonblank actual scene'
             w,h=a.size

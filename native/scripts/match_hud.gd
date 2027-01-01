@@ -13,6 +13,9 @@ var banner_lbl: Label
 var banner_t := 0.0
 var say_lbl: Label
 var say_t := 0.0
+var context_bubble: Label
+var _bubble_subject: Footballer
+var _bubble_t := 0.0
 var power_bar: ProgressBar
 var radar: Control
 var replay_lbl: Label
@@ -193,6 +196,18 @@ func setup(home: Dictionary, away: Dictionary) -> void:
 	say_lbl.add_theme_stylebox_override("normal", ssb)
 	say_lbl.add_theme_constant_override("outline_size", 4)
 	say_lbl.visible = false
+	# Short, event-linked callout. Uses an original cream/navy style; HUD/TTS remains intact.
+	context_bubble = _label(root, "", 25, Color(0.07, 0.11, 0.13))
+	context_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	context_bubble.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	context_bubble.add_theme_constant_override("outline_size", 0)
+	var bubble_style := _sb(Color(0.92, 0.94, 0.86, 0.93), 13, Color(0.10, 0.19, 0.18, 0.9), 2)
+	bubble_style.content_margin_left = 13
+	bubble_style.content_margin_right = 13
+	bubble_style.content_margin_top = 4
+	bubble_style.content_margin_bottom = 4
+	context_bubble.add_theme_stylebox_override("normal", bubble_style)
+	context_bubble.visible = false
 	# Güç çubuğu (alt orta)
 	power_bar = _bar(root, Color(1.0, 0.55, 0.1))
 	power_bar.anchor_left = 0.4
@@ -657,11 +672,17 @@ func goal_banner(team_short: String, scorer: String, minute: int) -> void:
 	banner_lbl.offset_bottom = banner_lbl.offset_top + 160.0
 	banner_lbl.pivot_offset = Vector2.ZERO
 
-func say(text: String, important := false) -> void:
+func say(text: String, important := false, subject: Footballer = null, short_text := "") -> void:
 	say_lbl.text = text
 	say_lbl.visible = text != "" and match_node.GS.yorum_yazi
 	_center_lbl(say_lbl)
 	say_t = 3.0
+	_bubble_subject = subject
+	_bubble_t = 2.6 if is_instance_valid(subject) and not short_text.is_empty() and not important else 0.0
+	if context_bubble:
+		context_bubble.text = short_text
+		context_bubble.reset_size()
+		_update_context_bubble(0.0)
 	# Sesli yorum: cihazın Türkçe TTS sesi; önemli anlar (gol, kart, devre) konuşmayı keser
 	if _tts_voice != "" and not get_tree().paused:
 		if important or not DisplayServer.tts_is_speaking():
@@ -697,7 +718,7 @@ func cine(on: bool) -> void:
 	radar.visible = not on and so_panel == null and match_node.GS.radar
 	if on:
 		_release_touch()
-		for c in [touch_root, tag, guc, power_bar, kunye, passing_mark, sayac, added_lbl, extra_lbl, duo_tag]:
+		for c in [touch_root, tag, guc, power_bar, kunye, passing_mark, sayac, added_lbl, extra_lbl, duo_tag, context_bubble]:
 			if c: c.visible = false
 	else:
 		extra_lbl.visible = true
@@ -830,8 +851,32 @@ func _update_tag(m, c: Footballer) -> void:
 	if bekle:
 		sayac.queue_redraw()
 
+func _update_context_bubble(delta: float) -> void:
+	if context_bubble == null: return
+	_bubble_t = maxf(0.0, _bubble_t - delta)
+	var show := false
+	if _bubble_t > 0.0 and is_instance_valid(_bubble_subject) and not _bubble_subject.sent_off and match_node != null and match_node.state == "play" and not _cine and match_node.GS.yorum_yazi and match_node.camera != null:
+		var pt := _ekran(match_node.camera, _bubble_subject.position + Vector3.UP * (2.45 * _bubble_subject.model.scale.y))
+		var size := context_bubble.get_combined_minimum_size()
+		# Projection can run off-screen. Fall back to top commentary rather than lie about an actor.
+		if pt != Vector2.INF and Rect2(Vector2(52, 160), root.size - Vector2(104, 320 if touch_root.visible else 246)).has_point(pt):
+			var offset := Vector2(32, -size.y-16)
+			if _bubble_subject == match_node.controlled: offset.y -= 36.0
+			var pos := pt + offset
+			context_bubble.position = Vector2(clampf(pos.x, 18.0, maxf(18.0, root.size.x-size.x-18.0)), maxf(124.0, pos.y))
+			context_bubble.size = size
+			context_bubble.modulate.a = clampf(_bubble_t * 3.0, 0.0, 1.0)
+			show = true
+	context_bubble.visible = show
+	# Keep the original commentary when the speaker is outside the usable screen.
+	if show:
+		say_lbl.visible = false
+	elif _bubble_t > 0.0 and say_t > 0.0 and not _cine and match_node != null and match_node.GS.yorum_yazi:
+		say_lbl.visible = true
+
 func _process(delta: float) -> void:
 	_duo_connection_ui()
+	_update_context_bubble(delta)
 	if banner_t > 0.0:
 		banner_t -= delta
 		banner_lbl.modulate.a = clampf(banner_t * 3.0, 0.0, 1.0)

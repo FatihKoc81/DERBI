@@ -42,10 +42,16 @@ func _run() -> void:
 	m.game_time = 1245.0
 	m.hud.banner_t = 0.01
 	m.hud.say_t = 0.01
+	m.commentary_cd = 0.0
 	var p = m.teams[0][6]
 	m.ball.position = p.position + Vector3(0.4, 0.14, 0)
+	# Deterministically complete a real pass to the receiver; same production event path.
+	m.holder = null
+	m.last_touch = m.teams[0][5]
+	m.pass_target = p
 	m._gain(p)
 	m._set_controlled(p)
+	await _capture("pass-callout")
 	Input.action_press("move_right")
 	for i in 22: await physics_frame
 	Input.action_release("move_right")

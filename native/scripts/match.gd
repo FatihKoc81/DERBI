@@ -184,7 +184,7 @@ func _ready() -> void:
 	PlayerModel.golge_ac = true
 	stadium_st = Stadium.build(self, GS.quality)
 	Stadium.saha_renk(PlayerModel.golge_mat())
-	PlayerModel.golge_mat().set_shader_parameter("koyuluk", [0.5, 0.54, 0.6][clampi(GS.time_of_day, 0, 2)])
+	PlayerModel.golge_mat().set_shader_parameter("koyuluk", [0.64, 0.58, 0.65][clampi(GS.time_of_day, 0, 2)])
 	PlayerModel.golge_mat().set_shader_parameter("boy", [1.0, 1.0, 0.6][clampi(GS.time_of_day, 0, 2)])
 	var gy: Vector3 = stadium_st.sun.global_basis.z
 	Ball.gunes = -Vector2(gy.x, gy.z) / maxf(gy.y, 0.2)
@@ -2175,7 +2175,7 @@ func _cross_seat(p: Footballer, stick: Vector3, nokta := Vector3.INF) -> void:
 	_kick(p, fz[0], "cross", fz[1])
 	if _human_side(p.team) and best:
 		_set_controlled(best)
-	commentary("Ceza sahasına orta!")
+	commentary("Ceza sahasına orta!", false, p, "Orta geldi!")
 
 func _shoot(p: Footballer, power: float, stick: Vector3, finesse: bool, human_mul: float) -> void:
 	var g := opp_goal(p.team)
@@ -2445,7 +2445,7 @@ func _header_seat(p: Footballer) -> void:
 		shot_team = p.team
 		keeper_plan.clear()
 		_kick(p, v, "shot")
-		commentary("Kafa vuruşu!")
+		commentary("Kafa vuruşu!", false, p, "Kafa vuruşu!")
 	else:
 		var fwd := Vector3(dir_of(p.team), 0, -p.position.z * 0.02).normalized()
 		_kick(p, fwd * 14.0 + Vector3.UP * 5.0, "pass")
@@ -2961,7 +2961,7 @@ func _gain_seat(p: Footballer) -> void:
 			last_touch.ms.pas_ok += 1
 			stats.completed[p.team] += 1
 			if _human_side(p.team):
-				commentary("İyi pas!")
+				commentary("İyi pas!", false, p, "İyi pas!")
 		p.assist_from = last_touch
 		p.assist_t = game_time
 	elif last_touch != null and last_touch.team != p.team:
@@ -3000,7 +3000,7 @@ func _gain_seat(p: Footballer) -> void:
 				_cross(p, input_dir)
 			else:
 				_human_pass(act, input_dir)
-			commentary("Tek dokunuş!")
+			commentary("Tek dokunuş!", false, p, "Tek dokunuş!")
 			return
 	if p.role == "GK" and _in_own_box(p, ball.position):
 		keeper_hold = 1.6
@@ -3857,7 +3857,7 @@ func _keeper_save(k: Footballer, catch: bool) -> void:
 		keeper_hold = 1.4
 		ball.vel = Vector3.ZERO
 		hud.banner("KALECİ YAKALADI", 1.0)
-		commentary("%s topu kontrol etti." % _surname(k))
+		commentary("%s topu kontrol etti." % _surname(k), false, k, "Top kalecide!")
 	else:
 		var d := dir_of(k.team)
 		holder = null
@@ -3883,7 +3883,7 @@ func _keeper_save(k: Footballer, catch: bool) -> void:
 		last_kicker = k
 		hud.banner("NE KURTARIŞ!", 1.2)
 		var kn := _surname(k)
-		commentary(["Kaleci %s uzandı ve çeldi!" % kn, "Müthiş kurtarış! %s ayakta." % kn, "%s gole izin vermedi!" % kn][rng.randi() % 3])
+		commentary(["Kaleci %s uzandı ve çeldi!" % kn, "Müthiş kurtarış! %s ayakta." % kn, "%s gole izin vermedi!" % kn][rng.randi() % 3], false, k, "Ne kurtarış!")
 	sfx.set_excitement(0.8)
 	sfx.play("soft", -4)
 	if _human_side(k.team):
@@ -5682,8 +5682,10 @@ func _camera(delta: float) -> void:
 		var at_box := smoothstep(21.0, 41.0, absf(cam_focus.x))
 		var fast_ball := smoothstep(9.0, 22.0, flat(ball.vel).length()) if not holder else 0.0
 		var ax := clampf(cam_focus.x + signf(cam_focus.x) * at_box * 2.15, -YAY_X - 3.5, YAY_X + 3.5)
-		var aimt := Vector3(ax, 0.0, 0.8 + 0.36 * hz + 6.8 * near_line)
-		var fovt := 18.4 - 0.45 * at_box + 1.3 * edge + 1.2 * near_line + 2.0 * fast_ball
+		# Keep the far terrace visible in the upper broadcast band; near touchline still
+		# tracks the ball and the existing safety FOV may widen the frame.
+		var aimt := Vector3(ax, lerpf(3.7, 1.6, near_line), 0.8 + 0.36 * hz + 6.8 * near_line)
+		var fovt := 20.7 - 0.45 * at_box + 1.3 * edge + 1.2 * near_line + 2.0 * fast_ball
 		if state == "goal": fovt = YAY_FOV - 3.5
 		if snap or cam_yay == Vector3.INF:
 			cam_yay = aimt
@@ -5756,11 +5758,11 @@ func _referee_update(delta: float) -> void:
 		y.turn_toward(ic if absf(y.vel.x) < 3.2 else Vector3(signf(y.vel.x), 0, ic.z * 0.5), 7.0, delta)
 		y.tick(delta)
 
-func commentary(text: String, important := false) -> void:
+func commentary(text: String, important := false, subject: Footballer = null, short_text := "") -> void:
 	if hud == null or (commentary_cd > 0.0 and not important):
 		return
 	commentary_cd = 2.2
-	hud.say(text, important)
+	hud.say(text, important, subject, short_text)
 
 func _surname(p: Footballer) -> String:
 	if p == null:
