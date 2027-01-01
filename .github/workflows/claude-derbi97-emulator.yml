@@ -1,0 +1,94 @@
+name: Claude DERBI 97 emulator play test (test build, no Play)
+on:
+  push:
+    branches: [claude/derbi-97-deneme]
+    paths: ['.github/workflows/claude-derbi97-emulator.yml', '.github/claude/**']
+permissions:
+  contents: write
+concurrency:
+  group: claude-derbi97-emulator
+  cancel-in-progress: true
+jobs:
+  build-and-play:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.5.1
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y imagemagick python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+      - name: Build test APK with a throwaway CI debug key (not the user's Test or Play key)
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.android
+          keytool -genkeypair -v -keystore ~/.android/derbi-debug.keystore -alias derbidebug -keyalg RSA -keysize 2048 -validity 30 \
+            -storepass derbi-ci-debug -keypass derbi-ci-debug -dname "CN=DERBI CI Debug,O=FK GAME Test"
+          DERBI_EXPECT_PACKAGE=com.derbi.mobile.test GODOT_BIN=godot bash native/build_android.sh 2>&1 | tee build.log
+          cp DERBI-Android.apk DERBI-97-test-debug.apk
+          stat -c '%s' DERBI-97-test-debug.apk | tee apk-size.txt
+          sha256sum DERBI-97-test-debug.apk | tee apk-sha256.txt
+          git rev-parse HEAD | tee built-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-97-test-debug-apk
+          path: |
+            DERBI-97-test-debug.apk
+            apk-sha256.txt
+            apk-size.txt
+            built-commit.txt
+          retention-days: 7
+      - name: Enable KVM and software GL display
+        run: |
+          Xvfb :99 -screen 0 2400x1080x24 +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
+          sleep 2
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install, open and play on Android emulator
+        id: play
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash .github/claude/play97.sh
+      - name: Push evidence pictures to claude/derbi-97-kanit
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p kanit
+          cp -f evidence/*.jpg evidence/*.txt kanit/ 2>/dev/null || true
+          cp -f apk-size.txt apk-sha256.txt built-commit.txt kanit/ 2>/dev/null || true
+          echo "run=${GITHUB_RUN_ID} play=${{ steps.play.outcome }}" > kanit/run.txt
+          cd kanit
+          git init -q
+          git config user.name "claude-ci"
+          git config user.email "claude-ci@users.noreply.github.com"
+          git checkout -q -b claude/derbi-97-kanit
+          git add -A
+          git commit -qm "DERBI 97 emulator evidence run ${GITHUB_RUN_ID}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" claude/derbi-97-kanit
+      - name: Fail if play failed
+        if: steps.play.outcome != 'success'
+        run: exit 1
