@@ -1,0 +1,60 @@
+name: Controller 1.0.6 TV profile, health warning and test screen
+on:
+  push:
+    branches: [claude/controller-106-tv-profil]
+    paths: [.github/workflows/controller-v106-native.yml, diagnostics/controller/**]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 31, target: android-tv, arch: x86, profile: tv_1080p, physical: 0}
+          - {api: 32, target: google_apis, arch: x86_64, profile: pixel_5, physical: 1}
+    env:
+      PHYSICAL: ${{ matrix.physical }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: fc261b57f1225fa907ee7a47587790dc77e587fb
+          path: prior-controller-checkout
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Android SDK and KVM
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;34.0.0' 'platforms;android-36'
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Reconstruct exact bundle and ephemeral test APK
+        run: bash diagnostics/controller/qa/build.sh
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: cd diagnostics/controller && python3 qa/verify.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: controller-v106-evidence-${{ matrix.api }}-${{ matrix.target }}
+          path: diagnostics/controller/mapper-evidence/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: controller-v106-unsigned-aab-${{ matrix.api }}
+          path: |
+            diagnostics/controller/qa/current/app.aab
+            diagnostics/controller/qa/current/app.aab.sha256
+
