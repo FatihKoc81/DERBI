@@ -1,0 +1,110 @@
+name: Claude DERBI 97 Test APK (existing Test key), 92 upgrade and 3 graphics levels on emulator, no Play
+on:
+  push:
+    branches: [claude/derbi-97-621611d]
+    paths: ['.github/workflows/claude-derbi97-emulator.yml', '.github/claude/**']
+permissions:
+  contents: write
+concurrency:
+  group: claude-derbi97-emulator
+  cancel-in-progress: true
+jobs:
+  build-and-play:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot 4.5.1
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot-bin"
+          sudo ln -sf "$RUNNER_TEMP/godot-bin/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: 11076708
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y imagemagick python3-pil xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+      - name: Restore existing DERBI Test key only (never generate or save)
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
+          fail-on-cache-miss: true
+      - name: Build DERBI Test APK with the existing Test key and check certificate
+        run: |
+          set -euo pipefail
+          test -s ~/.android/derbi-test/derbi-test.p12
+          test -s ~/.android/derbi-test/pass
+          echo "::add-mask::$(cat ~/.android/derbi-test/pass)"
+          export DERBI_KEYSTORE=~/.android/derbi-test/derbi-test.p12 DERBI_KEY_ALIAS=derbitest
+          export DERBI_KEY_PASS_FILE=~/.android/derbi-test/pass DERBI_EXPECT_PACKAGE=com.derbi.mobile.test
+          GODOT_BIN=godot bash native/build_android.sh 2>&1 | tee build.log
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
+          "$signer" verify --print-certs DERBI-Android.apk | tee cert.txt
+          grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0" cert.txt
+          rm -rf ~/.android/derbi-test
+          cp DERBI-Android.apk DERBI-97-test-debug.apk
+          cp DERBI-Android.apk DERBI-3.45.0-Test.apk
+          stat -c '%s' DERBI-97-test-debug.apk | tee apk-size.txt
+          sha256sum DERBI-3.45.0-Test.apk | tee apk-sha256.txt
+          git rev-parse HEAD | tee built-commit.txt
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk -o DERBI-92.apk
+          "$signer" verify --print-certs DERBI-92.apk | grep -Fi "SHA-256 digest: c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-3.45.0-Test-apk
+          path: |
+            DERBI-3.45.0-Test.apk
+            cert.txt
+            apk-sha256.txt
+            apk-size.txt
+            built-commit.txt
+          retention-days: 7
+      - name: Enable KVM and software GL display
+        run: |
+          Xvfb :99 -screen 0 2400x1080x24 +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
+          sleep 2
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install, open and play on Android emulator
+        id: play
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash .github/claude/play97.sh
+      - name: Push evidence pictures to claude/derbi-97-kanit-621611d
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p kanit
+          cp -f evidence/*.jpg evidence/*.txt kanit/ 2>/dev/null || true
+          cp -f apk-size.txt apk-sha256.txt built-commit.txt kanit/ 2>/dev/null || true
+          echo "run=${GITHUB_RUN_ID} play=${{ steps.play.outcome }}" > kanit/run.txt
+          cd kanit
+          git init -q
+          git config user.name "claude-ci"
+          git config user.email "claude-ci@users.noreply.github.com"
+          git checkout -q -b claude/derbi-97-kanit-621611d
+          git add -A
+          git commit -qm "DERBI 97 emulator evidence run ${GITHUB_RUN_ID}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" claude/derbi-97-kanit-621611d
+      - name: Fail if play failed
+        if: steps.play.outcome != 'success'
+        run: exit 1
