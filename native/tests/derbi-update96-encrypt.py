@@ -5,7 +5,7 @@ from os import urandom
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-source=Path("out/DERBI-3.44.3-Play97-SIGNED.aab")
+source=Path("out/DERBI-3.44.4-Play98-SIGNED.aab")
 target=Path(str(source)+".aesgcm")
 assert source.is_file() and not target.exists()
 pub=serialization.load_pem_public_key(Path("native/tests/derbi-update96-transport-public.pem").read_bytes())
