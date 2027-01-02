@@ -1,0 +1,131 @@
+name: DERBI 3.46.0 menu verification (unsigned APK)
+on:
+  push:
+    branches: [astra/derbi-menu-yeni]
+permissions:
+  contents: read
+jobs:
+  menu-visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    env:
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 10, persist-credentials: false}
+      - name: Godot and real desktop rendering tools
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://github.com/godotengine/godot/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          sudo apt-get update -q
+          sudo apt-get install -y xvfb libgl1-mesa-dri python3-pil
+          git worktree add --detach "$RUNNER_TEMP/base" 621611dd83827de436f8a6beaccc2d22af42cdd6
+          mkdir -p evidence
+          for p in "$RUNNER_TEMP/base/native" "$PWD/native"; do
+            cp tools/derbi_menu_capture.gd "$p/scripts/_derbi_menu_capture.gd"
+            suffix=base; [ "$p" != "$PWD/native" ] || suffix=new
+            if ! godot --headless --editor --path "$p" --import --rendering-method gl_compatibility > "evidence/import-$suffix.log" 2>&1; then
+              godot --headless --editor --path "$p" --import --rendering-method gl_compatibility > "evidence/import-$suffix-retry.log" 2>&1
+              ! grep -E 'SCRIPT ERROR|Parse Error' "evidence/import-$suffix-retry.log"
+            else
+              ! grep -E 'SCRIPT ERROR|Parse Error' "evidence/import-$suffix.log"
+            fi
+          done
+      - name: Actual engine-rendered phone and TV aspect ratios, directional focus and routes
+        run: |
+          set -euo pipefail
+          for ratio in 1600x720 1600x900; do
+            for state in before after; do
+              p="$PWD/native"; c=1
+              if [ "$state" = before ]; then p="$RUNNER_TEMP/base/native"; c=0; fi
+              export DERBI_MENU_CAPTURE=1 DERBI_MENU_CANDIDATE="$c" DERBI_MENU_EVIDENCE="$PWD/evidence/$state-$ratio.png"
+              XDG_DATA_HOME="$RUNNER_TEMP/test-data-$state-$ratio" timeout 180 xvfb-run -a --server-args="-screen 0 ${ratio}x24" godot --path "$p" --rendering-method gl_compatibility --resolution "$ratio" --script res://scripts/_derbi_menu_capture.gd >"evidence/$state-$ratio.log" 2>&1 || { cat "evidence/$state-$ratio.log"; exit 1; }
+              cat "evidence/$state-$ratio.log"
+              ! grep -E 'MENU FAIL|SCRIPT ERROR|Parse Error' "evidence/$state-$ratio.log"
+            done
+          done
+          python3 - <<'PY'
+          from PIL import Image,ImageDraw
+          from pathlib import Path
+          d=Path('evidence')
+          for ratio in ['1600x720','1600x900']:
+            a,b=(Image.open(d/f'{s}-{ratio}.png').convert('RGB') for s in ['before','after'])
+            assert a.size==b.size and a.size==tuple(int(n) for n in ratio.split('x'))
+            w,h=a.size
+            c=Image.new('RGB',(w*2,h+40),(8,17,29)); c.paste(a,(0,40));c.paste(b,(w,40))
+            t=ImageDraw.Draw(c);t.text((16,12),'BEFORE / 3.45.0 / actual Godot desktop render',fill='white');t.text((w+16,12),'AFTER / 3.46.0 / actual Godot desktop render',fill='white');c.save(d/f'comparison-{ratio}.jpg',quality=92)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-346-menu-before-after
+          path: evidence/
+          retention-days: 14
+  android-unsigned:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v3
+        with: {packages: 'platform-tools platforms;android-36 platforms;android-35 build-tools;35.0.0'}
+      - name: Unsigned test APK (separate test package; no signing keys or secrets)
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot/releases/download/4.5.1-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          tdir="$HOME/.local/share/godot/export_templates/4.5.1.stable"
+          mkdir -p "$tdir" "$HOME/.config/godot" native/android/build out
+          unzip -jq "$RUNNER_TEMP/templates.tpz" 'templates/android_*' -d "$tdir"
+          printf '4.5.1.stable\n' > "$tdir/version.txt"
+          unzip -oq "$tdir/android_source.zip" -d native/android/build
+          printf '4.5.1.stable\n' > native/android/.build_version
+          touch native/android/build/.gdignore
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.tres"
+          # The original test APK's TV key-router and compatibility renderer hooks.
+          cp native/android_tv/GamepadKeyRouter.java native/android_tv/TvRendererPolicy.java native/android/build/src/com/godot/game/
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('native/android/build/src/com/godot/game/GodotApp.java');s=p.read_text()
+          assert 'public void onCreate(Bundle savedInstanceState) {' in s
+          s=s.replace('public void onCreate(Bundle savedInstanceState) {','public void onCreate(Bundle savedInstanceState) {\n        TvRendererPolicy.apply(this);',1)
+          i=s.rfind('}');s=s[:i]+'''\n    @Override\n    public boolean dispatchKeyEvent(android.view.KeyEvent event) {\n        if (GamepadKeyRouter.route(getGodot(), event, false)) return true;\n        return super.dispatchKeyEvent(event);\n    }\n'''+s[i:];p.write_text(s)
+          p=Path('native/export_presets.cfg');s=p.read_text().replace('package/signed=true','package/signed=false',1);p.write_text(s)
+          PY
+          python3 native/prepare_tv_manifest.py base native/android/build/AndroidManifest.xml
+          mkdir -p native/android/build/res/drawable-xhdpi
+          convert -size 320x180 gradient:'#112242-#030811' \( native/assets/logo_cut.png -resize 160x160 \) -gravity center -compose over -composite "PNG32:native/android/build/res/drawable-xhdpi/derbi_tv_banner.png"
+          cp native/prepare_tv_manifest.py native/android/build/derbi-tv-manifest.py
+          mv native/android/build/gradlew native/android/build/gradlew.godot
+          cat > native/android/build/gradlew <<'WRAP'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          BDIR="$(cd "$(dirname "$0")" && pwd)"
+          python3 "$BDIR/derbi-tv-manifest.py" generated "$BDIR/src/release/AndroidManifest.xml"
+          exec "$BDIR/gradlew.godot" "$@"
+          WRAP
+          chmod +x native/android/build/gradlew native/android/build/gradlew.godot
+          sed -i -E 's/(compileSdk[[:space:]]*:[[:space:]]*)[0-9]+/\136/' native/android/build/config.gradle
+          echo android.suppressUnsupportedCompileSdk=36 >> native/android/build/gradle.properties
+          godot --headless --editor --path native --import 2>&1 | tee out/import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' out/import.log
+          godot --headless --path native --export-release Android "$PWD/out/DERBI-3.46.0-98-UNSIGNED.apk" 2>&1 | tee out/build.log
+          A=out/DERBI-3.46.0-98-UNSIGNED.apk; test -s "$A"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$A" > out/manifest.txt
+          grep -F "package: name='com.derbi.mobile.test' versionCode='98' versionName='3.46.0'" out/manifest.txt
+          grep -F 'leanback-launchable-activity:' out/manifest.txt
+          if "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$A"; then echo 'Unexpected signed file'; exit 1; fi
+          sha256sum "$A" > out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-346-98-unsigned-apk
+          path: out/
+          retention-days: 14

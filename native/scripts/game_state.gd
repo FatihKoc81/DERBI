@@ -1,8 +1,8 @@
 extends Node
 ## Ayarlar, takım seçimi, rekorlar ve giriş haritası (autoload: GameState).
 
-const VERSION_CODE := 97
-const VERSION_NAME := "3.45.0"
+const VERSION_CODE := 98
+const VERSION_NAME := "3.46.0"
 const CFG_PATH := "user://derbi.cfg"
 const CAREER_PATH := "user://derbi_kariyer.cfg"
 const LEGACY_CAREER_PATH := "user://derbi_legacy_career_v96.cfg"

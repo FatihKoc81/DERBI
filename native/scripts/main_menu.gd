@@ -39,12 +39,17 @@ var duo_back_guard := false
 var duo_team_hint: Label
 var duo_team_start: Button
 var duo_team_back: Button
-const HOME_W := 1870.0
-const HOME_H := 841.0
-## Görseldeki karoların yeri (görsel pikseli)
-const HOME_RECTS := {"quick": [115, 433, 475, 645], "league": [475, 433, 780, 645], "cup": [790, 433, 1090, 645],
-	"pens": [1105, 433, 1425, 645], "demo": [1420, 433, 1765, 645], "tactics": [318, 673, 615, 757], "squad": [627, 673, 925, 757],
-	"settings": [945, 673, 1245, 757], "exit": [1262, 673, 1548, 757]}
+const HOME_W := 1920.0
+const HOME_H := 1080.0
+const MENU_FONT = preload("res://assets/fonts/InterDisplay-Bold.otf")
+const MENU_SUBFONT = preload("res://assets/fonts/InterDisplay-SemiBold.otf")
+var home_canvas: Control
+var home_brand: Control
+var home_atmosphere: Control
+var home_intro: Tween
+var home_version: Label
+var menu_motion_tick := 0.0
+var menu_stadium: Node3D
 var shade_rect: ColorRect
 var hero_root: Node3D
 var plan_tab := "mac"
@@ -163,7 +168,9 @@ func _ready() -> void:
 	Stadium.night = GS.time_of_day == 2
 	Stadium.time_of_day = GS.time_of_day
 	Stadium.rain = false
-	Stadium.build(self, mini(GS.quality, 1))
+	menu_stadium = Node3D.new()
+	add_child(menu_stadium)
+	Stadium.build(menu_stadium, mini(GS.quality, 1))
 	cam = Camera3D.new()
 	cam.fov = 50
 	cam.far = 400
@@ -177,22 +184,20 @@ func _ready() -> void:
 	shade.color = Color(0.0, 0.02, 0.06, 0.5)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(shade)
-	# Ana sayfa: sahibin tasarım görseli (2026-12-15 "Böyle olsun"); 20:9'da tam oturur, dar ekranda bulanık dolgu
+	# New original stadium composition. Only the background is a plate; all UI is accessible live controls.
 	home_fill = TextureRect.new()
-	home_fill.texture = load("res://assets/home_bg_blur.jpg")
+	home_fill.texture = preload("res://assets/menu_2027_stadium.jpg")
 	home_fill.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	home_fill.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	home_fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	home_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(home_fill)
 	home_bg = TextureRect.new()
-	home_bg.texture = load("res://assets/home_bg.jpg")
+	home_bg.texture = preload("res://assets/menu_2027_stadium.jpg")
 	home_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	home_bg.stretch_mode = TextureRect.STRETCH_SCALE
+	home_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	home_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var clean_header := ShaderMaterial.new()
-	clean_header.shader = preload("res://shaders/home_clean_header.gdshader")
-	home_bg.material = clean_header
+	home_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(home_bg)
 	get_viewport().size_changed.connect(_layout_home)
 	# Menü düzeni 1920 genişliğe göre çizilir; geniş (20:9) ekranda ortalanır
@@ -231,6 +236,7 @@ func _ready() -> void:
 	chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui.add_child(chips)
 	var ver := _label(ui, "v" + GS.VERSION_NAME, 24, Color(1, 1, 1, 0.6))
+	home_version = ver
 	ver.anchor_left = 1
 	ver.anchor_top = 1
 	ver.anchor_right = 1
@@ -298,13 +304,18 @@ func show_page(name: String) -> void:
 		pages[k].visible = k == name
 	if home_bg:
 		home_bg.visible = name == "main"
-		home_fill.visible = name == "main"
+		home_fill.visible = false
+	if menu_stadium:
+		menu_stadium.visible = name != "main"
+	if home_version:
+		home_version.visible = name != "main"
 	if logo_big:
 		logo_big.visible = false
 		logo_small.visible = name not in ["main", "teams", "forma", "plan", "squad", "sec"]
 		chips.visible = name in ["league", "cup"]
 	if name == "main":
 		_layout_home()
+		_play_home_intro()
 	_update_heroes()
 	var first: Control = pages[name].get_meta("first") if pages[name].has_meta("first") else null
 	if name == "teams" and GS.local_two:
@@ -327,19 +338,51 @@ func show_page(name: String) -> void:
 			print("DERBI_PAD_TARGET page=%s x=%d y=%d" % [name, roundi(center.x / area.x * 10000.0), roundi(center.y / area.y * 10000.0)])
 
 # ---------------------------------------------------------------- ana sayfa
-func _tile(parent: Control, pos: Vector2, size: Vector2, title: String, accent: Color, icon: String, cb: Callable, tsize := 40) -> Button:
-	# Konsol tarzı karo (cam degrade, ortada simge, altta başlık + durum); alt sıra (yükseklik < 120) hap düğme: simge solda.
+func _menu_label(parent: Control, text: String, rect: Rect2, fs: int, col: Color, bold := true, align := HORIZONTAL_ALIGNMENT_CENTER) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.position = rect.position
+	l.size = rect.size
+	l.horizontal_alignment = align
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.clip_text = true
+	l.add_theme_font_override("font", MENU_FONT if bold else MENU_SUBFONT)
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	parent.add_child(l)
+	return l
+
+func _home_focus(b: Button, art: Control) -> void:
+	art.queue_redraw()
+	var focused := b.has_focus()
+	b.z_index = 5 if focused else 0
+	if b.has_meta("focus_tween"):
+		var previous: Tween = b.get_meta("focus_tween")
+		if previous and previous.is_running():
+			previous.kill()
+	var target := Vector2.ONE * (1.045 if focused else 1.0)
+	if GS.quality == 0:
+		b.scale = target
+		return
+	var tw := create_tween()
+	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "scale", target, 0.16)
+	b.set_meta("focus_tween", tw)
+
+func _tile(parent: Control, pos: Vector2, size: Vector2, title: String, accent: Color, icon: String, cb: Callable, tsize := 36) -> Button:
 	var pill := size.y < 120
 	var b := Button.new()
+	b.name = "home_" + icon
 	b.position = pos
 	b.size = size
 	b.custom_minimum_size = size
+	b.pivot_offset = size * 0.5
 	b.focus_mode = Control.FOCUS_ALL
-	var clear := Color(0, 0, 0, 0)
-	b.add_theme_stylebox_override("normal", _sb(clear, 18, Color(1, 1, 1, 0.0), 0))
-	b.add_theme_stylebox_override("hover", _sb(Color(1, 1, 1, 0.05), 18))
-	b.add_theme_stylebox_override("focus", _sb(clear, 18, accent.lightened(0.55), 4, Color(accent.lightened(0.2), 0.75), 22))
-	b.add_theme_stylebox_override("pressed", _sb(Color(1, 1, 1, 0.1), 18))
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.tooltip_text = title
+	for mode in ["normal", "hover", "focus", "pressed", "disabled"]:
+		b.add_theme_stylebox_override(mode, StyleBoxEmpty.new())
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	var art := Control.new()
@@ -347,160 +390,190 @@ func _tile(parent: Control, pos: Vector2, size: Vector2, title: String, accent: 
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art.show_behind_parent = true
 	b.add_child(art)
-	art.draw.connect(func(): _tile_art(art, icon, accent, b.has_focus(), pill))
-	b.focus_entered.connect(art.queue_redraw)
-	b.focus_exited.connect(art.queue_redraw)
-	var t := _label(b, title, tsize)
-	t.add_theme_constant_override("outline_size", 10)
-	if pill:
-		t.position = Vector2(92, size.y * 0.5 - tsize * 0.72)
-	else:
-		t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		t.position = Vector2(0, size.y - tsize - 70)
-		t.size = Vector2(size.x, tsize + 10)
-	var st := _label(b, "", 21, Color(0.85, 0.9, 1.0, 0.85))
-	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	st.position = Vector2(14, size.y - 54)
-	st.size = Vector2(size.x - 28, 30)
-	st.clip_text = true
+	art.draw.connect(func(): _tile_art(art, icon, accent, b.has_focus(), pill, b.is_hovered()))
+	b.focus_entered.connect(func(): _home_focus(b, art))
+	b.focus_exited.connect(func(): _home_focus(b, art))
+	b.mouse_entered.connect(art.queue_redraw)
+	b.mouse_exited.connect(art.queue_redraw)
+	var title_rect := Rect2(78, 0, size.x - 86, size.y) if pill else Rect2(14, size.y - 98, size.x - 28, 49)
+	var heading := _menu_label(b, title, title_rect, tsize, Color(0.97, 0.98, 1), true, HORIZONTAL_ALIGNMENT_CENTER)
+	var st := _menu_label(b, "", Rect2(13, size.y - 47, size.x - 26, 30), 22, Color(0.73, 0.83, 0.92), false)
 	st.visible = not pill
 	b.set_meta("status", st)
 	b.set_meta("art", art)
-	b.set_meta("title", t)
+	b.set_meta("title", heading)
 	tiles[icon] = b
 	return b
 
-func _tile_art(c: Control, icon: String, accent: Color, focused: bool, pill := false) -> void:
+func _tile_art(c: Control, icon: String, accent: Color, focused: bool, pill: bool, hovered: bool) -> void:
 	var w := c.size.x
 	var h := c.size.y
+	var highlighted := focused or hovered
 	var r := Rect2(Vector2.ZERO, c.size)
-	var top := accent.darkened(0.15 if focused else 0.35)
-	top.a = 0.96
-	var bot := accent.darkened(0.78)
-	bot.a = 0.94
+	var top := Color(accent.lerp(Color(0.025, 0.06, 0.10), 0.55 if highlighted else 0.75), 0.98)
+	var bottom := Color(accent.lerp(Color(0.012, 0.025, 0.045), 0.92), 0.99)
+	var edge := Color(accent.lightened(0.45), 0.96 if highlighted else 0.55)
+	if focused:
+		# Stacked translucent rims produce a glow without post-processing.
+		for k in range(3, 0, -1):
+			var rim := UiArt.rrect(r.grow(k * 3.0), 18 + k * 3.0)
+			c.draw_polyline(rim + PackedVector2Array([rim[0]]), Color(accent.lightened(0.35), 0.10 + (3 - k) * 0.04), 4, true)
+	UiArt.glass(c, r, 18, top, bottom, edge, 3.0 if highlighted else 1.6)
 	if pill:
-		top = Color(0.07, 0.12, 0.24, 0.9) if not focused else accent.darkened(0.2)
-		bot = Color(0.03, 0.05, 0.11, 0.92) if not focused else accent.darkened(0.6)
-	UiArt.glass(c, r, 18, top, bot, accent.lightened(0.45) if not pill else Color(0.55, 0.7, 1.0, 0.35), 2.0)
-	if not pill:
-		# çapraz ışık şeritleri + alt parıltı
-		var a1 := Color(1, 1, 1, 0.07 if focused else 0.045)
-		c.draw_colored_polygon(PackedVector2Array([Vector2(w * 0.55, 3), Vector2(w * 0.8, 3), Vector2(w * 0.42, h - 3), Vector2(w * 0.17, h - 3)]), a1)
-		var a2 := accent.lightened(0.5)
-		a2.a = 0.5
-		c.draw_rect(Rect2(w * 0.2, h - 6, w * 0.6, 3), a2)
-		var ic := Vector2(w * 0.5, h * 0.36)
-		var sz := minf(w, h) * 0.36
-		c.draw_circle(ic, sz * 0.75, Color(accent.lightened(0.3), 0.14 if focused else 0.08))
-		match icon:
-			"quick":
-				UiArt.icon(c, "ball", ic, sz * 1.05)
-				for i in 2:
-					var tix: int = GS.home_team if i == 0 else GS.away_team
-					UiArt.crest(c, Vector2(w * (0.17 if i == 0 else 0.83), h * 0.36), minf(h * 0.3, 92.0), tix, false)
-			_:
-				UiArt.icon(c, icon, ic, sz, Color(1, 1, 1, 0.95))
+		var ip := Vector2(46, h * 0.5)
+		if icon == "online":
+			# Original globe icon: same pill as every other button, no fake status.
+			c.draw_arc(ip, 22, 0, TAU, 36, accent.lightened(0.45), 3.0, true)
+			c.draw_arc(ip, 11, -PI * 0.5, PI * 0.5, 18, accent.lightened(0.45), 3.0, true)
+			c.draw_arc(ip, 11, PI * 0.5, PI * 1.5, 18, accent.lightened(0.45), 3.0, true)
+			c.draw_line(ip + Vector2(-21,0), ip + Vector2(21,0), accent.lightened(0.45), 2.6, true)
+		else:
+			UiArt.icon(c, icon, ip, 42, accent.lightened(0.4))
+		c.draw_line(Vector2(80, 18), Vector2(80, h - 18), Color(accent, 0.25), 1.7, true)
 	else:
-		UiArt.icon(c, icon, Vector2(52, h * 0.5), h * 0.48, Color(1, 1, 1, 0.92))
+		var ip := Vector2(w * 0.5, 78)
+		if focused:
+			c.draw_circle(ip, 62, Color(accent, 0.11))
+		c.draw_circle(ip, 50, Color(accent, 0.14))
+		c.draw_arc(ip, 49, 0, TAU, 48, Color(accent.lightened(0.35), 0.45), 2, true)
+		c.draw_arc(ip, 54, PI * 0.18, PI * 0.82, 20, Color(accent.lightened(0.5), 0.95 if focused else 0.4), 3, true)
+		UiArt.icon(c, "ball" if icon == "quick" else icon, ip, 66, accent.lightened(0.55))
+		c.draw_rect(Rect2(23, h - 112, w - 46, 1), Color(accent, 0.28))
+		# Number-free corner accent and selected chevron.
+		c.draw_line(Vector2(20, 17), Vector2(47, 17), Color(accent.lightened(0.4), 0.85), 3.5, true)
+		c.draw_line(Vector2(20, 17), Vector2(20, 29), Color(accent.lightened(0.4), 0.85), 3.5, true)
+		if focused:
+			c.draw_colored_polygon(PackedVector2Array([Vector2(w-36,19),Vector2(w-16,19),Vector2(w-16,39)]), Color(accent.lightened(0.67), 0.95))
+	if focused:
+		c.draw_rect(Rect2(w*0.25, h-5, w*0.5, 3), accent.lightened(0.45))
+
+func _draw_home_atmosphere() -> void:
+	if not home_atmosphere or GS.quality == 0:
+		return
+	# Thin dust/confetti moving slowly. 2D only, 12 Hz, tiny draw count.
+	for j in range(16 if GS.quality > 1 else 8):
+		var x := fmod(82.0 + j * 251.3 + t * (4.0 + j % 3), HOME_W)
+		var y := 155.0 + fmod(j * 71.7 + t * (7.0 + j % 5), 330.0)
+		var opacity := 0.10 + 0.12 * (sin(t * 0.41 + j) + 1.0) * 0.5
+		var col := Color(0.60, 0.81, 1.0, opacity) if j % 2 == 0 else Color(1.0, 0.72, 0.43, opacity)
+		home_atmosphere.draw_circle(Vector2(x, y), 1.5 + float(j % 3) * 0.5, col)
+
+func _play_home_intro() -> void:
+	if not home_brand:
+		return
+	if home_intro and home_intro.is_running():
+		home_intro.kill()
+	home_brand.scale = Vector2.ONE
+	home_brand.modulate = Color.WHITE
+	if GS.quality == 0:
+		return
+	home_brand.scale = Vector2.ONE * 0.96
+	home_brand.modulate.a = 0.45
+	home_intro = create_tween().set_parallel()
+	home_intro.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	home_intro.tween_property(home_brand, "scale", Vector2.ONE, 0.26)
+	home_intro.tween_property(home_brand, "modulate:a", 1.0, 0.26)
+
+func _build_home_brand(parent: Control) -> void:
+	home_brand = Control.new()
+	home_brand.position = Vector2(728, 37)
+	home_brand.size = Vector2(464, 400)
+	home_brand.pivot_offset = home_brand.size * 0.5
+	home_brand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(home_brand)
+	var crest := TextureRect.new()
+	crest.texture = preload("res://assets/menu_2027_crest.svg")
+	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crest.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home_brand.add_child(crest)
+	_menu_label(home_brand, "DERBİ", Rect2(73, 188, 318, 68), 82, Color(0.98, 0.99, 1.0))
+	_menu_label(home_brand, "FUTBOL OYUNU", Rect2(82, 259, 300, 31), 25, Color(0.88, 0.91, 0.96), false)
+	_menu_label(home_brand, "FK GAME", Rect2(142, 310, 180, 27), 25, Color(0.88, 0.72, 0.39))
 
 func _build_main() -> void:
 	var pg := _page("main")
-	var y0 := 520.0
-	var th := 280.0
-	var quick := _tile(pg, Vector2(60, y0), Vector2(420, th), "HIZLI MAÇ", Color(0.12, 0.42, 1.0), "quick", func():
+	home_canvas = Control.new()
+	home_canvas.name = "home_canvas"
+	home_canvas.size = Vector2(HOME_W, HOME_H)
+	home_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pg.add_child(home_canvas)
+	home_atmosphere = Control.new()
+	home_atmosphere.size = home_canvas.size
+	home_atmosphere.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home_canvas.add_child(home_atmosphere)
+	home_atmosphere.draw.connect(_draw_home_atmosphere)
+	_build_home_brand(home_canvas)
+	_menu_label(home_canvas, "FK GAME  /  FUTBOL", Rect2(75, 48, 530, 38), 23, Color(0.72, 0.82, 0.94), false, HORIZONTAL_ALIGNMENT_LEFT)
+	_menu_label(home_canvas, "SAHAYA ÇIK", Rect2(71, 441, 990, 52), 39, Color(0.97, 0.98, 1.0), true, HORIZONTAL_ALIGNMENT_LEFT)
+	_menu_label(home_canvas, "OYUN MODUNU SEÇ", Rect2(1180, 449, 669, 34), 22, Color(0.78, 0.83, 0.90), false, HORIZONTAL_ALIGNMENT_RIGHT)
+	var y0 := 510.0
+	var th := 256.0
+	var w := 338.0
+	var step := 360.0
+	var x0 := 71.0
+	var quick := _tile(home_canvas, Vector2(x0, y0), Vector2(w, th), "HIZLI MAÇ", Color("#499bff"), "quick", func():
 		if GS.match_kind == "penalties":
 			GS.match_kind = "friendly"
-		show_page("teams"), 46)
+		show_page("teams"), 38)
 	pg.set_meta("first", quick)
-	var online := _action_button(pg, "ONLINE", func(): show_page("online"), Vector2(1530, 70), Vector2(320, 88), "blue")
+	var online := _tile(home_canvas, Vector2(1582, 43), Vector2(268, 82), "ONLINE", Color("#45d5b5"), "online", func(): show_page("online"), 32)
 	online.name = "online_button"
-	quick.focus_neighbor_top = quick.get_path_to(online)
-	var tw := (1800.0 - 420.0 - 4 * 22.0) / 4.0
-	var x := 60.0 + 420.0 + 22.0
-	_tile(pg, Vector2(x, y0), Vector2(tw, th), "LİG", Color(0.16, 0.3, 0.75), "league", func(): show_page("league"))
-	_tile(pg, Vector2(x + (tw + 22), y0), Vector2(tw, th), "KUPA", Color(0.85, 0.58, 0.1), "cup", func(): show_page("cup"))
-	_tile(pg, Vector2(x + (tw + 22) * 2, y0), Vector2(tw, th), "PENALTILAR", Color(0.82, 0.12, 0.2), "pens", func():
+	_tile(home_canvas, Vector2(x0 + step, y0), Vector2(w, th), "LİG", Color("#54ca89"), "league", func(): show_page("league"), 38)
+	_tile(home_canvas, Vector2(x0 + step * 2, y0), Vector2(w, th), "KUPA", Color("#f7c05a"), "cup", func(): show_page("cup"), 38)
+	_tile(home_canvas, Vector2(x0 + step * 3, y0), Vector2(w, th), "PENALTILAR", Color("#f36c79"), "pens", func():
 		GS.match_kind = "penalties"
-		show_page("teams"))
-	_tile(pg, Vector2(x + (tw + 22) * 3, y0), Vector2(tw, th), "VİTRİN MAÇI", Color(0.25, 0.3, 0.6), "demo", func():
+		show_page("teams"), 34)
+	_tile(home_canvas, Vector2(x0 + step * 4, y0), Vector2(w, th), "VİTRİN MAÇI", Color("#a39af8"), "demo", func():
 		GS.match_kind = "friendly"
 		GS.match_title = ""
-		_start(true))
-	var bw := 300.0
-	var bx := (1920.0 - 4 * bw - 3 * 26.0) * 0.5
-	var by := y0 + th + 30
-	_tile(pg, Vector2(bx, by), Vector2(bw, 92), "TAKTİK", Color(0.2, 0.55, 1.0), "tactics", func(): show_page("tactics"), 30)
-	_tile(pg, Vector2(bx + bw + 26, by), Vector2(bw, 92), "KADRO", Color(0.2, 0.55, 1.0), "squad", func():
+		_start(true), 34)
+	var bw := 338.0
+	var bx := (HOME_W - 4 * bw - 3 * 22.0) * 0.5
+	var by := 808.0
+	_tile(home_canvas, Vector2(bx, by), Vector2(bw, 92), "TAKTİK", Color("#78abf6"), "tactics", func(): show_page("tactics"), 30)
+	_tile(home_canvas, Vector2(bx + bw + 22, by), Vector2(bw, 92), "KADRO", Color("#78abf6"), "squad", func():
 		squad_team = _tactic_team()
 		show_page("squad"), 30)
-	_tile(pg, Vector2(bx + (bw + 26) * 2, by), Vector2(bw, 92), "AYARLAR", Color(0.2, 0.55, 1.0), "settings", func(): show_page("settings"), 30)
-	_tile(pg, Vector2(bx + (bw + 26) * 3, by), Vector2(bw, 92), "ÇIKIŞ", Color(0.85, 0.25, 0.3), "exit", func(): get_tree().quit(), 30)
-	# Kol gezinmesi için açık komşuluklar
-	var nb := {"quick": ["", "league", "", "tactics"], "league": ["quick", "cup", "", "tactics"], "cup": ["league", "pens", "", "squad"],
-		"pens": ["cup", "demo", "", "settings"], "demo": ["pens", "", "", "exit"],
-		"tactics": ["", "squad", "quick", ""], "squad": ["tactics", "settings", "cup", ""], "settings": ["squad", "exit", "pens", ""], "exit": ["settings", "", "demo", ""]}
+	_tile(home_canvas, Vector2(bx + (bw + 22) * 2, by), Vector2(bw, 92), "AYARLAR", Color("#a6b9d5"), "settings", func(): show_page("settings"), 30)
+	_tile(home_canvas, Vector2(bx + (bw + 22) * 3, by), Vector2(bw, 92), "ÇIKIŞ", Color("#e28186"), "exit", func(): get_tree().quit(), 30)
+	# Explicit gamepad / keyboard / TV arrows. Navigation never relies on changing size.
+	var nb := {"quick": ["quick", "league", "online", "tactics"], "league": ["quick", "cup", "online", "tactics"], "cup": ["league", "pens", "online", "squad"],
+		"pens": ["cup", "demo", "online", "settings"], "demo": ["pens", "demo", "online", "exit"],
+		"tactics": ["tactics", "squad", "quick", "tactics"], "squad": ["tactics", "settings", "cup", "squad"], "settings": ["squad", "exit", "pens", "settings"], "exit": ["settings", "exit", "demo", "exit"],
+		"online": ["online", "online", "online", "demo"]}
 	for k in nb:
 		var tb: Button = tiles[k]
 		var arr: Array = nb[k]
-		for j in 4:
-			var tgt: String = arr[j]
-			var path := tb.get_path_to(tiles[tgt]) if tgt != "" else tb.get_path_to(tb)
-			match j:
-				0: tb.focus_neighbor_left = path
-				1: tb.focus_neighbor_right = path
-				2: tb.focus_neighbor_top = path
-				3: tb.focus_neighbor_bottom = path
-	quick.focus_neighbor_top = quick.get_path_to(online)
+		tb.focus_neighbor_left = tb.get_path_to(tiles[arr[0]])
+		tb.focus_neighbor_right = tb.get_path_to(tiles[arr[1]])
+		tb.focus_neighbor_top = tb.get_path_to(tiles[arr[2]])
+		tb.focus_neighbor_bottom = tb.get_path_to(tiles[arr[3]])
+	# Keep prior quick->online and online->quick navigation intact.
 	online.focus_neighbor_bottom = online.get_path_to(quick)
-	info_lbl = _label(pg, _controls_line(), 21, Color(0.8, 0.88, 1.0, 0.7))
-	info_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	info_lbl.position = Vector2(0, 1010)
-	info_lbl.size = Vector2(1920, 30)
+	var footer := Control.new()
+	footer.position = Vector2(71, 962)
+	footer.size = Vector2(1778, 58)
+	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home_canvas.add_child(footer)
+	footer.draw.connect(func():
+		footer.draw_line(Vector2(0, 0), Vector2(1778, 0), Color(0.52,0.69,0.88,0.3), 1.0, true)
+		UiArt.icon(footer, "pad_a", Vector2(19, 33), 30)
+		UiArt.icon(footer, "pad_b", Vector2(280, 33), 30))
+	_menu_label(footer, "SEÇ / ONAYLA", Rect2(42, 10, 205, 44), 19, Color(0.8, 0.88, 0.96), false, HORIZONTAL_ALIGNMENT_LEFT)
+	_menu_label(footer, "GERİ", Rect2(302, 10, 100, 44), 19, Color(0.8, 0.88, 0.96), false, HORIZONTAL_ALIGNMENT_LEFT)
+	_menu_label(footer, "v" + GS.VERSION_NAME, Rect2(1570, 10, 208, 44), 19, Color(0.72, 0.79, 0.88), false, HORIZONTAL_ALIGNMENT_RIGHT)
+	info_lbl = _label(home_canvas, _controls_line(), 21, Color.WHITE)
 	info_lbl.visible = false
-	# Görsel üstüne: karolar saydam düğme (yalnız odak parıltısı)
-	for k in tiles:
-		var tb: Button = tiles[k]
-		(tb.get_meta("art") as Control).visible = false
-		(tb.get_meta("title") as Control).visible = false
-		var st: Label = tb.get_meta("status")
-		st.visible = k in ["league", "cup"]
-		st.add_theme_font_size_override("font_size", 19)
-		st.add_theme_color_override("font_color", Color(1, 1, 1, 0.96))
-		st.add_theme_constant_override("outline_size", 6)
-		st.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-		var gl := Color(0.55, 0.8, 1.0) if k != "cup" else Color(1.0, 0.85, 0.35)
-		tb.add_theme_stylebox_override("normal", _sb(Color(0, 0, 0, 0), 22, Color(1, 1, 1, 0.0), 0))
-		tb.add_theme_stylebox_override("hover", _sb(Color(1, 1, 1, 0.06), 22))
-		tb.add_theme_stylebox_override("pressed", _sb(Color(1, 1, 1, 0.12), 22))
-		tb.add_theme_stylebox_override("focus", _sb(Color(1, 1, 1, 0.0), 22, gl, 5))
-
-## Görsel koordinatından menü (1920 kutusu) koordinatına: görsel ekrana genişliğe sığdırılır, dikeyde ortalanır.
-func _home_map() -> Array:
-	var vs := get_viewport().get_visible_rect().size
-	var sc := minf(vs.x / HOME_W, vs.y / HOME_H)
-	var o := Vector2((vs.x - HOME_W * sc) * 0.5, (vs.y - HOME_H * sc) * 0.5)
-	var ui_x := (vs.x - 1920.0) * 0.5
-	return [sc, o, o - Vector2(ui_x, 0)]
 
 func _layout_home() -> void:
-	if home_bg == null or tiles.is_empty():
+	if not home_canvas:
 		return
-	var mp := _home_map()
-	var sc: float = mp[0]
-	home_bg.position = mp[1]
-	home_bg.size = Vector2(HOME_W, HOME_H) * sc
-	var o: Vector2 = mp[2]
-	for k in HOME_RECTS:
-		var r: Array = HOME_RECTS[k]
-		var tb: Button = tiles[k]
-		var sz := Vector2(r[2] - r[0], r[3] - r[1]) * sc
-		tb.custom_minimum_size = Vector2.ZERO
-		tb.position = o + Vector2(r[0], r[1]) * sc
-		tb.size = sz
-		var st: Label = tb.get_meta("status")
-		st.add_theme_font_size_override("font_size", int(17.5 * sc))
-		st.position = Vector2(6, sz.y * 0.82 - 15)
-		st.size = Vector2(sz.x - 12, 30)
+	var vs := get_viewport().get_visible_rect().size
+	var sc := minf(vs.x / HOME_W, vs.y / HOME_H)
+	# ui is a fixed 1920-wide central layer; only the home canvas is scaled.
+	home_canvas.scale = Vector2.ONE * sc
+	home_canvas.position = Vector2((1920.0 - HOME_W * sc) * 0.5, (vs.y - HOME_H * sc) * 0.5)
 
 func _chip(text: String, col: Color) -> void:
 	var p := PanelContainer.new()
@@ -2567,6 +2640,11 @@ func _process(delta: float) -> void:
 			duo_diag_elapsed = 0.0
 			duo_diag.text = GS.pad_diagnostic()
 	t += delta
+	if cur_page == "main" and home_atmosphere and GS.quality > 0:
+		menu_motion_tick += delta
+		if menu_motion_tick >= 0.083:
+			menu_motion_tick = 0.0
+			home_atmosphere.queue_redraw()
 	if hero_root and hero_root.visible:
 		# Kenar çizgisinden, iki yıldız oyuncunun arasından karşı tribüne bakan neredeyse sabit kamera
 		cam.fov = 33
@@ -2584,7 +2662,7 @@ func _process(delta: float) -> void:
 				fb.model.jest = Vector2(js[int(jt / 8.5) % js.size()], minf(clampf(ju / 0.9, 0.0, 1.0), clampf((8.5 - ju) / 0.9, 0.0, 1.0)))
 				fb.model.pose("run", t + i * 1.7, 0.0, 0.0, 1.0, Vector2(sin(u) * 0.012, 0.0), Vector2.ZERO, Vector2(sin(u * 0.6) * 0.25, 0.0), 0)
 				fb.model.life(delta, "run", 0.0)
-	else:
+	elif cur_page != "main":
 		cam.fov = 50
 		var a := t * 0.06
 		cam.position = Vector3(sin(a) * 62.0, 24.0 + sin(t * 0.2) * 3.0, cos(a) * 46.0)
