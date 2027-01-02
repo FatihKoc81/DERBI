@@ -76,6 +76,8 @@ jobs:
       - name: Unsigned test APK (separate test package; no signing keys or secrets)
         run: |
           set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y imagemagick
           base=https://github.com/godotengine/godot/releases/download/4.5.1-stable
           curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
           unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
@@ -114,8 +116,12 @@ jobs:
           chmod +x native/android/build/gradlew native/android/build/gradlew.godot
           sed -i -E 's/(compileSdk[[:space:]]*:[[:space:]]*)[0-9]+/\136/' native/android/build/config.gradle
           echo android.suppressUnsupportedCompileSdk=36 >> native/android/build/gradle.properties
-          godot --headless --editor --path native --import 2>&1 | tee out/import.log
-          ! grep -E 'SCRIPT ERROR|Parse Error' out/import.log
+          if ! godot --headless --editor --path native --import > out/import.log 2>&1; then
+            godot --headless --editor --path native --import 2>&1 | tee out/import-retry.log
+            ! grep -E 'SCRIPT ERROR|Parse Error' out/import-retry.log
+          else
+            ! grep -E 'SCRIPT ERROR|Parse Error' out/import.log
+          fi
           godot --headless --path native --export-release Android "$PWD/out/DERBI-3.46.0-98-UNSIGNED.apk" 2>&1 | tee out/build.log
           A=out/DERBI-3.46.0-98-UNSIGNED.apk; test -s "$A"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$A" > out/manifest.txt
