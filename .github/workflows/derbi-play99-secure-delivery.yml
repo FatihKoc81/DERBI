@@ -1,0 +1,111 @@
+name: DERBI Play99 secure owner delivery (no Play upload)
+on:
+  push:
+    branches: [chatgpt/derbi-play99-secure-delivery]
+    paths: ['.github/workflows/derbi-play99-secure-delivery.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: android-actions/setup-android@v3
+        with: {packages: 'platform-tools platforms;android-36 platforms;android-35 build-tools;35.0.0'}
+      - name: Exact engine and isolated compile-only production plugin
+        run: |
+          set -euo pipefail
+          python3 fk_build_overlay/prepare_source.py derbi .
+          base=https://github.com/godotengine/godot/releases/download/4.5.1-stable
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -oq "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/gd"
+          sudo ln -sf "$RUNNER_TEMP/gd/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL --retry 3 "$base/Godot_v4.5.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.5.1.stable" "$HOME/.config/godot" native/android/build out
+          unzip -jq "$RUNNER_TEMP/templates.tpz" 'templates/android_source.zip' -d "$HOME/.local/share/godot/export_templates/4.5.1.stable"
+          unzip -oq "$HOME/.local/share/godot/export_templates/4.5.1.stable/android_source.zip" -d native/android/build
+          printf '4.5.1.stable\n' > native/android/.build_version
+          touch native/android/build/.gdignore
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > "$HOME/.config/godot/editor_settings-4.tres"
+          sed -i -E 's/(compileSdk[[:space:]]*:[[:space:]]*)[0-9]+/\136/' native/android/build/config.gradle
+          echo "android.suppressUnsupportedCompileSdk=36" >> native/android/build/gradle.properties
+          FK_PLAY_PRESENCE_BUILD=1 python3 native/fk_play_presence/patch_generated.py derbi native/android/build --config fk_build_overlay/approved-production-client.json
+          godot --headless --editor --path native --import 2>&1 | tee import.log
+          ! grep -E 'SCRIPT ERROR|Parse Error' import.log
+          timeout 900 godot --headless --fixed-fps 60 --path native --script res://scripts/validate.gd 2>&1 | tee validate.log
+          grep -F 'VALIDATION PASSED' validate.log
+          export FIXTURE_CODE=92 FIXTURE_BYTES=114667972 FIXTURE_SHA=9be27e8f2504ebf167ccf76d64623c5ff1fd2f2ca18e776d0753bf7bacdcd396
+          export FIXTURE_APK="$RUNNER_TEMP/derbi92.apk"
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.42.0-v92/DERBI-3.42.0-Test.apk -o "$FIXTURE_APK"
+          echo "$FIXTURE_SHA  $FIXTURE_APK" | sha256sum -c -
+          timeout 120 godot --headless --path native --script res://scripts/_validate_updater.gd | tee updater.log
+          grep -F 'UPDATER VALIDATION OK' updater.log
+          timeout 180 godot --headless --fixed-fps 60 --path native --script res://scripts/_validate_update_settings.gd 2>&1 | tee updater-ui.log
+          grep -F 'UPDATE SETTINGS UI PASS' updater-ui.log
+          ! grep -E 'SCRIPT ERROR|Parse Error|FAIL:' updater-ui.log
+          godot --headless --path native --export-release "Android Play" "$PWD/out/DERBI-Play99-UNSIGNED.aab"
+          curl -fsSL --retry 3 https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar -o "$RUNNER_TEMP/bundletool.jar"
+          A=out/DERBI-Play99-UNSIGNED.aab
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$A"
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$A" > out/manifest.xml
+          python3 - <<'PY'
+          import zipfile,xml.etree.ElementTree as E,re
+          r=E.parse('out/manifest.xml').getroot();a='{http://schemas.android.com/apk/res/android}';v=r.find('uses-sdk')
+          assert (r.get('package'),r.get(a+'versionCode'),r.get(a+'versionName'),v.get(a+'minSdkVersion'),v.get(a+'targetSdkVersion'))==('com.derbi.mobile','99','3.44.5','24','36')
+          p=[e.get(a+'name') for e in r.findall('uses-permission')]
+          assert 'android.permission.REQUEST_INSTALL_PACKAGES' not in p and 'android.permission.INTERNET' in p
+          assert r.find('application').get(a+'debuggable')!='true'
+          with zipfile.ZipFile('out/DERBI-Play99-UNSIGNED.aab') as z:
+           names=[n for n in z.namelist() if n.endswith('/fk-play-presence.json')]
+           assert len(names)==1
+           import json,pathlib
+           assert json.loads(z.read(names[0]))==json.loads(pathlib.Path('fk_build_overlay/approved-production-client.json').read_text())
+           assert not any(re.fullmatch(r'META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))',n,re.I) for n in z.namelist())
+           assert any(b'Lcom/fk/playpresence/FkPlayPresence;' in z.read(n) for n in z.namelist() if re.fullmatch(r'base/dex/classes[0-9]*\.dex',n))
+          print('PASS package SDK unsigned exact scoped config native adapter compiled')
+          PY
+          sha256sum "$A" > out/SHA256SUMS
+      - name: Sign with previously enrolled DERBI Play upload certificate only
+        env:
+          DERBI_UPLOAD_KEYSTORE_B64: ${{ secrets.DERBI_UPLOAD_KEYSTORE_B64 }}
+          DERBI_UPLOAD_KEY_PASSWORD: ${{ secrets.DERBI_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          K=$(mktemp -d); trap 'rm -rf "$K"' EXIT
+          test -n "$DERBI_UPLOAD_KEYSTORE_B64" && test -n "$DERBI_UPLOAD_KEY_PASSWORD"
+          printf '%s' "$DERBI_UPLOAD_KEYSTORE_B64" | base64 -d > "$K/upload.p12"
+          EXPECTED='1D:68:1D:D3:80:B1:CE:0E:BD:33:7A:57:39:96:45:FE:F3:93:71:64:4C:53:33:7E:91:5C:E6:1D:D1:E3:A8:77'
+          mapfile -t MATCHES < <(keytool -J-Duser.language=en -J-Duser.country=US -list -v -storetype PKCS12 -keystore "$K/upload.p12" -storepass:env DERBI_UPLOAD_KEY_PASSWORD 2>/dev/null | awk -v expected="$EXPECTED" '/^Alias name: / {alias=substr($0,13);p=0;l=0} /^Entry type: PrivateKeyEntry$/ {p=1} /^Certificate\[1\]:$/ {l=1} /^Certificate\[[0-9]+\]:$/ && !/^Certificate\[1\]:$/ {l=0} p&&l&&$1=="SHA256:"&&$2==expected {print alias;l=0}')
+          test "${#MATCHES[@]}" = 1
+          jarsigner -keystore "$K/upload.p12" -storetype PKCS12 -storepass:env DERBI_UPLOAD_KEY_PASSWORD -keypass:env DERBI_UPLOAD_KEY_PASSWORD -signedjar out/DERBI-3.44.5-Play99-SIGNED.aab out/DERBI-Play99-UNSIGNED.aab "${MATCHES[0]}"
+          jarsigner -J-Duser.language=en -verify out/DERBI-3.44.5-Play99-SIGNED.aab | tee out/signature.txt
+          grep -Fx 'jar verified.' out/signature.txt
+          ! grep -Fi 'unsigned entries' out/signature.txt
+          keytool -J-Duser.language=en -J-Duser.country=US -printcert -jarfile out/DERBI-3.44.5-Play99-SIGNED.aab | grep -F "$EXPECTED" > out/upload-certificate-sha256.txt
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle=out/DERBI-3.44.5-Play99-SIGNED.aab
+          (cd out; sha256sum DERBI-3.44.5-Play99-SIGNED.aab > SIGNED-SHA256SUMS)
+          rm -f out/DERBI-Play99-UNSIGNED.aab
+      - name: Encrypt validated signed AAB for owner's private transport
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y python3-cryptography
+          printf '%s' 'LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQm9qQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FZOEFNSUlCaWdLQ0FZRUF2cEtIK3RvRExHQUYvTW51cGVoNQptR2w1YVh4QUQvT0Z6RkJRbXRNNjlmbFEzdEpEbW5nTng0VXg2VndhSEswZGw4bStBc1d1bm5KWkdMYnl2bjZQCjBnWFl4NVFJL1VIa3ZnaUpKZU1XbEhFbitJNkw1eGpyV2FsUXFKaDNqQnBzZUkrWG1TVDcrOU1qVE8vVnY1clEKclU5QWNBdkEvd1o2aFMwY2xRaTJzcUVKZGR2UkFVMDBEYnhSckNYT0trRTczVk9pRWJkNnk5dnVEcjEzdnVKNwpCN2pHeXhWQ0ZQUHU2Z3J5aWpYVVA2T0RLR0RmSkhKOWtWUVlMZnRVY3AzUHkxT1pmQWN4akVYU0t2Q3lxeVk0Ck9tL24ya1pJMDgwN2E5QzB6TytjcDJWbzhPZXJxQkZVSE0zTW1uSDJrME5BcU5UNHE0bkU4am5YeUZKZGFIYWEKdldMWjRUOW5KUGY3VEY5MnB3VEo1NWtpcUJ2UXprT3lqd2I4UzU4eHlCbGJrRWw5amtTSnBBMHM3MFF0YkxNNQpONnBScEtYeTNTa1duQW5HWnF2bTZ2eXpMOFoxaENuemcxUmI3RFY4YTZzRWFqeDRvK3RibUdZZjA2dDNIb21pCkw0VTJGQkZXclBGazNkV290blFCcVI2WUc1aWZPUTVTVUVGaXZMeEtuWnhwQWdNQkFBRT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg==' | base64 -d > native/tests/derbi-update96-transport-public.pem
+          /usr/bin/python3 native/tests/derbi-update96-encrypt.py
+          test ! -e out/DERBI-3.44.5-Play99-SIGNED.aab
+          test -s out/DERBI-3.44.5-Play99-SIGNED.aab.aesgcm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: derbi-play99-owner-secure-delivery
+          path: |
+            out/
+            import.log
+            validate.log
+            updater.log
+            updater-ui.log
+          retention-days: 7
