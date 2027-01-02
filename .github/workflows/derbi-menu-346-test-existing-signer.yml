@@ -41,7 +41,7 @@ jobs:
           test -s "$HOME/.android/derbi-test/pass"
           mkdir -p signed
           "$SDK/zipalign" -P 16 -f 4 "$A" aligned.apk
-          "$SDK/apksigner" sign --ks "$HOME/.android/derbi-test/derbi-test.p12" --ks-key-alias derbitest --ks-pass "file:$HOME/.android/derbi-test/pass" --key-pass "file:$HOME/.android/derbi-test/pass" --out signed/DERBI-3.46.0-Test.apk aligned.apk
+          "$SDK/apksigner" sign --ks "$HOME/.android/derbi-test/derbi-test.p12" --ks-key-alias derbitest --ks-pass "file:$HOME/.android/derbi-test/pass" --out signed/DERBI-3.46.0-Test.apk aligned.apk
           "$SDK/apksigner" verify --verbose --print-certs signed/DERBI-3.46.0-Test.apk | tee signed/cert.txt
           grep -Fi "SHA-256 digest: $EXPECTED" signed/cert.txt
           "$SDK/zipalign" -c -P 16 4 signed/DERBI-3.46.0-Test.apk
