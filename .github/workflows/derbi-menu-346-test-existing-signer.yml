@@ -1,0 +1,120 @@
+name: DERBI 3.46.0 existing Test signature and upgrade
+on:
+  push:
+    branches: [astra/derbi-menu-yeni]
+    paths: [.github/workflows/derbi-menu-346-test-existing-signer.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: android-actions/setup-android@v3
+        with: {packages: 'platform-tools build-tools;35.0.0'}
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: FatihKoc81/DERBI
+          run-id: 53222601126
+          name: DERBI-346-98-unsigned-apk
+          path: out
+      - name: Restore existing Test signer only; fail if missing
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/derbi-test
+          key: derbi-test-apk-key-v1
+          fail-on-cache-miss: true
+      - name: Verify original APK, sign with existing Test key and compare old certificate
+        run: |
+          set -euo pipefail
+          A=out/DERBI-3.46.0-98-UNSIGNED.apk
+          test -s "$A"
+          sha256sum -c out/SHA256SUMS
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.41.1-v91/DERBI-3.41.1-Test.apk -o DERBI-91.apk
+          echo "04db8f876cddfda47438261dab4673ff5c201a1d835b2f92ec00072b3068b7f9  DERBI-91.apk" | sha256sum -c -
+          SDK="$ANDROID_HOME/build-tools/35.0.0"
+          "$SDK/apksigner" verify --print-certs DERBI-91.apk > old-cert.txt
+          EXPECTED=c1ef0a809a527457611a17f662ecf95394ae3d56e71e2af6fd68b78ecd7b0ae0
+          grep -Fi "SHA-256 digest: $EXPECTED" old-cert.txt
+          test -s "$HOME/.android/derbi-test/derbi-test.p12"
+          test -s "$HOME/.android/derbi-test/pass"
+          mkdir -p signed
+          "$SDK/zipalign" -P 16 -f 4 "$A" aligned.apk
+          "$SDK/apksigner" sign --ks "$HOME/.android/derbi-test/derbi-test.p12" --ks-key-alias derbitest --ks-pass "file:$HOME/.android/derbi-test/pass" --key-pass "file:$HOME/.android/derbi-test/pass" --out signed/DERBI-3.46.0-Test.apk aligned.apk
+          "$SDK/apksigner" verify --verbose --print-certs signed/DERBI-3.46.0-Test.apk | tee signed/cert.txt
+          grep -Fi "SHA-256 digest: $EXPECTED" signed/cert.txt
+          "$SDK/zipalign" -c -P 16 4 signed/DERBI-3.46.0-Test.apk
+          "$SDK/aapt" dump badging signed/DERBI-3.46.0-Test.apk > signed/manifest.txt
+          grep -F "package: name='com.derbi.mobile.test' versionCode='98' versionName='3.46.0'" signed/manifest.txt
+          grep -F "leanback-launchable-activity:" signed/manifest.txt
+          (cd signed && sha256sum DERBI-3.46.0-Test.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DERBI-346-98-signed-existing-test
+          path: signed/
+          retention-days: 14
+          if-no-files-found: error
+  emulator-upgrade:
+    needs: sign
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: DERBI-346-98-signed-existing-test}
+      - name: Fetch previous verified APK and enable emulator
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          curl -fsSL --retry 3 https://github.com/FatihKoc81/DERBI/releases/download/derbi-test-3.41.1-v91/DERBI-3.41.1-Test.apk -o DERBI-91.apk
+          echo "04db8f876cddfda47438261dab4673ff5c201a1d835b2f92ec00072b3068b7f9  DERBI-91.apk" | sha256sum -c -
+          sudo apt-get update -q
+          sudo apt-get install -y xvfb libgl1-mesa-dri libegl-mesa0
+          Xvfb :99 -screen 0 2400x1080x24 +extension GLX +render -noreset >/tmp/derbi-xvfb.log 2>&1 &
+          echo DISPLAY=:99 >> "$GITHUB_ENV"
+          echo LIBGL_ALWAYS_SOFTWARE=1 >> "$GITHUB_ENV"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          cat > verify-upgrade.sh <<'SCRIPT'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          pkg=com.derbi.mobile.test
+          adb shell wm size 648x1440
+          adb shell wm density 290
+          adb shell settings put secure immersive_mode_confirmations confirmed
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb install DERBI-91.apk
+          old_uid="$(adb shell pm list packages -U "$pkg" | grep "$pkg" | tr -d '\r')"
+          old_time="$(adb shell dumpsys package "$pkg" | grep -m1 'firstInstallTime=' | tr -d '\r')"
+          test -n "$old_uid"; test -n "$old_time"
+          adb install -r DERBI-3.46.0-Test.apk
+          adb shell dumpsys package "$pkg" | grep -F 'versionCode=98'
+          test "$old_uid" = "$(adb shell pm list packages -U "$pkg" | grep "$pkg" | tr -d '\r')"
+          test "$old_time" = "$(adb shell dumpsys package "$pkg" | grep -m1 'firstInstallTime=' | tr -d '\r')"
+          adb shell am start -W -n "$pkg/com.godot.game.GodotApp" --esa command_line_params "--rendering-method,gl_compatibility"
+          sleep 40
+          pid="$(adb shell pidof "$pkg" | tr -d '\r')"; test -n "$pid"
+          adb shell dumpsys activity activities | grep -E "ResumedActivity.*$pkg|mResumedActivity.*$pkg"
+          adb exec-out screencap -p > derbi-test-upgrade.png
+          adb logcat --pid="$pid" -d > derbi-test-upgrade.log
+          ! grep -E 'FATAL EXCEPTION|SCRIPT ERROR|Parse Error' derbi-test-upgrade.log
+          echo 'PASS previous 91 upgraded to 98 without reinstall (UID/firstInstallTime unchanged); actual activity launched'
+          SCRIPT
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu host -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash verify-upgrade.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DERBI-346-native-upgrade-evidence
+          path: derbi-test-upgrade.*
+          if-no-files-found: warn
